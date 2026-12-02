@@ -1,0 +1,221 @@
+// MD preparation and analysis: /mdprep. Jobs live on the server (owner-scoped); this page polls them and shows the results.
+// Server text is only ever shown through textContent; figures arrive as blobs.
+import { el, qs, renderChrome, say } from "./chrome.js";
+import { api, authed, bytesToB64, describeError, get, post, requireSession, saveBlob } from "./api.js";
+import { SharedViewer } from "./viewer.js";
+
+const $ = (id) => document.getElementById(id);
+const JOB_RE = /^[0-9a-f]{32}$/;
+const user = await requireSession();
+renderChrome({ current: "mdprep.html", crumb: "MD prep", user });
+$("md-frame").hidden = false;
+const viewer = new SharedViewer($("viewer"));
+// A list of {step, title, items: [[label, value]], level} drawn as boxes (inspection sections and change-log entries).
+function boxes(list, id) {
+  return el("div", { class: "steps", id }, list.map((e) => el("section", { class: "st", "data-level": e.level || "info" },
+    el("header", {}, el("span", { text: (e.step ? `${e.step} | ` : "") + e.title }), e.level === "warning" ? el("b", { text: "WARNING" }) : null),
+    el("dl", {}, e.items.flatMap(([k, v]) => [el("dt", { text: String(k) }), el("dd", { text: String(v) })])))));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const state = { prep: null, timer: null, frames: 0, playing: null };
+
+const src = () => document.querySelector('input[name="src"]:checked').value;
+document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => {
+  $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb";
+}));
+
+function structureBody() {
+  if (src() === "pdb") {
+    const id = $("pdbid").value.trim();
+    if (!id) throw new Error("Enter a PDB ID.");
+    return { pdb_id: id };
+  }
+  const f = $("up").files[0];
+  if (!f) throw new Error("Choose a structure file.");
+  return { file: f };
+}
+async function withStructure(extra) {
+  const s = structureBody();
+  if (s.pdb_id) return { pdb_id: s.pdb_id, ...extra };
+  return { file_b64: bytesToB64(new Uint8Array(await s.file.arrayBuffer())), filename: s.file.name, ...extra };
+}
+
+// ---- 1. inspect -------------------------------------------------------------------------------------------------
+$("inspect").addEventListener("click", async () => {
+  say($("inspect-msg"), "Reading the structure...", "ok");
+  try {
+    const job = await authed(async () => post("/mdprep/inspect", await withStructure({})));
+    if (job.state !== "done") { say($("inspect-msg"), job.error || "The structure could not be read.", "error"); return; }
+    const r = job.result;
+    $("inspection").replaceChildren(el("h2", { text: "What the structure contains" }), boxes(r.sections, "inspection-boxes"));
+    $("ligand").replaceChildren(el("option", { value: "", text: "None" }), ...r.ligands.map((l) => el("option", { value: l, text: l })));
+    if (r.ligands.length === 1) $("ligand").value = r.ligands[0];
+    $("chains").placeholder = r.chains.join(", ") || "A";
+    $("options").disabled = !r.ok;
+    say($("inspect-msg"), r.ok ? "Ready to prepare." : `Cannot be prepared: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
+  } catch (e) { say($("inspect-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
+});
+
+// ---- 2. prepare -------------------------------------------------------------------------------------------------
+$("md-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("prep").disabled = true;
+  say($("prep-msg"), "Queued...", "ok");
+  try {
+    const chains = $("chains").value.split(/[\s,]+/).filter(Boolean);
+    const body = await withStructure({
+      ligand: $("ligand").value || null, ligand_smiles: $("smiles").value.trim() || null, chains: chains.length ? chains : null,
+      ph: Number($("ph").value), buffer: Number($("buffer").value), salt: Number($("salt").value),
+      temperature: Number($("temp").value), prod_ns: Number($("prodns").value),
+    });
+    const { id } = await authed(() => post("/mdprep/jobs", body));
+    history.replaceState(null, "", `?job=${id}`);
+    await followPrep(id);
+  } catch (e) { say($("prep-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
+  $("prep").disabled = false;
+});
+
+async function pollJob(id, onTick) {
+  for (;;) {
+    const j = await authed(() => get(`/mdprep/jobs/${id}`));
+    if (j.state === "done" || j.state === "failed") return j;
+    onTick(j);
+    await sleep(3000);
+  }
+}
+
+async function followPrep(id) {
+  const j = await pollJob(id, (x) => say($("prep-msg"), x.state === "running" ? "Preparing: protonation, ligand parameters, solvation. This takes several minutes." : "Queued...", "ok"));
+  if (j.state === "failed") {
+    const refused = j.result && j.result.refused;
+    say($("prep-msg"), refused || j.error || "Preparation failed on this input.", "error");
+    return;
+  }
+  state.prep = id;
+  say($("prep-msg"), "System prepared.", "ok");
+  $("prep-out").replaceChildren(
+    el("h2", { text: "Change log" }),
+    boxes(j.result.entries, "changelog"),
+    el("p", {}, el("button", { class: "btn primary", type: "button", id: "dl-bundle", text: "Download GROMACS bundle (zip)",
+      onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } })));
+  $("run-panel").hidden = false; $("results-panel").hidden = false;
+  await refreshRun();
+  await refreshFiles();
+}
+
+// ---- 3. simulation ----------------------------------------------------------------------------------------------
+async function refreshRun() {
+  if (!state.prep) return;
+  const s = await authed(() => get(`/mdprep/jobs/${state.prep}/simulation`));
+  const running = s.status === "running";
+  $("run-note").textContent = s.enabled ? "Runs the bundle's run.sh with GROMACS on this server, one simulation at a time." : "Running simulations is not enabled on this server. Run the bundle yourself and upload the outputs.";
+  $("run-start").disabled = !s.enabled || running;
+  $("run-stop").disabled = !running;
+  const pct = s.total_ns ? Math.min(100, (100 * s.done_ns) / s.total_ns) : 0;
+  $("run-bar").value = s.status === "finished" ? 100 : pct;
+  const bits = [s.status];
+  if (s.stage) bits.push(`stage ${s.stage}`);
+  if (s.total_ns) bits.push(`${s.done_ns} of ${s.total_ns} ns`);
+  if (s.ns_per_day) bits.push(`${s.ns_per_day} ns/day`);
+  if (s.eta_h != null) bits.push(`about ${s.eta_h} h left`);
+  $("run-text").textContent = bits.join(" | ");
+  $("run-log").hidden = !s.log_tail;
+  $("run-log").textContent = s.log_tail || "";
+  clearTimeout(state.timer);
+  if (running) state.timer = setTimeout(() => { refreshRun().catch(() => {}); refreshFiles().catch(() => {}); }, 5000);
+  else await refreshFiles();
+}
+$("run-start").addEventListener("click", async () => {
+  try { await authed(() => post(`/mdprep/jobs/${state.prep}/simulation`, {})); await refreshRun(); } catch (e) { $("run-text").textContent = describeError(e).message; }
+});
+$("run-stop").addEventListener("click", async () => {
+  try { await authed(() => post(`/mdprep/jobs/${state.prep}/simulation/stop`, {})); await sleep(1500); await refreshRun(); } catch (e) { $("run-text").textContent = describeError(e).message; }
+});
+
+// ---- uploads of the three result files ---------------------------------------------------------------------------
+$("upload").addEventListener("click", async () => {
+  const chosen = [...document.querySelectorAll("[data-name]")].filter((i) => i.files[0]);
+  if (!chosen.length) { say($("upload-msg"), "Choose at least one file.", "error"); return; }
+  try {
+    for (const i of chosen) {
+      say($("upload-msg"), `Uploading ${i.dataset.name}...`, "ok");
+      await authed(() => api("PUT", `/mdprep/jobs/${state.prep}/results/${i.dataset.name}`, { body: i.files[0] }));
+    }
+    say($("upload-msg"), "Uploaded.", "ok");
+    await refreshFiles();
+  } catch (e) { say($("upload-msg"), describeError(e).message, "error"); }
+});
+async function refreshFiles() {
+  const f = await authed(() => get(`/mdprep/jobs/${state.prep}/files`));
+  const missing = f.needed.filter((n) => !f.present.includes(n));
+  $("files-have").textContent = missing.length ? `Present: ${f.present.join(", ") || "none"}. Still needed: ${missing.join(", ")}.` : "All three files are present.";
+  $("make-report").disabled = missing.length > 0;
+  $("make-viewer").disabled = missing.length > 0;
+}
+
+// ---- 4. report --------------------------------------------------------------------------------------------------
+$("make-report").addEventListener("click", async () => {
+  $("make-report").disabled = true;
+  try {
+    const { id } = await authed(() => post(`/mdprep/jobs/${state.prep}/analysis`, { max_frames: 600 }));
+    await watchReport(id);
+  } catch (e) { say($("report-msg"), describeError(e).message, "error"); }
+  $("make-report").disabled = false;
+});
+async function watchReport(id) {
+  try {
+    const j = await pollJob(id, () => say($("report-msg"), "Analysing the trajectory...", "ok"));
+    if (j.state === "failed") { say($("report-msg"), j.error || "The analysis failed.", "error"); return; }
+    say($("report-msg"), "", "ok");
+    const [md, data] = await Promise.all([authed(() => api("GET", `/mdprep/jobs/${id}/report`, { text: true })), authed(() => get(`/mdprep/jobs/${id}/report.json`))]);
+    const figs = await Promise.all(data.figures.map(async (n) => {
+      const r = await authed(() => api("GET", `/mdprep/jobs/${id}/figures/${n}`, { blob: true }));
+      return el("img", { class: "mol", src: URL.createObjectURL(r.blob), alt: n.replace(/^\d+_/, "").replace(/\.png$/, "").replace(/_/g, " ") });
+    }));
+    $("report-out").replaceChildren(el("pre", { class: "mono", id: "report-text", text: md }), ...figs);
+    $("dl-report").hidden = false;
+    $("dl-report").onclick = async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/report.zip`, { blob: true })); saveBlob(r.blob, r.filename || "metis_md_report.zip"); };
+  } catch (e) { say($("report-msg"), describeError(e).message, "error"); }
+}
+
+// ---- 5. 3D trajectory -------------------------------------------------------------------------------------------
+$("make-viewer").addEventListener("click", async () => {
+  $("make-viewer").disabled = true;
+  try {
+    const { id } = await authed(() => post(`/mdprep/jobs/${state.prep}/viewer`, {}));
+    const j = await pollJob(id, () => say($("viewer-msg"), "Preparing frames...", "ok"));
+    if (j.state === "failed") { say($("viewer-msg"), j.error || "The 3D view could not be prepared.", "error"); return; }
+    say($("viewer-msg"), "", "ok");
+    const [info, pdb] = await Promise.all([authed(() => get(`/mdprep/jobs/${id}/viewer/info`)), authed(() => api("GET", `/mdprep/jobs/${id}/viewer/traj.pdb`, { text: true }))]);
+    showTrajectory(info, pdb);
+  } catch (e) { say($("viewer-msg"), describeError(e).message, "error"); }
+  $("make-viewer").disabled = false;
+});
+
+function showTrajectory(info, pdb) {
+  if (!viewer.ok) { $("viewer-cap").textContent = "3D view unavailable in this browser (WebGL is off)."; return; }
+  const v = viewer.v;
+  v.removeAllModels();
+  v.addModelsAsFrames(pdb, "pdb");
+  v.setStyle({}, { cartoon: { color: "#98a3ae", opacity: 0.85 } });
+  v.setStyle({ resn: "LIG" }, { stick: { radius: 0.2, colorscheme: "greenCarbon" } });
+  v.zoomTo(); v.render();
+  state.frames = info.frames;
+  const slider = $("frame");
+  slider.max = String(info.frames - 1); slider.value = "0"; slider.disabled = false; $("play").disabled = false;
+  const go = (i) => { v.setFrame(i); v.render(); $("frame-t").textContent = `frame ${i} | ${info.times_ns[i]} ns`; };
+  slider.oninput = () => go(Number(slider.value));
+  $("play").onclick = () => {
+    if (state.playing) { clearInterval(state.playing); state.playing = null; $("play").textContent = "Play"; return; }
+    $("play").textContent = "Pause";
+    state.playing = setInterval(() => { const n = (Number(slider.value) + 1) % info.frames; slider.value = String(n); go(n); }, 250);
+  };
+  go(0);
+  $("viewer-cap").textContent = `${info.frames} frames, ${info.atoms} atoms. Frame 0 is the starting pose; ligand drawn as sticks. Atoms are fitted on the protein backbone near the ligand.`;
+}
+
+// ---- reopen a job from the address bar -------------------------------------------------------------------------
+const reopen = qs("job");
+if (reopen && JOB_RE.test(reopen)) {
+  followPrep(reopen).catch((e) => say($("prep-msg"), describeError(e).message, "error"));
+}
