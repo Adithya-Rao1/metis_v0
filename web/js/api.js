@@ -41,10 +41,10 @@ async function parse(resp) {
 }
 
 // `base` (default "/api") lets a sibling app on the same origin, Lead Studio under "/api/lead", reuse this client (CSRF, retry, errors).
-// api("POST", "/projects", { json: {...} }) -> parsed JSON. { blob: true } returns the response body as a Blob
+// api("POST", "/projects", { json: {...} }) -> parsed JSON; { body: file } sends a File/Blob as the raw request body. { blob: true } returns the response body as a Blob
 // (downloads); { text: true } returns text. Throws ApiError for every non-2xx answer.
 export async function api(method, path, opts = {}) {
-  const { json, query, blob, text, retry = true, base = API_BASE } = opts;
+  const { json, body, query, blob, text, retry = true, base = API_BASE } = opts;
   let url = `${base}${path}`;
   if (query) {
     const q = new URLSearchParams();
@@ -57,6 +57,7 @@ export async function api(method, path, opts = {}) {
   const init = { method, credentials: "same-origin", headers: {} };
   if (mutating) init.headers[CSRF_HEADER] = readCookie(COOKIE_CSRF) || "";
   if (json !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(json); }
+  else if (body !== undefined) { init.headers["Content-Type"] = "application/octet-stream"; init.body = body; }  // a File or Blob, streamed
   let resp;
   try { resp = await fetch(url, init); } catch (e) { throw new ApiError(0, "network_error", null); }
   if (resp.status === 403 && mutating && retry) {
