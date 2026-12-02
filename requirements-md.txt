@@ -1,0 +1,7 @@
+# Optional runtime dependencies for the MD tools (backend/mdprep). Not in requirements.txt: licences are pending in
+# docs/LICENSES.md and the external programs below must be installed separately.
+gemmi            # inspect / read mmCIF and PDB (MPL-2.0 per upstream)
+parmed           # Amber to GROMACS topology conversion (LGPL-2.1 per upstream)
+MDAnalysis       # trajectory analysis (GPL-3.0 per upstream)
+matplotlib       # report figures (PSF-style per upstream)
+# External programs on PATH (not pip): AmberTools (tleap, antechamber, sqm), GROMACS (gmx), pdb2pqr (already pinned).
