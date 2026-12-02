@@ -4,6 +4,7 @@ rejection of non-finite JSON constants (NaN/Infinity/-Infinity) before they can 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from fastapi import FastAPI
@@ -14,12 +15,23 @@ from fastapi.responses import JSONResponse
 DEFAULT_MAX_BODY = 2 * 1024 * 1024
 DOCKPREP_MAX_BODY = 22 * 1024 * 1024
 DOCKPREP_PREFIX = "/dockprep"
+MDPREP_PREFIX = "/mdprep"
+MDPREP_UPLOAD_MAX = (
+    2 * 1024**3
+)  # simulation outputs, streamed to disk by the route (which enforces its own per-file cap)
+_MDPREP_UPLOAD = re.compile(r"^/mdprep/jobs/[0-9a-f]{32}/results/(prod\.xtc|prod\.tpr|em\.gro)$")
 
 
 def max_body_for(path: str) -> int:
-    if path == DOCKPREP_PREFIX or path.startswith(DOCKPREP_PREFIX + "/"):
-        return DOCKPREP_MAX_BODY
+    for prefix in (DOCKPREP_PREFIX, MDPREP_PREFIX):
+        if path == prefix or path.startswith(prefix + "/"):
+            return DOCKPREP_MAX_BODY
     return DEFAULT_MAX_BODY
+
+
+def is_streamed_upload(method: str, path: str) -> bool:
+    """Result-file uploads are not buffered here (they can be gigabytes); the route streams them to disk under its own cap."""
+    return method == "PUT" and bool(_MDPREP_UPLOAD.match(path))
 
 
 class _NonFinite(ValueError):
@@ -59,6 +71,13 @@ class BodyGuardMiddleware:
             return
         cap = max_body_for(scope.get("path", ""))
         headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
+        if is_streamed_upload(scope.get("method", ""), scope.get("path", "")):
+            for k, v in headers:
+                if k == b"content-length" and (not v.isdigit() or int(v) > MDPREP_UPLOAD_MAX):
+                    await self._reply(send, 413, "request body too large")
+                    return
+            await self.app(scope, receive, send)
+            return
         for k, v in headers:
             if k == b"content-length":
                 if not v.isdigit() or int(v) > cap:
