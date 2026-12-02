@@ -14,7 +14,7 @@ from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
-ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "leadstudio.server")
+ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "backend.mdprep", "leadstudio.server")
 
 
 @asynccontextmanager
