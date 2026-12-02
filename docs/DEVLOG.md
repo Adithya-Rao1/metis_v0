@@ -40,3 +40,19 @@
 - Wave 4: hardening (migration 0006, decision 0005), web hardening (sandboxed Ketcher, HSTS, new UI routes, pose view leaks), independent QA (1 high, 6 medium, 16 low new findings), round 2 fixes (Lead Studio time limits, compose, health/ready, hygiene). Docs: LAUNCH_READINESS, THREAT_MODEL, LICENSES, TRACEABILITY status note.
 - Tests on merged main: python 1707 passed, 5 skipped, 23 xfailed, 1 timing-flaky failure (passes alone); browser 266 passed, 3 xfailed, 1 timing-flaky failure (passes alone); ruff, format, mypy (81 files), bandit clean.
 - Not done: gates G1-G4; real mailer; Docker build; backup/restore drills; TLS proxy; licence decisions; lawyer review.
+
+## 2026-12-01 MD tools (branch md-tools)
+- Ported the owner's mdprep prototype into `backend/mdprep` (inspect, protein/ligand preparation, tleap build, GROMACS bundle, results report, viewer export) and mounted `/mdprep` in `backend/main.py`. Metis builds inputs and analyses finished runs; it does not run simulations.
+- Routes: `GET /mdprep/tools`, `POST /mdprep/inspect`, `POST /mdprep/jobs`, `GET /mdprep/jobs/{id}`, `GET /mdprep/jobs/{id}/bundle`, `PUT /mdprep/jobs/{id}/results/{prod.xtc|prod.tpr|em.gro}`, `POST /mdprep/jobs/{id}/analysis`, `GET /mdprep/jobs/{id}/report`.
+- DECISION: job folders on disk under `METIS_MD_ROOT/<owner>/<job>/` with `meta.json`, owner-scoped (404 for others), 2 active jobs per user, 14-day retention (`store.purge_old`, not yet scheduled). Not the DB-backed `backend/jobs` queue: that needs a migration with RLS, to be decided.
+- Each job runs in a `python -I` child with a scrubbed environment, rlimits and a wall-clock timeout; failures store fixed codes only. RCSB downloads reuse dockprep's allowlist (files.rcsb.org, https, no redirects) behind `METIS_DOCKPREP_FETCH=1`.
+- mypy: the ported prototype modules carry a narrow per-module override in pyproject.toml (Optional findings); fix at the source and delete the entry.
+- Added: run launcher (`simulation.py`, off unless METIS_MD_RUN=1, one run at a time), report and 3D-trajectory routes, and the `mdprep.html` page. Body cap for `/mdprep` JSON is 22 MB; the three result-file PUTs stream to disk (hardening.py).
+- NOT DONE: browser a11y/page tests for mdprep.html, end-to-end run of the full pipeline and of the analysis (the dev machine has no tleap/antechamber/GROMACS/MDAnalysis; `tests/mdprep/test_pipeline_e2e.py` skips there), scheduled purge, licence review in `docs/LICENSES.md` (pending).
+
+## 2026-12-02 ADMET data: OpenADMET instead of TDC (branch md-tools)
+- DECISION: the launch ADMET models train on OpenADMET open data (CC BY 4.0 / Apache-2.0) instead of the TDC copies, whose licences could not be verified (see docs/LICENSES.md). Launch scope is dockprep, mdprep, QSAR (not integrated yet), ADMET; Lead Studio and molecular generation stay off.
+- Added `ml/data/openadmet.py` (fetch from huggingface.co only, redirects checked, sha256 of raw files and cleaning report saved to `data/<id>.meta.json`), 11 `OADMET_*` manifest entries (7 ExpansionRx endpoints cleared by the owner on 2026-12-02, 4 CYP endpoints pending), 11 `*_oadmet.yaml` training configs, tests (`tests/data/test_openadmet_data.py`).
+- Data cleaned: 7,608 compounds in the ExpansionRx files; usable per endpoint LogD 7,309, KSOL 7,298, MLM 5,536, HLM 4,362, Caco-2 Papp 3,771, efflux 3,777, MPPB 1,746. Rows with value <= 0 cannot be log-transformed and are dropped (HLM 179, MLM 156, Papp 2, MPPB 10), a small bias toward higher clearance.
+- Tests changed on purpose: the manifest test now lists exactly which datasets are cleared (clearing is a deliberate edit), and the shipped-config refusal test only expects refusal when a dataset is not cleared. 4 older tests still fail because they assume FreeSolv is excluded (cleared 2026-11-05; tests never followed).
+- NOT DONE: full Chemprop ensembles (owner runs on the GPU box, see ml/README.md), benchmarks vs baselines (G2), model cards, CYP data clearance.
