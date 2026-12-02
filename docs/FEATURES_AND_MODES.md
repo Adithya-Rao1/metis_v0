@@ -13,7 +13,7 @@ Status: v1 / scheduled / idea / shelved. Edit freely.
 | Paid collaboration | Shared datasets, notes, fine-tuned models | scheduled | Monetization | grants, billing | user |
 | Recommender learning from user preferences | Learns ranking prefs | idea | Personalization | usage data, consent | user |
 | Fine-tuning on own data | Under consent | scheduled | Accuracy | training infra | user |
-| MD | Scope to discuss | idea | | GPU | user |
+| MD | Prepare GROMACS inputs and analyse finished runs (`/mdprep`); Metis does not run simulations | in progress (branch md-tools: API, tests and web page done; end-to-end run still to do on the deploy image) | Setup and results report for protein-ligand MD | GROMACS, AmberTools on the host; GPU only for the user's own runs | user |
 | Synthetic route planning | | idea | | | user |
 | Reaction yield prediction | | idea | | | user |
 | Docking runs and GPU hosting | Not just prep | idea | | GPU hosting | user |
