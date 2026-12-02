@@ -40,8 +40,12 @@ def load_local(dataset_id: str, cache_dir: Path | str = DEFAULT_CACHE, smiles_co
 
 
 def download(dataset_id: str, cache_dir: Path | str = DEFAULT_CACHE) -> Path:
-    """Fetch via PyTDC (optional dependency, imported lazily). Only called from the CLI flag."""
+    """Fetch via PyTDC (optional, lazy) or from OpenADMET on Hugging Face. Only called from the CLI flag."""
     assert_loadable(dataset_id)
+    from ml.data import openadmet
+
+    if dataset_id in openadmet.SPECS:
+        return openadmet.prepare(dataset_id, cache_dir)
     from tdc.utils import retrieve_dataset_names  # noqa: F401  (lazy; not in requirements)
     from tdc.single_pred import ADME, Tox
 
