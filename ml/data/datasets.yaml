@@ -161,3 +161,136 @@ datasets:
     date_checked: null
     confirmed_by: null
     notes: "Not in TDC. License unchecked; kinetic solubility endpoint pending data."
+
+  # --- OpenADMET (added 2026-12-02). Training is gated on the status below, as for every dataset. ---
+  - id: OADMET_LogD
+    name: "OpenADMET-ExpansionRx: LogD"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "logD (as reported; pH not stated on the card)"
+    kind: regression
+    units: "logD"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Plain LogD, not log-transformed."
+
+  - id: OADMET_KSOL
+    name: "OpenADMET-ExpansionRx: Kinetic solubility"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Kinetic aqueous solubility"
+    kind: regression
+    units: "log10(uM)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value is uM; trained on log10."
+
+  - id: OADMET_HLM
+    name: "OpenADMET-ExpansionRx: Human liver microsome CLint"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Human liver microsomal intrinsic clearance"
+    kind: regression
+    units: "log10(mL/min/kg)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: human microsomes."
+
+  - id: OADMET_MLM
+    name: "OpenADMET-ExpansionRx: Mouse liver microsome CLint"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Mouse liver microsomal intrinsic clearance"
+    kind: regression
+    units: "log10(mL/min/kg)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: mouse microsomes; label it so on the model card."
+
+  - id: OADMET_Caco2_Papp
+    name: "OpenADMET-ExpansionRx: Caco-2 permeability Papp A>B"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Caco-2 apparent permeability, A to B"
+    kind: regression
+    units: "log10(1e-6 cm/s)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value in 1e-6 cm/s; trained on log10."
+
+  - id: OADMET_Caco2_Efflux
+    name: "OpenADMET-ExpansionRx: Caco-2 efflux ratio"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Caco-2 efflux ratio"
+    kind: regression
+    units: "log10(ratio)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value is a ratio; trained on log10."
+
+  - id: OADMET_MPPB
+    name: "OpenADMET-ExpansionRx: Mouse plasma protein binding (% unbound)"
+    source_url: https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data
+    endpoint: "Mouse plasma protein binding, percent unbound"
+    kind: regression
+    units: "log10(% unbound)"
+    license_as_stated: CC BY 4.0
+    license_status: cleared
+    date_checked: "2026-12-02"
+    confirmed_by: "Adithya Rao (owner)"
+    notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: mouse plasma; label it so on the model card."
+
+  - id: OADMET_CYP1A2
+    name: "OpenADMET CYP inhibition challenge: CYP1A2 direct inhibition"
+    source_url: https://huggingface.co/datasets/openadmet/cyp-challenge-train-test
+    endpoint: "CYP1A2 inhibition (direct)"
+    kind: regression
+    units: pIC50
+    license_as_stated: "Apache-2.0 per Hugging Face card metadata; not yet confirmed by owner"
+    license_status: pending
+    date_checked: null
+    confirmed_by: null
+    notes: "Train inhibition file plus unblinded test file (about 1,300 to 2,300 labelled compounds per isoform). Apache-2.0 is a software licence applied to data: confirm with OpenADMET that they intend it for the data and what attribution they want. Higher pIC50 means stronger inhibition."
+
+  - id: OADMET_CYP2C9
+    name: "OpenADMET CYP inhibition challenge: CYP2C9 direct inhibition"
+    source_url: https://huggingface.co/datasets/openadmet/cyp-challenge-train-test
+    endpoint: "CYP2C9 inhibition (direct)"
+    kind: regression
+    units: pIC50
+    license_as_stated: "Apache-2.0 per Hugging Face card metadata; not yet confirmed by owner"
+    license_status: pending
+    date_checked: null
+    confirmed_by: null
+    notes: "Train inhibition file plus unblinded test file (about 1,300 to 2,300 labelled compounds per isoform). Apache-2.0 is a software licence applied to data: confirm with OpenADMET that they intend it for the data and what attribution they want. Higher pIC50 means stronger inhibition."
+
+  - id: OADMET_CYP2D6
+    name: "OpenADMET CYP inhibition challenge: CYP2D6 direct inhibition"
+    source_url: https://huggingface.co/datasets/openadmet/cyp-challenge-train-test
+    endpoint: "CYP2D6 inhibition (direct)"
+    kind: regression
+    units: pIC50
+    license_as_stated: "Apache-2.0 per Hugging Face card metadata; not yet confirmed by owner"
+    license_status: pending
+    date_checked: null
+    confirmed_by: null
+    notes: "Train inhibition file plus unblinded test file (about 1,300 to 2,300 labelled compounds per isoform). Apache-2.0 is a software licence applied to data: confirm with OpenADMET that they intend it for the data and what attribution they want. Higher pIC50 means stronger inhibition."
+
+  - id: OADMET_CYP3A4
+    name: "OpenADMET CYP inhibition challenge: CYP3A4 direct inhibition"
+    source_url: https://huggingface.co/datasets/openadmet/cyp-challenge-train-test
+    endpoint: "CYP3A4 inhibition (direct)"
+    kind: regression
+    units: pIC50
+    license_as_stated: "Apache-2.0 per Hugging Face card metadata; not yet confirmed by owner"
+    license_status: pending
+    date_checked: null
+    confirmed_by: null
+    notes: "Train inhibition file plus unblinded test file (about 1,300 to 2,300 labelled compounds per isoform). Apache-2.0 is a software licence applied to data: confirm with OpenADMET that they intend it for the data and what attribution they want. Higher pIC50 means stronger inhibition."
