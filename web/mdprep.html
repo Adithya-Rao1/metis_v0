@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MD preparation | Metis</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main>
+ <div class="screen-head"><h1>Molecular dynamics: prepare, run, analyse</h1>
+  <p class="muted">Builds GROMACS inputs for a protein-ligand system from a PDB entry and lists every choice in a change log. The simulation can run on this server if the operator enabled it, or on your own machine; upload its output files to get the report and the 3D trajectory. Jobs are kept for 14 days.</p></div>
+ <div id="page-state"></div>
+ <div class="frame" id="md-frame" hidden>
+  <div class="panel">
+    <div>
+      <form id="md-form" method="post" action="#js-required" novalidate>
+        <fieldset class="bare"><legend><b>1. Structure</b></legend>
+          <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb" checked> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off"></div>
+          <div class="inline"><label for="src-up"><input id="src-up" type="radio" name="src" value="upload"> Upload file</label> <label class="sr" for="up">Structure file (.cif or .pdb)</label><input id="up" type="file" accept=".cif,.pdb,.ent" disabled></div>
+          <p class="mt8"><button class="btn" type="button" id="inspect">Inspect structure</button></p>
+          <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p></fieldset>
+        <fieldset class="bare mt8" id="options" disabled><legend><b>2. System</b></legend>
+          <div class="inline"><label for="ligand">Ligand to simulate</label> <select id="ligand"><option value="">None</option></select></div>
+          <div class="inline"><label for="smiles">Ligand SMILES (optional)</label> <input id="smiles" class="mono" size="26" autocomplete="off"></div>
+          <div class="inline"><label for="chains">Chains to keep (blank: all)</label> <input id="chains" class="mono" size="6" placeholder="A"></div>
+          <div class="inline"><label for="ph">pH</label> <input id="ph" class="num mono" type="number" step="0.1" min="0" max="14" value="7.0">
+            <label for="buffer">Water buffer (A)</label> <input id="buffer" class="num mono" type="number" step="1" min="8" max="30" value="12"></div>
+          <div class="inline"><label for="salt">KCl (M)</label> <input id="salt" class="num mono" type="number" step="0.05" min="0" max="1" value="0.15">
+            <label for="temp">Temperature (K)</label> <input id="temp" class="num mono" type="number" step="0.5" min="250" max="400" value="303.15"></div>
+          <div class="inline"><label for="prodns">Production run (ns)</label> <input id="prodns" class="num mono" type="number" step="1" min="1" max="2000" value="100"></div>
+          <p class="mt8"><button class="btn primary" type="submit" id="prep">Prepare system</button></p>
+          <p class="legend" id="prep-msg" role="status" aria-live="polite"></p></fieldset>
+      </form>
+    </div>
+    <div>
+      <div id="inspection" aria-live="polite"></div>
+      <div id="prep-out" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="panel" id="run-panel" hidden>
+    <div>
+      <h2>3. Simulation</h2>
+      <p class="legend" id="run-note"></p>
+      <div class="toolbar flush"><button class="btn primary" type="button" id="run-start" disabled>Run on this server</button>
+        <button class="btn" type="button" id="run-stop" disabled>Stop</button></div>
+      <p class="mt8"><progress id="run-bar" max="100" value="0" aria-label="Simulation progress"></progress> <span class="mono" id="run-text"></span></p>
+      <pre class="mono" id="run-log" hidden></pre>
+    </div>
+    <div>
+      <h2>Or upload the outputs of your own run</h2>
+      <p class="legend">Run the downloaded bundle's run.sh yourself, then upload the three files it writes.</p>
+      <div class="inline"><label for="f-xtc" class="mono">prod.xtc</label> <input id="f-xtc" type="file" accept=".xtc" data-name="prod.xtc"></div>
+      <div class="inline"><label for="f-tpr" class="mono">prod.tpr</label> <input id="f-tpr" type="file" accept=".tpr" data-name="prod.tpr"></div>
+      <div class="inline"><label for="f-gro" class="mono">em.gro</label> <input id="f-gro" type="file" accept=".gro" data-name="em.gro"></div>
+      <p class="mt8"><button class="btn" type="button" id="upload">Upload selected files</button></p>
+      <p class="legend" id="upload-msg" role="status" aria-live="polite"></p>
+      <p class="legend" id="files-have"></p>
+    </div>
+  </div>
+  <div class="panel" id="results-panel" hidden>
+    <div>
+      <h2>4. Results report</h2>
+      <p class="legend">Is the ligand still where it started, which contacts persist, is the protein stable. Measured from the trajectory; one run, no replicates.</p>
+      <p><button class="btn primary" type="button" id="make-report" disabled>Make report</button> <button class="btn" type="button" id="dl-report" hidden>Download report (zip)</button></p>
+      <p class="legend" id="report-msg" role="status" aria-live="polite"></p>
+      <div id="report-out"></div>
+    </div>
+    <div>
+      <h2>5. 3D trajectory</h2>
+      <p class="legend">Protein and ligand without water, fitted on the starting structure. Frame 0 is the starting pose.</p>
+      <p><button class="btn primary" type="button" id="make-viewer" disabled>Prepare 3D view</button></p>
+      <p class="legend" id="viewer-msg" role="status" aria-live="polite"></p>
+      <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D view of the simulated protein and ligand"></div>
+        <p class="caption" id="viewer-cap">The trajectory appears here once the 3D view is prepared.</p></div>
+      <div class="inline"><button class="btn small" type="button" id="play" disabled>Play</button>
+        <label class="sr" for="frame">Frame</label><input id="frame" type="range" min="0" max="0" value="0" disabled> <span class="mono" id="frame-t"></span></div>
+    </div>
+  </div>
+  <div class="foot"><span>Downloads: GROMACS bundle (topology, coordinates, .mdp files, index groups, run.sh, change log), results report (markdown, JSON, figures)</span></div>
+ </div>
+</main>
+<script src="vendor/3Dmol-min.js"></script>
+<script type="module" src="js/mdprep.js"></script>
+</body>
+</html>
