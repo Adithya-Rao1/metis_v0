@@ -1,0 +1,376 @@
+"""/mdprep: inspect a structure, build GROMACS inputs for a protein-ligand system, and analyse a finished trajectory.
+
+Auth is required on every route. Each job lives in a folder owned by the caller; other users get 404. Metis does not run
+the simulation: the bundle's run.sh is run by the user, and the result files are uploaded back for analysis."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import io
+import json
+import logging
+import zipfile
+from pathlib import Path
+from typing import Annotated, Literal
+
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import runner, simulation, store, tools
+from .auth import current_user
+from .errors import MdprepError
+from .fetch import check_pdb_id
+from .limits import MAX_ACTIVE_PER_USER, MAX_TRAJECTORY_BYTES, MAX_UPLOAD_BYTES
+
+log = logging.getLogger("metis.mdprep")
+router = APIRouter(prefix="/mdprep", tags=["mdprep"])
+
+RESULT_FILES = {"prod.xtc": MAX_TRAJECTORY_BYTES, "prod.tpr": 200 * 1024**2, "em.gro": 200 * 1024**2}
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StructReq(_Base):
+    pdb_id: str | None = Field(default=None, max_length=8)
+    file_b64: str | None = Field(default=None, max_length=MAX_UPLOAD_BYTES * 4 // 3 + 16)
+    filename: str | None = Field(default=None, max_length=200)  # only its extension is used
+    strip_glycans: bool = False
+
+
+class PrepareReq(StructReq):
+    ligand: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,5}$")
+    ligand_smiles: str | None = Field(default=None, max_length=2000)
+    chains: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9]{1,4}$")]] | None = Field(
+        default=None, max_length=50
+    )
+    ph: float = Field(default=7.0, ge=0, le=14)
+    membrane: bool = False
+    buffer: float = Field(default=12.0, ge=8, le=30)
+    salt: float = Field(default=0.15, ge=0, le=1.0)
+    temperature: float = Field(default=303.15, ge=250, le=400)
+    prod_ns: float = Field(default=100.0, gt=0, le=2000)
+
+
+class AnalyzeReq(_Base):
+    max_frames: int = Field(default=600, ge=20, le=5000)
+
+
+def _err(e: MdprepError) -> HTTPException:
+    return HTTPException(status_code=e.status, detail={"code": e.code, "message": e.message})
+
+
+def _owner(user) -> str:
+    return str(user.id)
+
+
+def _stage_input(req: StructReq, d: Path) -> None:
+    if bool(req.pdb_id) == bool(req.file_b64):
+        raise MdprepError("bad_request", "Provide exactly one of pdb_id or file_b64.", 422)
+    if req.pdb_id:
+        check_pdb_id(req.pdb_id)
+        return
+    try:
+        raw = base64.b64decode(req.file_b64 or "", validate=True)
+    except (binascii.Error, ValueError):
+        raise MdprepError("bad_request", "file_b64 is not valid base64.", 422) from None
+    if not raw or len(raw) > MAX_UPLOAD_BYTES:
+        raise MdprepError("bad_request", "Structure file is empty or too large.", 422)
+    ext = ".pdb" if (req.filename or "").lower().endswith(".pdb") else ".cif"
+    (d / f"input{ext}").write_bytes(raw)
+
+
+def _public(meta: dict) -> dict:
+    out = {k: meta[k] for k in ("id", "kind", "state", "created") if k in meta}
+    for k in ("error_code", "error", "result"):
+        if k in meta:
+            out[k] = meta[k]
+    return out
+
+
+def _quota(owner: str) -> None:
+    if store.count_active(owner) >= MAX_ACTIVE_PER_USER:
+        raise MdprepError("quota", "Too many jobs are queued or running; wait for one to finish.", 429)
+
+
+def _need(needs: tuple[str, ...]) -> None:
+    if m := tools.missing(needs):
+        raise MdprepError("tools_missing", "This server lacks: " + ", ".join(m) + ".", 503)
+
+
+@router.get("/tools")
+def get_tools(user=Depends(current_user)):
+    return {
+        "available": tools.availability(),
+        "prep_needs": tools.PREP_NEEDS,
+        "analysis_needs": tools.ANALYSIS_NEEDS,
+    }
+
+
+@router.post("/inspect")
+async def post_inspect(req: StructReq, user=Depends(current_user)):
+    """Say what the structure contains and whether it can be prepared. Synchronous; the child gets a 60 s limit."""
+    try:
+        _need(("gemmi",))
+        owner = _owner(user)
+        _quota(owner)
+        jid, d = store.new_job(
+            owner, "inspect", {"pdb_id": (req.pdb_id or "").upper(), "strip_glycans": req.strip_glycans}
+        )
+        _stage_input(req, d)
+        await anyio.to_thread.run_sync(runner._run, "inspect", d)
+        return _public(store.read_meta(d))
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs", status_code=202)
+async def post_prepare(req: PrepareReq, user=Depends(current_user)):
+    try:
+        _need(tools.PREP_NEEDS)
+        owner = _owner(user)
+        _quota(owner)
+        params = req.model_dump(exclude={"file_b64", "filename"})
+        params["pdb_id"] = (req.pdb_id or "").upper()
+        jid, d = store.new_job(owner, "prepare", params)
+        _stage_input(req, d)
+        runner.submit("prepare", d)
+        return {"id": jid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+def _get_job(user, jid: str) -> Path:
+    d = store.job_dir(_owner(user), jid)
+    if d is None:
+        raise MdprepError("not_found", "Job not found.", 404)
+    return d
+
+
+@router.get("/jobs/{jid}")
+def get_job(jid: str, user=Depends(current_user)):
+    try:
+        return _public(store.read_meta(_get_job(user, jid)))
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/bundle")
+def get_bundle(jid: str, user=Depends(current_user)):
+    """Zip of the prepared GROMACS inputs: topology, coordinates, .mdp files, index groups, run.sh, CHANGELOG.md."""
+    try:
+        d = _get_job(user, jid)
+        meta = store.read_meta(d)
+        if meta["kind"] != "prepare" or meta["state"] != "done":
+            raise MdprepError("not_ready", "The bundle is not ready.", 409)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted((d / "run").iterdir()):
+                if f.is_file() and f.name not in RESULT_FILES and f.stat().st_size < 200 * 1024**2:
+                    z.write(f, f.name)
+        return Response(
+            buf.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="metis_mdprep.zip"'},
+        )
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.put("/jobs/{jid}/results/{name}", status_code=204)
+async def put_result(
+    jid: str, name: Literal["prod.xtc", "prod.tpr", "em.gro"], request: Request, user=Depends(current_user)
+):
+    """Upload one simulation output (streamed to disk) so the analysis can read it."""
+    try:
+        d = _get_job(user, jid)
+        if store.read_meta(d)["state"] != "done" or not (d / "run").is_dir():
+            raise MdprepError("not_ready", "Prepare the system first.", 409)
+        cap = RESULT_FILES[name]
+        tmp, n = d / "run" / (name + ".part"), 0
+        with tmp.open("wb") as f:
+            async for chunk in request.stream():
+                n += len(chunk)
+                if n > cap:
+                    f.close()
+                    tmp.unlink(missing_ok=True)
+                    raise MdprepError("too_large", "Upload is too large.", 413)
+                f.write(chunk)
+        tmp.replace(d / "run" / name)
+        return Response(status_code=204)
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/files")
+def get_files(jid: str, user=Depends(current_user)):
+    """Which simulation outputs the job has, and which the analysis needs."""
+    try:
+        d = _get_job(user, jid)
+        return {
+            "needed": list(RESULT_FILES),
+            "present": [n for n in RESULT_FILES if (d / "run" / n).is_file()],
+        }
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/analysis", status_code=202)
+async def post_analysis(jid: str, req: AnalyzeReq, user=Depends(current_user)):
+    try:
+        _need(tools.ANALYSIS_NEEDS)
+        prep = _get_job(user, jid)
+        missing = [n for n in RESULT_FILES if not (prep / "run" / n).is_file()]
+        if missing:
+            raise MdprepError("not_ready", "Upload these files first: " + ", ".join(missing) + ".", 409)
+        owner = _owner(user)
+        _quota(owner)
+        aid, d = store.new_job(owner, "analyze", {"prep_job": jid, "max_frames": req.max_frames})
+        runner.submit("analyze", d)
+        return {"id": aid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/report")
+def get_report(jid: str, user=Depends(current_user)):
+    """Markdown report of a finished analysis job."""
+    try:
+        d = _get_job(user, jid)
+        f = d / "analysis" / "report.md"
+        if store.read_meta(d)["state"] != "done" or not f.is_file():
+            raise MdprepError("not_ready", "The report is not ready.", 409)
+        return Response(
+            f.read_text(),
+            media_type="text/markdown; charset=utf-8",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+FIGURES = ("01_ligand_pose.png", "02_protein.png", "03_interactions.png", "04_membrane.png")
+
+
+def _done_dir(user, jid: str, kind: str) -> Path:
+    d = _get_job(user, jid)
+    meta = store.read_meta(d)
+    if meta["kind"] != kind or meta["state"] != "done":
+        raise MdprepError("not_ready", "The result is not ready.", 409)
+    return d
+
+
+@router.get("/jobs/{jid}/simulation")
+def get_simulation(jid: str, user=Depends(current_user)):
+    try:
+        return simulation.status(_get_job(user, jid))
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/simulation", status_code=202)
+def post_simulation(jid: str, user=Depends(current_user)):
+    """Run the bundle's own run.sh on this server (off unless the operator sets METIS_MD_RUN=1)."""
+    try:
+        d = _get_job(user, jid)
+        if store.read_meta(d)["state"] != "done" or store.read_meta(d)["kind"] != "prepare":
+            raise MdprepError("not_ready", "Prepare the system first.", 409)
+        simulation.start(d)
+        return {"status": "running"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/simulation/stop")
+def post_simulation_stop(jid: str, user=Depends(current_user)):
+    try:
+        simulation.stop(_get_job(user, jid))
+        return {"status": "stopping"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/viewer", status_code=202)
+async def post_viewer(jid: str, user=Depends(current_user)):
+    """Export a light trajectory (protein and ligand, no water) for the 3D view."""
+    try:
+        _need(tools.ANALYSIS_NEEDS)
+        prep = _get_job(user, jid)
+        missing = [n for n in RESULT_FILES if not (prep / "run" / n).is_file()]
+        if missing:
+            raise MdprepError("not_ready", "Upload these files first: " + ", ".join(missing) + ".", 409)
+        owner = _owner(user)
+        _quota(owner)
+        vid, d = store.new_job(owner, "viewer", {"prep_job": jid, "max_frames": 25})
+        runner.submit("viewer", d)
+        return {"id": vid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/viewer/info")
+def get_viewer_info(jid: str, user=Depends(current_user)):
+    try:
+        return store.read_meta(_done_dir(user, jid, "viewer"))["result"]
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/viewer/traj.pdb")
+def get_viewer_pdb(jid: str, user=Depends(current_user)):
+    try:
+        f = _done_dir(user, jid, "viewer") / "viewer" / "traj.pdb"
+        return Response(
+            f.read_bytes(), media_type="text/plain", headers={"X-Content-Type-Options": "nosniff"}
+        )
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/report.json")
+def get_report_json(jid: str, user=Depends(current_user)):
+    try:
+        d = _done_dir(user, jid, "analyze")
+        return {
+            "report": json.loads((d / "analysis" / "report.json").read_text()),
+            "figures": [n for n in FIGURES if (d / "analysis" / n).is_file()],
+        }
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/figures/{name}")
+def get_figure(
+    jid: str,
+    name: Literal["01_ligand_pose.png", "02_protein.png", "03_interactions.png", "04_membrane.png"],
+    user=Depends(current_user),
+):
+    try:
+        f = _done_dir(user, jid, "analyze") / "analysis" / name
+        if not f.is_file():
+            raise MdprepError("not_found", "Figure not found.", 404)
+        return Response(f.read_bytes(), media_type="image/png", headers={"X-Content-Type-Options": "nosniff"})
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/report.zip")
+def get_report_zip(jid: str, user=Depends(current_user)):
+    try:
+        d = _done_dir(user, jid, "analyze") / "analysis"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(d.glob("*")):
+                if f.suffix in (".png", ".md", ".json"):
+                    z.write(f, f.name)
+        return Response(
+            buf.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="metis_md_report.zip"'},
+        )
+    except MdprepError as e:
+        raise _err(e) from None
