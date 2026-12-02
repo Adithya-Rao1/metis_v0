@@ -47,6 +47,7 @@ Every data region has loading, empty and error states (`stateBox` in `chrome.js`
 | Uncertainty panel | `compound.html?p=&c=&e=` | `GET /projects/{id}`, `GET /predictions/{id}/uncertainty`, `GET /models/{endpoint}`, depiction with `?highlight=`, conformer |
 | Model page | `model.html?e=` | `GET /models` (public) |
 | Docking prep | `docking.html` | `POST /dockprep/proteins`, `/dockprep/sites`, `/dockprep/ligands` (and `?bundle=zip`), `GET /projects`, `GET /projects/{id}` for the ligand picker |
+| MD prep | `mdprep.html` | `POST /mdprep/inspect`, `POST /mdprep/jobs`, `GET /mdprep/jobs/{id}` (poll), `GET /mdprep/jobs/{id}/bundle`, `GET/POST /mdprep/jobs/{id}/simulation` and `/simulation/stop`, `PUT /mdprep/jobs/{id}/results/{prod.xtc,prod.tpr,em.gro}`, `POST /mdprep/jobs/{id}/analysis` and `/viewer`, `GET /mdprep/jobs/{id}/report`, `/report.json`, `/report.zip`, `/figures/{name}`, `/viewer/info`, `/viewer/traj.pdb` |
 | Export | `report.html?p=` | `GET /projects/{id}/export?format=csv|sdf|pdf` |
 | Account | `account.html` | `GET /auth/me`, `GET/POST /consents`, `GET /account/data`, `DELETE /account/data` |
 
