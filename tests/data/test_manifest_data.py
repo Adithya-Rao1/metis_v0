@@ -4,6 +4,10 @@ from ml.data.manifest import load_manifest, assert_trainable, assert_loadable, L
 EXPECTED = {"hERG","hERG_Karim","AMES","LD50_Zhu","DILI","Solubility_AqSolDB","Caco2_Wang","PAMPA_NCATS",
             "Half_Life_Obach","Clearance_Microsome_AZ","Clearance_Hepatocyte_AZ","Lipophilicity_AstraZeneca",
             "FreeSolv","Biogen_KineticSolubility"}
+OADMET_CLEARED = {"OADMET_LogD", "OADMET_KSOL", "OADMET_HLM", "OADMET_MLM", "OADMET_Caco2_Papp", "OADMET_Caco2_Efflux",
+                  "OADMET_MPPB"}
+OADMET_PENDING = {"OADMET_CYP1A2", "OADMET_CYP2C9", "OADMET_CYP2D6", "OADMET_CYP3A4"}
+EXPECTED = EXPECTED | OADMET_CLEARED | OADMET_PENDING
 
 
 def test_entries_and_fields():
@@ -11,17 +15,25 @@ def test_entries_and_fields():
     assert set(m) == EXPECTED
     for e in m.values():
         assert e.license_status in {"cleared", "pending", "excluded"}
-        assert e.date_checked is None and e.confirmed_by is None
-    assert m["FreeSolv"].license_status == "excluded"
+        if e.license_status == "cleared":
+            assert e.date_checked and e.confirmed_by
+        else:
+            assert e.date_checked is None and e.confirmed_by is None
     assert "logD" in m["Lipophilicity_AstraZeneca"].endpoint
 
 
-def test_all_tdc_pending_and_untrainable():
-    for id_, e in load_manifest().items():
-        if id_ != "FreeSolv":
-            assert e.license_status == "pending"
-        with pytest.raises(LicenseError):
-            assert_trainable(id_)
+def test_only_the_confirmed_datasets_are_trainable():
+    """Clearing a dataset is a deliberate act: it must be added here too."""
+    m = load_manifest()
+    assert {i for i, e in m.items() if e.license_status == "cleared"} == {"FreeSolv"} | OADMET_CLEARED
+    for id_, e in m.items():
+        if e.license_status == "cleared":
+            assert assert_trainable(id_).id == id_
+        else:
+            with pytest.raises(LicenseError):
+                assert_trainable(id_)
+    for id_ in OADMET_PENDING:
+        assert m[id_].license_status == "pending"
 
 
 def test_freesolv_never_loadable():
