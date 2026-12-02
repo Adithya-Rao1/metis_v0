@@ -61,12 +61,22 @@ def test_first_N_members_are_prefixes(mols, yreg):
     assert np.allclose(p.predict_members(mols[:5], n=5), p.predict_members(mols[:5])[:5])
 
 
-def test_cli_refuses_today_on_every_shipped_config(tmp_path, capsys):
+def test_cli_refuses_every_shipped_config_whose_data_is_not_cleared(tmp_path, capsys):
+    from ml.data.manifest import load_manifest
+
+    manifest = load_manifest()
     cfgs = sorted(Path("ml/train/configs").glob("*.yaml"))
     assert len(cfgs) >= 10
+    refused = 0
     for c in cfgs:
+        conf = TE.load_config(c)
+        if all(manifest[d].license_status == "cleared" for d in conf["datasets"]):
+            TE.gate(conf)  # cleared: training may start (not run here)
+            continue
         assert TE.main(["--config", str(c), "--artifacts-dir", str(tmp_path)]) == 2
         assert "REFUSED" in capsys.readouterr().err
+        refused += 1
+    assert refused >= 10
     assert list(tmp_path.iterdir()) == []  # nothing written
 
 
