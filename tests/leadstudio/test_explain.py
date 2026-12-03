@@ -11,8 +11,13 @@ from leadstudio.schema import Descriptors, EditRecord
 
 PARENT = "CCOC(=O)c1ccc(cc1)[N+](=O)[O-]"
 CHILD = "CCOC(=O)c1ccc(cc1)C#N"
-EDIT = EditRecord(edit_id="nitro_to_nitrile", name="Nitro -> nitrile", category="bioisostere",
-                  chosen_by="policy", parents=[PARENT])
+EDIT = EditRecord(
+    edit_id="nitro_to_nitrile",
+    name="Nitro -> nitrile",
+    category="bioisostere",
+    chosen_by="policy",
+    parents=[PARENT],
+)
 
 
 class FakeOp:
@@ -80,5 +85,8 @@ def test_latency(scores):
 
 def test_story_card(scores):
     sc = build_story_card(PARENT, CHILD, scores[0], scores[1], ["c1"])
-    assert sc.headline == f"Removed 2 alerts, QED {scores[0].descriptors.qed:.2f} -> {scores[1].descriptors.qed:.2f} in 1 edit"
+    assert (
+        sc.headline
+        == f"Removed 2 alerts, QED {scores[0].descriptors.qed:.2f} -> {scores[1].descriptors.qed:.2f} in 1 edit"
+    )
     assert sc.descriptor_table["tpsa"] == (scores[0].descriptors.tpsa, scores[1].descriptors.tpsa)
