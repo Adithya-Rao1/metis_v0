@@ -19,6 +19,7 @@ for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tes
 
 os.environ.setdefault("METIS_SECRET_KEY", "test-only-secret-key-0123456789abcdefghij")
 os.environ["METIS_ENV"] = "test"
+os.environ["METIS_ENABLE_LEAD_STUDIO"] = "1"  # these tests exercise Lead Studio (off by default)
 
 from onesite import LiveServer, Site  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -131,6 +132,7 @@ def stack(pg_uri, registry_root):
     app.state.session_factory = factory
     # Plain http on 127.0.0.1: cookies cannot be Secure. IP limits are lifted (every test shares 127.0.0.1); per-address limits stay.
     app.state.accounts_config = AccountsConfig(
+        signup_mode="open",
         bcrypt_cost=4,
         terms_version=TERMS,
         cookie_secure=False,
