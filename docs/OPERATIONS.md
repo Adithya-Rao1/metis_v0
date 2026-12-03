@@ -25,6 +25,13 @@ Optional tunables:
 | `METIS_SIGNUP_MODE` | `allowlist` | `open` or `allowlist`. **Deployment must set this explicitly.** Unset means `allowlist` (sign-up is never silently open); any other value refuses startup. With `allowlist` and no entries nobody can register. |
 | `METIS_INVITE_ALLOWLIST` | empty | Invited emails, separated by comma, semicolon, whitespace or newline. Exact addresses only (case-insensitive, NFKC-normalised); `@domain` and wildcard entries are ignored. Deployment must set this (or the file) when `METIS_SIGNUP_MODE=allowlist`. |
 | `METIS_INVITE_ALLOWLIST_FILE` | empty | Path to a file in the same format, merged with the inline list and re-read on every register call. An unreadable file adds nothing. `POST /auth/register` answers 202 with the same body for invited, not-invited and already-registered addresses; for not-invited ones nothing is created and no mail is sent. |
+| `METIS_MAIL_BACKEND` | unset (console in development) | `console` or `smtp`. **Production must set `smtp` explicitly**: unset or `console` refuses startup (`console` delivers nothing). |
+| `METIS_PUBLIC_BASE_URL` | unset | Origin of the web site, used for the links in mail (`<base>/auth.html?verify=...`, `?reset=...`). Must be `https://...` in production (startup refuses otherwise). |
+| `METIS_SMTP_HOST`, `METIS_SMTP_PORT` | unset, `587` | The SMTP relay of whichever provider is chosen. Host is required when the backend is `smtp`. |
+| `METIS_SMTP_SECURITY` | `starttls` | `starttls` (port 587), `tls` (implicit TLS, port 465) or `none`. Both TLS modes verify the server certificate and host name; there is no switch to turn that off. `none` (plaintext) is refused in production and never sends credentials. A server that does not offer STARTTLS makes the send fail before anything is transmitted. |
+| `METIS_SMTP_USERNAME`, `METIS_SMTP_PASSWORD` | unset | Relay credentials; set both or neither. The password is a secret: environment only, never logged, never in a message. |
+| `METIS_SMTP_FROM` | unset | From address (`noreply@your-domain` or `Metis <noreply@your-domain>`); required for `smtp`. Needs SPF/DKIM/DMARC set up at the provider. |
+| `METIS_SMTP_TIMEOUT_S` | `10` | Socket timeout in seconds (1 to 60) for connect and each SMTP step. |
 | `METIS_ENABLE_LEAD_STUDIO` | `0` | `1`/`true` mounts Lead Studio (`/lead/*`); otherwise every `/lead/*` request is 404 and `GET /config` reports `lead_studio: false`. Read once at process start, so changing it needs a restart. The preview leaves it off. |
 
 Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not copy `leadstudio/`, and the static site is built with `scripts/build_web.sh`, which leaves out `web/lead/`. Both stay in the repo; add them back to the image and the web build when Lead Studio is trained and approved.
@@ -49,20 +56,22 @@ Health probes: `GET /health` is liveness only (touches nothing, used by the cont
 data or error detail and is the probe for a load balancer. The `app` service has a restart policy (`unless-stopped`) and limits
 (`mem_limit` 2g, `cpus` 2, `pids_limit` 256); tune them to the host.
 
-**Mail is not wired.** `backend/accounts/mailer.py` has only a console mailer (logs that a mail would be sent,
-never the address or token) and a test double. A production deployment has no way to deliver verification or
-reset mail until a real `Mailer` is injected (`app.state.mailer`). Until then new users cannot verify their
-address and so cannot sign in. This is the largest operational gap in accounts.
+**Mail is not wired by default.** Without `METIS_MAIL_BACKEND=smtp` the app uses the console mailer (logs that a mail
+would be sent, never the address or token), so nobody can verify an address. Production therefore refuses to start with
+the console mailer or plaintext SMTP. `SmtpMailer` (`backend/accounts/mailer.py`) speaks plain SMTP with the standard
+library, so any provider's SMTP relay works; set the `METIS_MAIL_BACKEND`, `METIS_PUBLIC_BASE_URL` and `METIS_SMTP_*`
+variables in section 1. **[unverified]** It has only been tested against a local fake server, not a real provider.
+Mails are plain text, carry only the link (never a password), and any header value containing CR or LF is rejected.
 
 Requirements for the real mailer (F-131). `/auth/forgot` and `/auth/resend-verification` hand the mail to
 `backend.accounts.mailer.deliver()`, which runs any mailer that does not set `instant = True` on a small worker pool and
 swallows (and logs by class name) its errors, so the response time and status are the same whether or not the address has
-an account. This is tested with a mailer that blocks for 0.25 s and one that raises. What the real mailer must still
-guarantee: `send_*` must not raise or block the interpreter indefinitely (set a socket timeout; the pool has 4
-threads), and it must not be marked `instant`. `/auth/register` sends inline on purpose (both its branches send, so its
-timing is uniform); a mailer outage there still answers 500 for every address alike. A residual difference of a few
-milliseconds remains (an account lookup plus a token insert for registered addresses). If that ever matters, pad the
-response to a fixed minimum duration in the route.
+an account. `/auth/register` uses the same path for every mail it sends (new, repeat-unverified and
+already-registered addresses), so with `METIS_SIGNUP_MODE=allowlist` an invited address is not slower than an uninvited
+one (tested with a mailer that blocks for 0.5 s). A mailer outage never changes a response. What a real mailer must
+still guarantee: `send_*` must not block indefinitely (set a socket timeout; the pool has 4 threads), and it must not be
+marked `instant`. A residual difference of a few milliseconds remains (an account insert for invited addresses). If that
+ever matters, pad the response to a fixed minimum duration in the route.
 
 ## 2. Cookies, CSRF and proxy assumptions
 
@@ -81,7 +90,10 @@ response to a fixed minimum duration in the route.
   **last** `X-Forwarded-For` hop (only that last hop is trusted; earlier hops are client-controlled). Wrong in
   either direction is harmful: `true` with a directly exposed app lets clients choose their own rate-limit
   identity; `false` behind a proxy makes every client share the proxy address, so per-IP limits lock everyone out
-  together. The proxy must also terminate TLS, because the cookies are `Secure`.
+  together. The proxy must also terminate TLS, because the cookies are `Secure`. The compose file ships that proxy (`proxy`, Caddy,
+`deploy/Caddyfile`): it overwrites `X-Forwarded-For` with the address of the TCP peer it saw, the app port is not published, so
+`true` is correct for the bundled stack, except when another CDN or proxy sits in front of Caddy (`docs/runbooks/DEPLOY.md`
+section 4 explains what to change). [unverified] against a real deployment.
 - Cookies are host-only (no `Domain`). Serving the web app and the API on different sites would break
   `SameSite=Lax` cookies; use one origin or a path-routing proxy. **[unverified]** against the real web deployment.
 - Passwords: 10 to 128 characters, common-password and email-derived checks (`backend/accounts/security.py`).
@@ -111,6 +123,7 @@ in this repository.
 | `unverified_accounts` | `auth_purge_unverified('7 days')` | Deletes never-verified sign-ups older than 7 days (the function floors the age at 1 day); each deletion is audited. |
 | `mdprep_jobs` | `backend.mdprep.store.purge_old()` | Not a database step. Deletes job folders under `METIS_MD_ROOT/<owner>/<job>` whose `meta.json` says `done` or `failed` and whose `created` time is more than 14 days old (`RETENTION_DAYS`). A queued/running job older than 6 hours (`STALE_AFTER_S`, twice the longest job timeout) has lost its worker (restart or crash): it is first marked `failed` with error code `stale` and then expires like any failed job after the retention period. A folder whose simulation is still running is never removed. Only real directories with generated hex names two levels below the root are considered; symlinks are skipped, never followed. A missing root is fine (0). The runner must see the same `METIS_MD_ROOT` as the API (same volume, with write permission). A failure here is logged by class name and gives exit 1; the database steps still run. |
 
+- Every run writes `<METIS_MD_ROOT>/.maintenance_status.json` (time, ok, names of failed steps, counts; no paths or user data). The `monitor` service alerts when the last run failed or is older than the monitor's maintenance age limit (default 3 h; see `docs/runbooks/DEPLOY.md` section 9), so the always-on loop service is alerted on without any cron job.
 - One-shot: exit 0 on success, 1 if any step failed (the other steps still run), 2 if it cannot start.
 - Loop mode: `python -m backend.maintenance --loop 3600` (interval at least 60 s); a SIGTERM stops it cleanly.
 - Needs only `METIS_DATABASE_URL` (and optionally `METIS_ENV`, `METIS_DB_*`): it loads `DbSettings`, not the full settings, so the secret key, Redis URL and object-store variables are **not** required. In production the same URL rule applies as for the app (never the owner or `postgres`). It needs no
@@ -158,8 +171,13 @@ request id only. As a second path, `metis_readonly` may also `SELECT` the due, u
 directly (policy `deletion_due_readonly`), which returns the same rows as the function but not the others. The
 `rows_purged_at` column is not used: live rows are deleted in the same transaction as the request.
 
-The `audit_log` keeps the user id (no email) after deletion; there is no retention job for it. **[unverified]**
-Backup tooling and retention in production are outside this repository.
+The `audit_log` keeps the user id (no email) after deletion; there is no retention job for it.
+
+Backups (Wave 9): `deploy/backup/metis_backup.py` writes encrypted dumps and rotates them so that, with the default retention
+(7 daily, 4 weekly), no backup is older than 28 days; it refuses a configuration that would keep backups longer than the 30-day
+promise. The operator still has to confirm in `docs/runbooks/DEPLOY.md` section 7 that off-host copies follow the same rotation.
+`deploy/ops/deletion_drill.py` checks a real deletion end to end. Deleting an account also stops that user's MD simulations and removes their MD job folders immediately (`backend.mdprep.store.delete_owner`, registered as an account-deletion hook); a folder that cannot be removed at that moment is left for the retention purge and logged by class name.
+**[unverified]** Everything under `deploy/` that needs a container runtime (Caddy, Postgres TLS, the compose jobs) has not been run.
 
 ## 7. Lead Studio (Beta), mounted at `/lead`
 
@@ -189,3 +207,12 @@ Backup tooling and retention in production are outside this repository.
 **Per-run inputs that reach the run process.** `adapter_id` (a finished "Adapt to my edits" job): the route looks the id up in the caller's own adapter folder only (unknown, malformed and another user's ids all answer the same 404), needs the live engine and torch (otherwise 503), hashes the weights file and hands the run process `{owner, adapter_id, sha256}`; the process reads the file once, checks the hash on those bytes and loads them with `torch.load(weights_only=True)`, so a file swapped in between is not used and no pickled code is ever run. If the adapter cannot be loaded the run continues with the base policy and says so in its policy notes. The adapter is frozen for the run (no learning) and adapter runs are never served from the replay cache. A saved profile's `edit_allowlist` (names checked against the registry at save time, at most 300, duplicates collapsed; refused if the registry cannot be read) limits the GA's mutation step to those edits; BRICS crossover is governed by `use_crossover`, not the list. `seed_molblock` (at most 150 000 characters) is parsed in the worker pool and must be a 3D block of the seed molecule (same atoms and bonds, any atom order); it is rewritten in the seed's atom order and used as the run's starting geometry, otherwise the request is a 422. On a clean stop the app's lifespan hook calls `LeadState.shutdown()`: every run process and pool worker is killed before the API exits.
 
 Caveats: run and live manual-session state is in memory of one process, so run a single worker (or sticky routing) for these routes. This did not change with the child processes: they belong to the API process that started them, and the run state, replay cache and caps live in that process. Several API processes would additionally need a shared run store (database or Redis) with pub/sub for events, a shared admission counter, cancel routed to the owning process (or via the store), and each process reaping its own children. The PLAPT binding stage is not shipped (`binding_module` is absent); binding-stage runs answer 503 and the pharmacology stage works. The DQN policy needs optional torch and a checkpoint; without them the uniform policy is used.
+
+## 8. Deployment, backups, restore and monitoring
+
+First deploy, TLS, database TLS and roles, backup and restore, the deletion and restore drills, monitoring and alert wiring and rollback
+are in `docs/runbooks/DEPLOY.md`; every value the owner still has to choose (domain, mail relay, host, backup key, alert
+channel, invite list) is in `docs/runbooks/OWNER_INPUTS.md`. Backup restore verification, the monitor and the drills are
+covered by tests in `tests/foundation/` against a real Postgres (not against containers). Recovery objectives are stated
+honestly in the runbook (section 7): RPO equals the backup interval (24 h with the daily example), RTO is the time to
+decrypt and `pg_restore` plus a stack start, measured by the operator in the restore drill.
