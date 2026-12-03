@@ -3,6 +3,7 @@
 erlotinib from egfr_reference.sdf (same coordinate frame). Header records, waters, an alternate-location residue,
 SITE/REMARK 800 and REMARK 465 are SYNTHETIC additions (the cleaned source file has none), so tests can exercise
 parsing paths. No network is used."""
+
 from __future__ import annotations
 
 import math
@@ -22,16 +23,22 @@ def erlotinib_hetatm_lines(resname="AQ4", chain="A", resseq=999):
         counts[s] = counts.get(s, 0) + 1
         p = conf.GetAtomPosition(a.GetIdx())
         nm = f"{s}{counts[s]}"
-        out.append(f"HETATM{5000 + a.GetIdx():5d} {nm:<4} {resname:>3} {chain}{resseq:4d}    {p.x:8.3f}{p.y:8.3f}{p.z:8.3f}  1.00 20.00          {s:>2}")
+        out.append(
+            f"HETATM{5000 + a.GetIdx():5d} {nm:<4} {resname:>3} {chain}{resseq:4d}    {p.x:8.3f}{p.y:8.3f}{p.z:8.3f}  1.00 20.00          {s:>2}"
+        )
     return out, mol
 
 
-def build_1m17_like(n_waters=12, with_header=True, method="X-RAY DIFFRACTION", resolution="2.60", altloc=True) -> str:
+def build_1m17_like(
+    n_waters=12, with_header=True, method="X-RAY DIFFRACTION", resolution="2.60", altloc=True
+) -> str:
     base = [ln for ln in (DATA / "egfr.pdb").read_text().splitlines() if ln.startswith("ATOM")]
     het, mol = erlotinib_hetatm_lines()
     conf = mol.GetConformer()
     pts = [conf.GetAtomPosition(i) for i in range(mol.GetNumAtoms())]
-    cx = sum(p.x for p in pts) / len(pts); cy = sum(p.y for p in pts) / len(pts); cz = sum(p.z for p in pts) / len(pts)
+    cx = sum(p.x for p in pts) / len(pts)
+    cy = sum(p.y for p in pts) / len(pts)
+    cz = sum(p.z for p in pts) / len(pts)
     prot_xyz = [(float(l[30:38]), float(l[38:46]), float(l[46:54])) for l in base]
     waters = []
     k = 0
@@ -40,9 +47,14 @@ def build_1m17_like(n_waters=12, with_header=True, method="X-RAY DIFFRACTION", r
         r = 6 + (i % 9)
         z = (i % 7 - 3) * 2.0
         w = (cx + r * math.cos(ang), cy + r * math.sin(ang), cz + z)
-        if min(math.dist(w, q) for q in prot_xyz) > 2.8 and min(math.dist(w, (p.x, p.y, p.z)) for p in pts) > 2.8:
+        if (
+            min(math.dist(w, q) for q in prot_xyz) > 2.8
+            and min(math.dist(w, (p.x, p.y, p.z)) for p in pts) > 2.8
+        ):
             k += 1
-            waters.append(f"HETATM{6000 + k:5d}  O   HOH A{2000 + k:4d}    {w[0]:8.3f}{w[1]:8.3f}{w[2]:8.3f}  1.00 30.00           O")
+            waters.append(
+                f"HETATM{6000 + k:5d}  O   HOH A{2000 + k:4d}    {w[0]:8.3f}{w[1]:8.3f}{w[2]:8.3f}  1.00 30.00           O"
+            )
         if k >= n_waters:
             break
     lines = []
@@ -74,7 +86,15 @@ def build_1m17_like(n_waters=12, with_header=True, method="X-RAY DIFFRACTION", r
         for ln in prot:
             if not done and ln[17:20] == "LYS" and ln[12:16].strip() in ("CD", "CE", "NZ"):
                 a = ln[:16] + "A" + ln[17:54] + "  0.60" + ln[60:]
-                b = ln[:16] + "B" + ln[17:30] + f"{float(ln[30:38]) + 0.8:8.3f}" + ln[38:54] + "  0.40" + ln[60:]
+                b = (
+                    ln[:16]
+                    + "B"
+                    + ln[17:30]
+                    + f"{float(ln[30:38]) + 0.8:8.3f}"
+                    + ln[38:54]
+                    + "  0.40"
+                    + ln[60:]
+                )
                 out += [a, b]
                 if ln[12:16].strip() == "NZ":
                     done = True
