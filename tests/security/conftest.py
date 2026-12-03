@@ -1,10 +1,11 @@
 """Fixtures for the red-team suite (independent of tests/db/conftest.py so it can run alone)."""
+import contextlib
 import pathlib
 import sys
 
-import pytest
 import pgserver
 import psycopg
+import pytest
 
 MIGRATIONS = sorted((pathlib.Path(__file__).parents[2] / "backend/db/migrations").glob("*.sql"))
 
@@ -43,10 +44,8 @@ def appc(pg, su):
 
     yield make
     for c in conns:
-        try:
+        with contextlib.suppress(Exception):
             c.close()
-        except Exception:
-            pass
 
 
 @pytest.fixture
