@@ -325,7 +325,8 @@ def runner_env(pg, su, monkeypatch):
 
 
 class TestMaintenanceRunner:
-    def test_counts_only_in_logs_and_the_work_is_done(self, runner_env, su, caplog):
+    def test_counts_only_in_logs_and_the_work_is_done(self, runner_env, su, caplog, tmp_path, monkeypatch):
+        monkeypatch.setenv("METIS_MD_ROOT", str(tmp_path / "md"))
         from backend.maintenance import run_once
 
         factory, _ = runner_env
@@ -336,9 +337,17 @@ class TestMaintenanceRunner:
         )
         with caplog.at_level(logging.DEBUG):
             counts = run_once(factory)
-        assert counts == {"rate_limit_buckets": 1, "session_revocations": 0, "unverified_accounts": 1}
+        assert counts == {
+            "rate_limit_buckets": 1,
+            "session_revocations": 0,
+            "unverified_accounts": 1,
+            "mdprep_jobs": 0,
+        }
         text = "\n".join(f"{r.name} {r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
-        assert "maintenance done: rate_limit_buckets=1 session_revocations=0 unverified_accounts=1" in text
+        assert (
+            "maintenance done: rate_limit_buckets=1 session_revocations=0 unverified_accounts=1 mdprep_jobs=0"
+            in text
+        )
         for secret in ("zz-distinct", "example.com", str(uid), HASH, "e" * 20):
             assert secret not in text
         assert su.execute("select count(*) from app_user").fetchone()[0] == 0
