@@ -19,8 +19,8 @@ COPY --chown=root:root ml/ /app/ml/
 # The exports module reads docs/legal/DISCLAIMER.md at runtime (fails closed without it).
 COPY --chown=root:root docs/legal/ /app/docs/legal/
 COPY --chown=root:root deploy/uvicorn_log_config.json /app/uvicorn_log_config.json
-# Writable cache for the read-only root filesystem (compose mounts a volume here); initial ownership is copied to the volume.
-RUN mkdir -p /var/lib/metis/cache && chown 10001:10001 /var/lib/metis/cache
+# Writable cache and MD prep job folders for the read-only root filesystem (compose mounts a volume at each); initial ownership is copied to the volume.
+RUN mkdir -p /var/lib/metis/cache /var/lib/metis/md && chown 10001:10001 /var/lib/metis/cache /var/lib/metis/md
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
