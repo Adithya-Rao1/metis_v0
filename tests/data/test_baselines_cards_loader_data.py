@@ -49,11 +49,16 @@ def excluded_manifest(tmp_path, monkeypatch):
     """The shipped manifest currently has no excluded dataset, so cover the excluded gate with a temp manifest
     (the shipped manifest is not touched)."""
     from ml.data import loader, manifest
+
     p = tmp_path / "excluded_manifest.yaml"
-    p.write_text("datasets:\n  - {id: NC_Excluded, name: NC, source_url: u, endpoint: e, kind: regression, units: u, "
-                 "license_as_stated: CC BY-NC-SA, license_status: excluded, date_checked: null, confirmed_by: null, notes: n}\n")
+    p.write_text(
+        "datasets:\n  - {id: NC_Excluded, name: NC, source_url: u, endpoint: e, kind: regression, units: u, "
+        "license_as_stated: CC BY-NC-SA, license_status: excluded, date_checked: null, confirmed_by: null, notes: n}\n"
+    )
     real = manifest.assert_loadable
-    monkeypatch.setattr(loader, "assert_loadable", lambda d: real(d, p if d == "NC_Excluded" else manifest.MANIFEST_PATH))
+    monkeypatch.setattr(
+        loader, "assert_loadable", lambda d: real(d, p if d == "NC_Excluded" else manifest.MANIFEST_PATH)
+    )
     return p
 
 
