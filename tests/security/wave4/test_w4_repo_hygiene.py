@@ -123,6 +123,7 @@ def test_no_ip_addresses_or_internal_hostnames_are_tracked():
         "255.255.255.255",
         "203.0.113.7",
         "192.0.2.1",
+        "172.28.80.0",  # the private compose backend subnet in deploy/postgres/pg_hba.conf, not a real host
     }
     ips = [
         h
