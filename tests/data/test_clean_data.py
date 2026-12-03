@@ -1,3 +1,7 @@
+import math
+
+import pytest
+
 from ml.data.clean import clean_dataset, standardize
 
 
@@ -27,11 +31,6 @@ def test_stereo_kept_by_default():
     assert len(out) == 2
     out, rep = clean_dataset([("C[C@H](N)C(=O)O", 1), ("C[C@@H](N)C(=O)O", 0)], "classification", keep_stereo=False)
     assert rep.n_contradictory_dropped == 1 and out == []
-
-
-import math
-
-import pytest
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), None, "abc"])
