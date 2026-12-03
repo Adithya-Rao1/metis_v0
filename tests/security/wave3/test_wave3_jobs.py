@@ -8,7 +8,6 @@ import threading
 import uuid
 
 import pytest
-import w2stack as S
 from api_support import FakeRegistry
 from w2stack import Cl
 
