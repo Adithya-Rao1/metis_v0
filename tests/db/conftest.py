@@ -30,6 +30,7 @@ def su(pg):
 
 class App:
     """Connection acting as the least-privileged app role, with per-request user id."""
+
     def __init__(self, uri):
         self.conn = psycopg.connect(uri, autocommit=False)
         self.conn.execute("SET ROLE metis_app")
