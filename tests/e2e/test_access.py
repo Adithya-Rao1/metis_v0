@@ -273,7 +273,10 @@ def test_csp_headers_are_applied_per_path_and_ketcher_is_the_only_relaxed_one(ma
     )
     assert "unsafe-inline" not in csp("/draw/client.js")
     r = pg.request.get(stack.url + "/app.html")
-    assert "max-age=31536000" in r.headers["strict-transport-security"] and "includeSubDomains" in r.headers["strict-transport-security"]
+    assert (
+        "max-age=31536000" in r.headers["strict-transport-security"]
+        and "includeSubDomains" in r.headers["strict-transport-security"]
+    )
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "no-referrer"
     assert pg.request.get(stack.url + "/api/projects").status == 401
 
