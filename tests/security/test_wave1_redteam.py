@@ -342,18 +342,16 @@ def test_non_uuid_user_ids_rejected_before_db(factory, evil):
 
     if evil == "":  # falsy id is anonymous by design
         return
-    with pytest.raises((ValueError, TypeError, AttributeError)):
-        with request_session(factory, evil):
-            pass
+    with pytest.raises((ValueError, TypeError, AttributeError)), request_session(factory, evil):
+        pass
 
 
 def test_non_string_user_ids_rejected(factory):
     from backend.core.db import request_session
 
     for bad in (1, 1.5, ["a"], {"a": 1}, b"x"):
-        with pytest.raises(Exception):  # noqa: B017
-            with request_session(factory, bad):
-                pass
+        with pytest.raises(Exception), request_session(factory, bad):  # noqa: B017
+            pass
 
 
 def test_user_id_is_canonicalised_before_database(factory):
@@ -361,9 +359,8 @@ def test_user_id_is_canonicalised_before_database(factory):
 
     u = uuid.uuid4()
     for variant in (f"urn:uuid:{u}", str(u)[:8] + "urn:" + str(u)[8:], "\u0661" * 32):
-        with pytest.raises(ValueError):
-            with request_session(factory, variant):
-                pass
+        with pytest.raises(ValueError), request_session(factory, variant):
+            pass
 
 
 def test_info_app_sql_can_pivot_identity_inside_its_own_transaction(factory):
@@ -428,7 +425,7 @@ def test_concurrent_first_run_migrations_do_not_error(pg, tmp_path):
         uri = _fresh_db(pg, f"rt_mig_race{trial}")
         res = []
 
-        def run():
+        def run(uri=uri, res=res):
             try:
                 res.append(apply_migrations(uri, tmp_path))
             except Exception as e:  # noqa: BLE001
@@ -593,8 +590,8 @@ def _freesolv(d):
     return next(r for r in d["datasets"] if r["id"] == "FreeSolv")
 
 
-@pytest.mark.parametrize("name", ["FreeSolv", "freesolv", "FREESOLV", "FreeSolv ", "Free​Solv", "FreeSolv.csv", "../FreeSolv", "free_solv", "SAMPL"])
-def test_freesolv_refused_under_every_name_with_shipped_manifest(name):
+@pytest.mark.parametrize("name", ["freesolv", "FREESOLV", "FreeSolv ", "Free​Solv", "FreeSolv.csv", "../FreeSolv", "free_solv", "SAMPL"])
+def test_freesolv_name_variants_are_unknown_ids_and_refused(name):
     from ml.data import manifest
 
     for fn in (manifest.assert_trainable, manifest.assert_loadable):
@@ -602,32 +599,54 @@ def test_freesolv_refused_under_every_name_with_shipped_manifest(name):
             fn(name)
 
 
-def test_freesolv_refused_by_every_entry_point_even_if_yaml_says_cleared(tmp_path):
+def test_freesolv_exact_id_is_cleared_cc_by_4_in_shipped_manifest():
+    # cleared CC-BY-4.0, owner-verified 2026-11-05 (commit 9c9de74)
+    from ml.data import manifest
+
+    assert manifest.assert_trainable("FreeSolv").license_status == "cleared"
+    assert manifest.assert_loadable("FreeSolv").id == "FreeSolv"
+
+
+def _excluded_nc_manifest(tmp_path):
+    return _manifest_with(tmp_path, lambda d: _freesolv(d).update(
+        id="NC_Excluded", license_as_stated="CC BY-NC-SA", license_status="excluded", date_checked=None, confirmed_by=None))
+
+
+def test_excluded_dataset_refused_by_every_entry_point(tmp_path, monkeypatch):
     from ml.data import loader, manifest
 
-    p = _manifest_with(tmp_path, lambda d: _freesolv(d).update(license_status="cleared", date_checked="2026-01-01", confirmed_by="me"))
+    p = _excluded_nc_manifest(tmp_path)
+    real = manifest.assert_loadable
+    monkeypatch.setattr(loader, "assert_loadable", lambda d: real(d, p))
     with pytest.raises(manifest.LicenseError):
-        manifest.assert_trainable("FreeSolv", p)
+        manifest.assert_trainable("NC_Excluded", p)
     with pytest.raises(manifest.LicenseError):
-        loader.load_local("FreeSolv", tmp_path)
+        manifest.assert_loadable("NC_Excluded", p)
     with pytest.raises(manifest.LicenseError):
-        loader.download("FreeSolv", tmp_path)  # refused before the optional PyTDC import / network
+        loader.load_local("NC_Excluded", tmp_path)
+    with pytest.raises(manifest.LicenseError):
+        loader.download("NC_Excluded", tmp_path)  # refused before the optional PyTDC import / network
 
 
-def test_cli_download_flag_cannot_fetch_freesolv(tmp_path):
+def test_cli_download_flag_cannot_fetch_excluded_dataset(tmp_path, monkeypatch):
     from ml.data import loader, manifest
 
+    p = _excluded_nc_manifest(tmp_path)
+    real = manifest.assert_loadable
+    monkeypatch.setattr(loader, "assert_loadable", lambda d: real(d, p))
     with pytest.raises(manifest.LicenseError):
-        loader.main(["FreeSolv", "--download", "--cache-dir", str(tmp_path)])
+        loader.main(["NC_Excluded", "--download", "--cache-dir", str(tmp_path)])
 
 
 def test_pending_and_unknown_datasets_are_not_trainable():
     from ml.data import manifest
 
     for d in manifest.load_manifest():
-        if d == "FreeSolv" or manifest.get(d).license_status != "cleared":
+        if manifest.get(d).license_status != "cleared":
             with pytest.raises(manifest.LicenseError):
                 manifest.assert_trainable(d)
+    with pytest.raises(manifest.LicenseError):
+        manifest.assert_trainable("OADMET_CYP3A4")  # pending
     with pytest.raises(KeyError):
         manifest.assert_trainable("nonexistent")
 
@@ -636,7 +655,7 @@ def test_manifest_yaml_loader_is_safe(tmp_path):
     from ml.data import manifest
 
     p = tmp_path / "evil.yaml"
-    p.write_text("datasets: !!python/object/apply:os.system ['echo pwned > %s/pwned']" % tmp_path)
+    p.write_text(f"datasets: !!python/object/apply:os.system ['echo pwned > {tmp_path}/pwned']")
     with pytest.raises(yaml.YAMLError):
         manifest.load_manifest(p)
     assert not (tmp_path / "pwned").exists()
@@ -651,16 +670,17 @@ def test_cleared_requires_provenance_fields(tmp_path):
         manifest.load_manifest(p)
 
 
-def test_aliased_freesolv_cannot_be_cleared(tmp_path):
+def test_nc_licensed_alias_cannot_be_cleared(tmp_path):
     from ml.data import manifest
 
     def alias(d):
         r = dict(_freesolv(d))
-        r.update(id="SAMPL_hydration", license_status="cleared", date_checked="2026-01-01", confirmed_by="me")
+        r.update(id="SAMPL_hydration", license_as_stated="CC BY-NC-SA 4.0", license_status="cleared",
+                 date_checked="2026-01-01", confirmed_by="me")
         d["datasets"].append(r)
 
     p = _manifest_with(tmp_path, alias)
-    with pytest.raises(manifest.LicenseError):
+    with pytest.raises((manifest.LicenseError, ValueError)):
         manifest.assert_trainable("SAMPL_hydration", p)
 
 
@@ -843,7 +863,8 @@ def test_data_card_flags_pending_and_excluded_status():
     from ml.data.cards import render_card
 
     assert "NOT cleared" in render_card("hERG", None, None)
-    assert "EXCLUDED" in render_card("FreeSolv", None, None)
+    assert "EXCLUDED" not in render_card("FreeSolv", None, None)  # FreeSolv is cleared now
+    assert "NOT cleared" in render_card("OADMET_CYP3A4", None, None)  # pending
     assert "random" not in render_card("hERG", 5, "scaffold", (4, 0, 1)).lower().split("split:")[1].split("\n")[0]
 
 
@@ -894,7 +915,7 @@ def test_web_html_has_no_inline_script_or_event_handlers_and_safe_blank_links():
 def test_web_loads_nothing_from_third_party_origins():
     for f in HTML + sorted((WEB / "css").glob("*.css")) + JS:
         t = f.read_text()
-        for url in re.findall(r"(?:src|href)=\"(https?:)?//[^\"]+\"|url\(\s*['\"]?https?://|import\s+.*from\s+['\"]https?://|fetch\(\s*['\"`]https?://", t):
+        for _url in re.findall(r"(?:src|href)=\"(https?:)?//[^\"]+\"|url\(\s*['\"]?https?://|import\s+.*from\s+['\"]https?://|fetch\(\s*['\"`]https?://", t):
             raise AssertionError(f"{f.name}: external reference")
 
 
