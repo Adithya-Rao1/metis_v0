@@ -1,5 +1,6 @@
 """Fixtures for the Wave 3 red-team suite (Agent 10): real accounts + domain API on pgserver, and a browser site that applies
 web/_headers. Everything here is test-only. The pgserver instance (`pg`) comes from tests/security/conftest.py."""
+
 from __future__ import annotations
 
 import pathlib
@@ -10,7 +11,15 @@ import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-for p in (HERE, ROOT, ROOT / "tests" / "security" / "wave2", ROOT / "tests" / "api", ROOT / "tests" / "web", ROOT / "tests" / "security" / "web", ROOT / "tests" / "e2e"):
+for p in (
+    HERE,
+    ROOT,
+    ROOT / "tests" / "security" / "wave2",
+    ROOT / "tests" / "api",
+    ROOT / "tests" / "web",
+    ROOT / "tests" / "security" / "web",
+    ROOT / "tests" / "e2e",
+):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
@@ -33,7 +42,9 @@ def su3(pg):
     with psycopg.connect(pg, autocommit=True) as c:
         yield c
         c.execute("ALTER TABLE audit_log DISABLE TRIGGER audit_no_update")
-        c.execute("TRUNCATE app_user, model_version, deletion_request, audit_log, rate_limit_bucket, session_revocation CASCADE")
+        c.execute(
+            "TRUNCATE app_user, model_version, deletion_request, audit_log, rate_limit_bucket, session_revocation CASCADE"
+        )
         c.execute("ALTER TABLE audit_log ENABLE TRIGGER audit_no_update")
 
 
@@ -42,7 +53,10 @@ def mk3(w3, su3):
     """Factory: an app with generous rate limits unless cfg overrides them. Fake registry (test-only data)."""
 
     def make(queue=None, registry=None, **cfg):
-        su3.execute("INSERT INTO model_version (id, endpoint, version) VALUES (%s,'test','t0') ON CONFLICT DO NOTHING", (str(FakeRegistry.version_id),))
+        su3.execute(
+            "INSERT INTO model_version (id, endpoint, version) VALUES (%s,'test','t0') ON CONFLICT DO NOTHING",
+            (str(FakeRegistry.version_id),),
+        )
         return S.build_app(w3, registry or FakeRegistry(), queue, AccountsConfig(**{**HI, **cfg}))
 
     return make
@@ -62,8 +76,11 @@ def _chromium():
     env = os.environ.get("METIS_CHROMIUM")
     if env:
         return env
-    pats = glob.glob(os.path.expanduser("~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")) + \
-        glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"))
+    pats = glob.glob(
+        os.path.expanduser("~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")
+    ) + glob.glob(
+        os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")
+    )
     return sorted(pats)[-1] if pats else None
 
 
@@ -78,7 +95,15 @@ def browser(request):
     if not exe or sync_playwright is None:
         pytest.skip("no headless chromium available")
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=exe, args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        b = p.chromium.launch(
+            executable_path=exe,
+            args=[
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-unsafe-swiftshader",
+                "--ignore-gpu-blocklist",
+            ],
+        )
         request.config._metis_browser = b
         try:
             yield b
@@ -108,7 +133,7 @@ def hpage(browser, site):
     ctxs = []
 
     def _make(api="default", width=1440, height=900, **kw):
-        for c in ctxs:      # one live context at a time: swiftshader WebGL contexts are scarce
+        for c in ctxs:  # one live context at a time: swiftshader WebGL contexts are scarce
             c.close()
         ctxs.clear()
         ctx = browser.new_context(viewport={"width": width, "height": height}, **kw)
@@ -118,7 +143,10 @@ def hpage(browser, site):
         page.errors, page.requests, page.sent = [], [], []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
         page.on("console", lambda m: page.errors.append(m.text) if m.type == "error" else None)
-        page.on("request", lambda r: (page.requests.append(r.url), page.sent.append((r.method, r.url, dict(r.headers)))))
+        page.on(
+            "request",
+            lambda r: (page.requests.append(r.url), page.sent.append((r.method, r.url, dict(r.headers)))),
+        )
         if api == "default":
             api = MockApi()
         if api is not None:
