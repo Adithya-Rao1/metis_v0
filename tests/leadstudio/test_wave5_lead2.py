@@ -99,7 +99,9 @@ def test_adapter_needs_the_live_engine_and_torch(factory, users, adapter_dir, mo
     assert seen == []
 
 
-def test_own_adapter_is_pinned_by_owner_id_and_sha256_and_sent_to_the_run(factory, users, adapter_dir, monkeypatch):
+def test_own_adapter_is_pinned_by_owner_id_and_sha256_and_sent_to_the_run(
+    factory, users, adapter_dir, monkeypatch
+):
     uid = str(users["a"].id)
     aid, digest = make_adapter(uid)
     c, seen = live_client(factory, users, monkeypatch)
@@ -113,7 +115,9 @@ def test_own_adapter_is_pinned_by_owner_id_and_sha256_and_sent_to_the_run(factor
     assert post_run(c, "a").status_code == 200 and seen[0]["adapter"] is None  # no adapter asked: none sent
 
 
-def test_adapter_is_pharmacology_only_and_an_oversized_file_is_unknown(factory, users, adapter_dir, monkeypatch):
+def test_adapter_is_pharmacology_only_and_an_oversized_file_is_unknown(
+    factory, users, adapter_dir, monkeypatch
+):
     aid, _ = make_adapter(str(users["a"].id))
     c, _seen = live_client(factory, users, monkeypatch)
     assert post_run(c, "a", adapter_id=aid, stage="binding", target_id="x").status_code == 422
@@ -139,8 +143,13 @@ def test_every_torch_load_of_an_adapter_is_weights_only():
     calls = 0
     for path in Path(store.__file__).parents[1].rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "load"
-                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "torch"):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "load"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "torch"
+            ):
                 calls += 1
                 kw = {k.arg: k.value for k in node.keywords}
                 ok = isinstance(kw.get("weights_only"), ast.Constant) and kw["weights_only"].value is True
@@ -161,8 +170,15 @@ def test_real_adapter_loads_only_with_the_matching_hash():
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["STUDIO_CACHE_DIR"] = tmp
         try:
-            meta = store.save("u1", DQNPolicy(ops, checkpoint=None), n_steps=5, base_checkpoint="x", base_kind="y",
-                              evaluation={}, training={})
+            meta = store.save(
+                "u1",
+                DQNPolicy(ops, checkpoint=None),
+                n_steps=5,
+                base_checkpoint="x",
+                base_kind="y",
+                evaluation={},
+                training={},
+            )
             aid = meta["adapter_id"]
             digest = store.weights_sha256("u1", aid)
             good = policy_factory.load_adapted_policy(aid, "u1", ops, sha256=digest)
@@ -229,7 +245,9 @@ def _fake_factory(monkeypatch, used: bool, reason: str = "ok"):
 
     def load_adapted_policy(adapter_id, owner, op_ids=None, sha256=None):
         calls.append((adapter_id, owner, sha256))
-        return SimpleNamespace(adapter_info={"used": used, "reason": reason}, rank=lambda s, c: [0.0] * len(c))
+        return SimpleNamespace(
+            adapter_info={"used": used, "reason": reason}, rank=lambda s, c: [0.0] * len(c)
+        )
 
     mod = types.ModuleType("leadstudio.adapt.policy_factory")
     mod.load_adapted_policy = load_adapted_policy  # type: ignore[attr-defined]  # test stand-in
@@ -251,7 +269,10 @@ def test_child_applies_the_adapter_to_a_copy_and_reports_it(monkeypatch):
 
 def test_child_says_so_when_the_adapter_could_not_be_used(monkeypatch):
     _fake_factory(monkeypatch, used=False, reason="adapter file changed or too large")
-    eng = runchild.assemble(StageEngine(make_fake_engine(), Services()), {"adapter": {"owner": "o", "adapter_id": "a" * 16, "sha256": "0" * 64}})
+    eng = runchild.assemble(
+        StageEngine(make_fake_engine(), Services()),
+        {"adapter": {"owner": "o", "adapter_id": "a" * 16, "sha256": "0" * 64}},
+    )
     assert "not used" in eng.base.policy.note and "changed" in eng.base.policy.note
 
 
@@ -273,13 +294,17 @@ def test_allowlist_registry_confines_the_edits_and_leaves_the_registry_alone():
         view.get(ids[2])
     assert {op.id for op, _ in reg.applicable(smi)} == set(ids)  # the shared registry is untouched
     assert AllowlistRegistry(reg, ["no_such_edit"]).applicable(smi) == []
-    assert view._ops is reg._ops or view._ops == reg._ops  # other attributes read through to the real registry
+    assert (
+        view._ops is reg._ops or view._ops == reg._ops
+    )  # other attributes read through to the real registry
 
 
 def test_assemble_applies_the_profile_allowlist_to_a_copy_only():
     base = StageEngine(make_fake_engine(), Services())
     body = {"name": "p", "edit_allowlist": []}
-    assert runchild.assemble(base, {"profile": body}).base.registry is base.base.registry  # empty: no restriction
+    assert (
+        runchild.assemble(base, {"profile": body}).base.registry is base.base.registry
+    )  # empty: no restriction
     from leadstudio.registry import get_registry
 
     first = get_registry().all()[0].id
@@ -289,12 +314,16 @@ def test_assemble_applies_the_profile_allowlist_to_a_copy_only():
 
 
 def test_profile_allowlist_validation(monkeypatch):
-    ok = profiles.ProfileBody.model_validate({"name": "p", "edit_allowlist": ["atom_sub_n", "atom_sub_n", "atom_sub_o"]})
+    ok = profiles.ProfileBody.model_validate(
+        {"name": "p", "edit_allowlist": ["atom_sub_n", "atom_sub_n", "atom_sub_o"]}
+    )
     assert ok.edit_allowlist == ["atom_sub_n", "atom_sub_o"]  # duplicates collapse
     for bad in (["no_such_edit"], ["atom_sub_n", "x" * 81], [1], [f"id{i}" for i in range(301)]):
         with pytest.raises(ValidationError):
             profiles.ProfileBody.model_validate({"name": "p", "edit_allowlist": bad})
-    monkeypatch.setattr(profiles, "known_edit_ids", lambda: None)  # cannot tell what is real: refuse, do not store
+    monkeypatch.setattr(
+        profiles, "known_edit_ids", lambda: None
+    )  # cannot tell what is real: refuse, do not store
     with pytest.raises(ValidationError):
         profiles.ProfileBody.model_validate({"name": "p", "edit_allowlist": ["atom_sub_n"]})
     assert profiles.ProfileBody.model_validate({"name": "p", "edit_allowlist": []}).edit_allowlist == []
@@ -305,7 +334,10 @@ def test_profile_route_rejects_unknown_edit_names_at_save_time(factory, users):
     body = {"name": "p", "objectives": {}, "avoid_smarts": [], "edit_allowlist": ["atom_sub_n", "nope"]}
     r = c.post("/lead/profiles", json=body, headers=H("a"))
     assert r.status_code == 422 and "unknown edit id" in r.text
-    assert c.post("/lead/profiles", json={**body, "edit_allowlist": ["atom_sub_n"]}, headers=H("a")).status_code == 201
+    assert (
+        c.post("/lead/profiles", json={**body, "edit_allowlist": ["atom_sub_n"]}, headers=H("a")).status_code
+        == 201
+    )
 
 
 # ------------------------------------------------------------------------------------------------- seed_molblock
@@ -330,12 +362,21 @@ def make_block(smiles=NITRO, shuffle=False, flat=False, shift=0.0):
 def positions(block):
     m = Chem.MolFromMolBlock(block)
     c = m.GetConformer()
-    return [(a.GetAtomicNum(), round(c.GetAtomPosition(a.GetIdx()).x, 3), round(c.GetAtomPosition(a.GetIdx()).y, 3)) for a in m.GetAtoms()]
+    return [
+        (
+            a.GetAtomicNum(),
+            round(c.GetAtomPosition(a.GetIdx()).x, 3),
+            round(c.GetAtomPosition(a.GetIdx()).y, 3),
+        )
+        for a in m.GetAtoms()
+    ]
 
 
 def test_seed_block_is_rewritten_in_the_seed_atom_order():
     seed = Chem.MolToSmiles(Chem.MolFromSmiles(NITRO))
-    out = heavychild.op_seed_block({"smiles": seed, "molblock": make_block(shuffle=True, shift=5.0)})["molblock"]
+    out = heavychild.op_seed_block({"smiles": seed, "molblock": make_block(shuffle=True, shift=5.0)})[
+        "molblock"
+    ]
     got, want = Chem.MolFromMolBlock(out), Chem.MolFromSmiles(seed)
     assert [a.GetAtomicNum() for a in got.GetAtoms()] == [a.GetAtomicNum() for a in want.GetAtoms()]
     assert geometry.same_graph(want, got)
@@ -407,13 +448,20 @@ def test_live_run_only_proposes_the_profile_allowlisted_edits(live):
 
     ids = sorted({op.id for op, _ in get_registry().applicable(NITRO)})
     allowed = ids[:2]
-    pid = live.post("/lead/profiles", json={"name": "p", "objectives": {}, "avoid_smarts": [], "edit_allowlist": allowed},
-                    headers=H("a")).json()["id"]
+    pid = live.post(
+        "/lead/profiles",
+        json={"name": "p", "objectives": {}, "avoid_smarts": [], "edit_allowlist": allowed},
+        headers=H("a"),
+    ).json()["id"]
     evs = events_of(live, "a", profile_id=pid, use_crossover=False, policy_guidance=0.0)
     assert evs[-1]["type"] == "run_end"
     used = {e["payload"]["edit"]["edit_id"] for e in evs if e["type"] == "candidate"}
     assert used and used <= set(allowed)
-    free = {e["payload"]["edit"]["edit_id"] for e in events_of(live, "a", use_crossover=False, policy_guidance=0.0) if e["type"] == "candidate"}
+    free = {
+        e["payload"]["edit"]["edit_id"]
+        for e in events_of(live, "a", use_crossover=False, policy_guidance=0.0)
+        if e["type"] == "candidate"
+    }
     assert free - set(allowed)  # without the profile other edits do appear
 
 
@@ -422,7 +470,9 @@ def test_live_run_starts_from_the_supplied_seed_geometry(live):
     evs = events_of(live, "a", seed_molblock=block)
     seed_block = evs[0]["payload"]["seed_molblock"]
     xs = [p[1] for p in positions(seed_block)]
-    assert sum(xs) / len(xs) > 4.0  # the run's seed sits where the client put it, not at the origin an embedding gives
+    assert (
+        sum(xs) / len(xs) > 4.0
+    )  # the run's seed sits where the client put it, not at the origin an embedding gives
     plain = events_of(live, "a")[0]["payload"]["seed_molblock"]
     mean_x = sum(p[1] for p in positions(plain)) / len(positions(plain))
     assert abs(mean_x) < 3.0
