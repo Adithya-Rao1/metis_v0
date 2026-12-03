@@ -1,5 +1,6 @@
 """/lead/api/adapt/jobs: availability (503 without torch / in mock mode), validation, per-user job isolation,
 one active job per user; plus the SMARTS checker caps."""
+
 from __future__ import annotations
 
 import time
@@ -33,10 +34,16 @@ def test_adapt_validation(factory, users, monkeypatch):
     both = {"transitions": [STEP] * 5, "manual_session_id": "00000000-0000-0000-0000-000000000000"}
     assert c.post("/lead/api/adapt/jobs", json=both, headers=H("a")).status_code == 422
     assert c.post("/lead/api/adapt/jobs", json={"transitions": [STEP]}, headers=H("a")).status_code == 422
-    r = c.post("/lead/api/adapt/jobs", json={"manual_session_id": "00000000-0000-0000-0000-000000000000"},
-               headers=H("a"))
+    r = c.post(
+        "/lead/api/adapt/jobs",
+        json={"manual_session_id": "00000000-0000-0000-0000-000000000000"},
+        headers=H("a"),
+    )
     assert r.status_code == 404
-    assert c.post("/lead/api/adapt/jobs", json={"transitions": [STEP] * 5, "x": 1}, headers=H("a")).status_code == 422
+    assert (
+        c.post("/lead/api/adapt/jobs", json={"transitions": [STEP] * 5, "x": 1}, headers=H("a")).status_code
+        == 422
+    )
 
 
 def test_adapt_jobs_are_owner_only_and_one_active(factory, users, monkeypatch):
@@ -66,6 +73,11 @@ def test_adapt_requires_login(factory, users):
 
 def test_check_smarts_caps(factory, users):
     c = TestClient(make_app(factory, users))
-    ok = c.post("/lead/profiles/check-smarts", json={"patterns": ["c1ccccc1", "[", "x" * 201]}, headers=H("a"))
+    ok = c.post(
+        "/lead/profiles/check-smarts", json={"patterns": ["c1ccccc1", "[", "x" * 201]}, headers=H("a")
+    )
     assert [x["ok"] for x in ok.json()["results"]] == [True, False, False]
-    assert c.post("/lead/profiles/check-smarts", json={"patterns": ["C"] * 21}, headers=H("a")).status_code == 422
+    assert (
+        c.post("/lead/profiles/check-smarts", json={"patterns": ["C"] * 21}, headers=H("a")).status_code
+        == 422
+    )
