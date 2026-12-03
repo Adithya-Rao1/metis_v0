@@ -14,7 +14,7 @@ BINARY_OK = {"leadstudio/sa/data/fpscores.pkl.gz": 4_000_000, "web/vendor/ketche
 
 
 def tracked() -> list[str]:
-    out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout  # noqa: S607 - fixed argv, git from PATH
     return [p for p in out.decode().split("\0") if p and (ROOT / p).is_file()]
 
 
@@ -100,7 +100,7 @@ def test_no_home_directory_paths_in_docs_or_scripts():
 
 def test_no_ip_addresses_or_internal_hostnames_are_tracked():
     ip = r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])"
-    ok = {"127.0.0.1", "0.0.0.0", "127.0.0.2", "169.254.169.254", "10.0.0.5", "192.168.1.10", "172.16.0.1", "8.8.8.8", "255.255.255.255", "203.0.113.7", "192.0.2.1"}
+    ok = {"127.0.0.1", "0.0.0.0", "127.0.0.2", "169.254.169.254", "10.0.0.5", "192.168.1.10", "172.16.0.1", "8.8.8.8", "255.255.255.255", "203.0.113.7", "192.0.2.1"}  # noqa: S104 - allowlist of addresses the scan ignores, not a bind
     ips = [h for h in scan(ip, skip=VENDOR + ("tests/", "leadstudio/data/", "ml/data/")) if h[2] not in ok and not re.search(r"\d+\.\d+\.\d+\.\d+$", h[0])]
     # version-like quads in lock/requirement/metadata files are not addresses
     ips = [h for h in ips if not h[0].endswith((".txt", ".toml", ".lock", ".json", ".yml", ".yaml", ".md"))]
@@ -124,9 +124,9 @@ def test_no_cookies_session_ids_or_authorization_headers_are_tracked():
 
 
 def test_git_history_has_one_author_identity_and_no_committed_env_file():
-    log = subprocess.run(["git", "log", "--all", "--format=%an <%ae>"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+    log = subprocess.run(["git", "log", "--all", "--format=%an <%ae>"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")  # noqa: S607 - fixed argv, git from PATH
     assert len({ln for ln in log if ln}) == 1                   # one identity; note it is a personal mail address (INFO in the report)
-    names = subprocess.run(["git", "log", "--all", "--name-only", "--format="], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+    names = subprocess.run(["git", "log", "--all", "--name-only", "--format="], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")  # noqa: S607 - fixed argv, git from PATH
     assert [n for n in set(names) if re.search(r"(^|/)(\.env(\.[^e].*)?|id_rsa.*|.*\.pem|.*\.key|.*\.p12|.*\.pfx|\.netrc|credentials\.json)$", n)] == []
 
 
@@ -166,14 +166,14 @@ def test_every_tracked_text_file_is_utf8_without_a_nul_or_bidi_control():
 @pytest.mark.parametrize("path", [".env", "deploy/.env", ".env.local", "private/qa_wave4.md", "private/anything", "server.pem", "x/server.key", "node_modules/a/b.js",
                                   "__pycache__/x.pyc", ".DS_Store", ".demo-data/db", "a/b.pt", "m.ckpt", ".pytest_cache/x", ".venv/bin/python", "data/x.csv"])
 def test_gitignore_covers_the_files_that_must_never_be_committed(path):
-    r = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT)
+    r = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT)  # noqa: S603, S607 - fixed argv, git from PATH
     assert r.returncode == 0, path
 
 
 def test_gitignore_also_covers_backups_local_caches_and_credential_files():
     missing = [p for p in ("dump.sql", "backup.dump", "a.pgdump", "x.sqlite", "x.db", ".cache/studio/adapters/x/a.json", ".cache/huggingface/x", "x.p12", "x.pfx",
                            "credentials.json", "service-account.json", "a/id_rsa", "terraform.tfstate", ".netrc", ".pypirc", ".envrc", ".aws/credentials")
-               if subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode != 0]
+               if subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode != 0]  # noqa: S603, S607 - fixed argv, git from PATH
     assert missing == [], missing
 
 
