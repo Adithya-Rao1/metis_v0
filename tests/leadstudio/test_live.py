@@ -1,5 +1,6 @@
 """One real (non-mock) run through the whole stack: RDKit scorer, registry, GA, SSE, saved profile. CPU only, a few
 seconds. Also pins that the response says source "live" and that a profile changes ONLY its own run."""
+
 from __future__ import annotations
 
 import json
@@ -16,7 +17,9 @@ BODY = {"seed_smiles": NITRO, "generations": 2, "population_size": 6, "rng_seed"
 
 @pytest.fixture
 def live(factory, users):
-    app = make_app(factory, users, Settings(mock_delay=0.0, replay_delay=0.0, runs_per_minute=1000, per_user_active=10))
+    app = make_app(
+        factory, users, Settings(mock_delay=0.0, replay_delay=0.0, runs_per_minute=1000, per_user_active=10)
+    )
     assert app.state.lead.engine is not None, "the real engine failed to build"
     return TestClient(app)
 
@@ -33,7 +36,7 @@ def test_health_says_live(live):
     h = live.get("/lead/api/health", headers=H("a")).json()
     assert h["source"] == "live" and h["details"]["registry_ops"] > 0
     assert h["details"]["policy"]["kind"] == "uniform" and h["details"]["policy"]["checkpoint"] is None
-    assert h["components"]["binding_stage"] is False   # PLAPT is not part of Metis
+    assert h["components"]["binding_stage"] is False  # PLAPT is not part of Metis
     v = live.post("/lead/api/molecules/validate", json={"smiles": NITRO}, headers=H("a")).json()
     assert v["ok"] and v["source"] == "live" and v["score"]["composite"] > 0
 
@@ -47,7 +50,7 @@ def test_live_run_streams_and_second_identical_run_is_a_replay(live):
     again = run(live, "a")
     assert again[0]["payload"]["source"] == "replay" and len(again) == len(evs)
     other = run(live, "b")
-    assert other[0]["payload"]["source"] == "live"   # B never receives A's cached run
+    assert other[0]["payload"]["source"] == "live"  # B never receives A's cached run
 
 
 def test_binding_stage_degrades_to_503_without_plapt(live):
@@ -56,13 +59,21 @@ def test_binding_stage_degrades_to_503_without_plapt(live):
 
 
 def test_profile_changes_only_its_own_run(live):
-    pid = live.post("/lead/profiles", json={"name": "avoid nitro", "objectives": {}, "avoid_smarts": ["[N+](=O)[O-]"],
-                                            "edit_allowlist": []}, headers=H("a")).json()["id"]
+    pid = live.post(
+        "/lead/profiles",
+        json={
+            "name": "avoid nitro",
+            "objectives": {},
+            "avoid_smarts": ["[N+](=O)[O-]"],
+            "edit_allowlist": [],
+        },
+        headers=H("a"),
+    ).json()["id"]
     plain = run(live, "a")[0]["payload"]["seed_score"]
     prof = run(live, "a", profile_id=pid)[0]["payload"]["seed_score"]
     assert prof["composite"] < plain["composite"]
     assert any(a["family"] == "USER" for a in prof["alerts"])
     assert not any(a["family"] == "USER" for a in plain["alerts"])
-    again = run(live, "a")[0]["payload"]["seed_score"]       # the shared engine was not mutated
+    again = run(live, "a")[0]["payload"]["seed_score"]  # the shared engine was not mutated
     assert again["composite"] == plain["composite"]
     assert run(live, "b")[0]["payload"]["seed_score"]["composite"] == plain["composite"]
