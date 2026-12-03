@@ -19,7 +19,7 @@ def cfg(ds, kind, **kw):
 
 
 def loader_for(mols, y, ds):
-    return lambda c: [(s, float(v), ds) for s, v in zip(mols, y)]
+    return lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)]
 
 
 def test_pool_has_20_distinct_seeds_and_resampled_subsets(mols):
@@ -85,7 +85,7 @@ def test_run_training_refuses_pending_and_excluded_before_reading_data(tmp_path)
     def loader(c):
         called.append(1)
         return []
-    for ds in ("hERG", "FreeSolv"):
+    for ds in ("hERG", "OADMET_CYP3A4"):  # both pending (FreeSolv is cleared now)
         with pytest.raises(LicenseError):
             TE.run_training(cfg(ds, "classification" if ds == "hERG" else "regression"), loader=loader, artifacts_root=tmp_path)
     assert called == []
