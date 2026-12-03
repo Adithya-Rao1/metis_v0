@@ -1,5 +1,6 @@
 """POST /dockprep/ligands, /dockprep/proteins, /dockprep/sites. Stateless: nothing is stored; the result is returned
-as JSON (files base64) or as a zip with ?bundle=zip. Auth is required on every route; rate limits belong to Accounts."""
+as JSON (files base64) or as a zip with ?bundle=zip. Auth is required on every route; POST /ligands, /proteins and /sites are rate limited per user (ratelimit.py);
+/depiction is cheap and exempt."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from .bundle import change_log_text, files_b64, make_zip
 from .errors import DockprepError
 from .fetch import RcsbFetcher, StructureFetcher, urllib_http_get, validate_pdb_id
 from .limits import MAX_BODY_BYTES, MAX_UPLOAD_BYTES, sanitize_name
+from .ratelimit import dockprep_limit
 from .sandbox import run_sandboxed
 
 log = logging.getLogger("metis.dockprep")
@@ -154,7 +156,7 @@ def _handle(e: DockprepError) -> HTTPException:
     return HTTPException(status_code=e.status, detail={"code": e.code, "message": e.message})
 
 
-@router.post("/ligands")
+@router.post("/ligands", dependencies=[Depends(dockprep_limit)])
 async def post_ligands(request: Request, bundle: Literal["zip"] | None = None, user=Depends(current_user)):
     try:
         req = await _read_model(request, LigandReq)
@@ -197,7 +199,7 @@ async def post_ligand_depiction(request: Request, user=Depends(current_user)):
     return Response(content=svg, media_type="image/svg+xml", headers=_SVG_HEADERS)
 
 
-@router.post("/proteins")
+@router.post("/proteins", dependencies=[Depends(dockprep_limit)])
 async def post_proteins(
     request: Request,
     bundle: Literal["zip"] | None = None,
@@ -218,7 +220,7 @@ async def post_proteins(
         raise _handle(e) from None
 
 
-@router.post("/sites")
+@router.post("/sites", dependencies=[Depends(dockprep_limit)])
 async def post_sites(
     request: Request,
     bundle: Literal["zip"] | None = None,
