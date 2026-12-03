@@ -20,6 +20,7 @@ for p in (ROOT, ROOT / "tests" / "api", ROOT / "tests" / "ml", ROOT / "tests" / 
 
 os.environ.setdefault("METIS_SECRET_KEY", "test-only-secret-key-0123456789abcdefghij")
 os.environ["METIS_ENV"] = "test"
+os.environ["METIS_ENABLE_LEAD_STUDIO"] = "1"  # these tests exercise Lead Studio (off by default)
 
 from backend.accounts.config import COOKIE_CSRF, CSRF_HEADER, AccountsConfig  # noqa: E402
 from backend.accounts.mailer import InMemoryMailer  # noqa: E402
@@ -47,7 +48,7 @@ def login_factory(pg_uri: str, role: str = "w2_app_login"):
 def build_app(factory, registry=None, queue=None, cfg: AccountsConfig | None = None, terms: str = TERMS):
     app = create_app()
     app.state.session_factory = factory
-    app.state.accounts_config = cfg or AccountsConfig(bcrypt_cost=4, terms_version=terms, cookie_secure=True)
+    app.state.accounts_config = cfg or AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=terms, cookie_secure=True)
     app.state.mailer = InMemoryMailer()
     app.dependency_overrides[deps.get_factory] = lambda: factory
     if registry is not None:
