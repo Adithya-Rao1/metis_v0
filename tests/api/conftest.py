@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
-import uuid
 
 import psycopg
 import pytest
+from api_support import CARDS, MODEL_VERSION, FakeRegistry, H  # noqa: E402,F401
 from fastapi import Header, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
@@ -17,9 +16,7 @@ from backend.core.migrate import apply_migrations
 from backend.jobs import deps
 from backend.jobs.queue import InProcessJobQueue
 from backend.main import create_app
-from backend.schemas.contracts import Prediction, UncertaintyBreakdown
-from backend.schemas.interfaces import FragmentShare, ModelCard, PredictionDetail, UserCtx
-from api_support import CARDS, MODEL_VERSION, FakeRegistry, H  # noqa: E402,F401
+from backend.schemas.interfaces import UserCtx
 
 
 @pytest.fixture(scope="session")
