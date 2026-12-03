@@ -7,7 +7,6 @@ Write-up and fixes: private/qa_wave3.md. The API here is tests/web/mockapi.py (t
 from __future__ import annotations
 
 import hashlib
-import json
 import pathlib
 import re
 import urllib.request
@@ -117,7 +116,7 @@ def test_files_without_csp_are_inert_text_only():
 
 def test_served_headers_match_the_file(site):
     for path, want_inline in (("/add.html", False), ("/account.html", False), ("/vendor/ketcher/index.html", True), ("/js/api.js", False), ("/legal/terms.html", False)):
-        with urllib.request.urlopen(site.url + path) as r:
+        with urllib.request.urlopen(site.url + path) as r:  # noqa: S310 - fixed http://127.0.0.1 test-site URL
             csp = r.headers["Content-Security-Policy"]
             assert ("'unsafe-inline'" in csp) is want_inline, path
             assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["Referrer-Policy"] == "no-referrer", path
@@ -202,7 +201,7 @@ def test_browser_storage_is_never_used():
 
 def test_storage_and_cookies_stay_empty_after_using_the_app(hpage):
     pg = hpage()
-    for u in (f"account.html", PROJECT, f"add.html?p={PID}", COMPOUND, "model.html?e=logd", "docking.html"):
+    for u in ("account.html", PROJECT, f"add.html?p={PID}", COMPOUND, "model.html?e=logd", "docking.html"):
         pg.goto(f"{pg.base}/{u}")
         pg.wait_for_timeout(500)
     pg.goto(f"{pg.base}/account.html")
@@ -339,7 +338,7 @@ def test_every_mutating_request_carries_the_csrf_header_from_the_cookie(hpage):
     pg.wait_for_timeout(500)
     mutating = [(m, u, h) for m, u, h in pg.sent if "/api/" in u and m not in ("GET", "HEAD", "OPTIONS")]
     kinds = {(m, re.sub(r"[0-9a-f-]{36}", "ID", u.split("/api")[1].split("?")[0])) for m, u, _ in mutating}
-    assert {("POST", "/consents"), ("POST", "/projects"), ("POST", f"/projects/ID/compounds"), ("POST", "/projects/ID/predict"), ("PUT", "/projects/ID/ranking"), ("POST", "/auth/logout")} <= kinds
+    assert {("POST", "/consents"), ("POST", "/projects"), ("POST", "/projects/ID/compounds"), ("POST", "/projects/ID/predict"), ("PUT", "/projects/ID/ranking"), ("POST", "/auth/logout")} <= kinds
     for m, u, h in mutating:
         assert h.get("x-csrf-token") == "testtoken", (m, u)
     assert not [1 for m, u, h in pg.sent if m == "GET" and "/api/" in u and "x-csrf-token" in h and "csrf" not in u]
