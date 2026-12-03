@@ -1,6 +1,7 @@
 """Stand-in run children for the process-isolation tests. A RunManager is given `child_module="runproc_fakes"`; the
 child then runs the class named by STUDIO_TEST_FAKE (STUDIO_* variables are the only ones a child inherits besides
 a few harmless ones) in place of the real engine."""
+
 from __future__ import annotations
 
 import os
@@ -12,7 +13,7 @@ from leadstudio.server import runchild
 class Hung:
     def run(self, run_id, config):
         yield {"type": "run_start", "payload": {}}
-        time.sleep(120)                      # a native call that never comes back
+        time.sleep(120)  # a native call that never comes back
         yield {"type": "run_end", "payload": {}}
 
 
@@ -25,7 +26,7 @@ class Quick:
 class Crash:
     def run(self, run_id, config):
         yield {"type": "run_start", "payload": {}}
-        os._exit(139)                        # what a native crash looks like from outside
+        os._exit(139)  # what a native crash looks like from outside
 
 
 class Env:
