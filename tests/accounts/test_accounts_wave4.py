@@ -89,14 +89,20 @@ def test_me_returns_the_email_to_its_owner_only(client, app, C):
 def test_terms_accept_deduplicates_and_is_rate_limited(client, app, su):
     client.signup_login()
     app.state.accounts_config = AccountsConfig(
-        signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True, rl_terms_accept_user=(3, 900)
+        signup_mode="open",
+        bcrypt_cost=4,
+        terms_version="2026-02",
+        cookie_secure=True,
+        rl_terms_accept_user=(3, 900),
     )
     base = su.execute("SELECT count(*) FROM terms_acceptance").fetchone()[0]
     codes = []
     for _ in range(5):
         codes.append(client.post("/auth/terms/accept", {"version": "2026-02"}).status_code)
     assert codes == [200, 200, 200, 429, 429]
-    assert su.execute("SELECT count(*) FROM terms_acceptance").fetchone()[0] == base + 3  # one set of three rows only
+    assert (
+        su.execute("SELECT count(*) FROM terms_acceptance").fetchone()[0] == base + 3
+    )  # one set of three rows only
     assert su.execute("SELECT count(*) FROM audit_log WHERE action = 'terms_reaccept'").fetchone()[0] == 1
 
 
@@ -116,15 +122,24 @@ def test_a_new_forgot_keeps_the_first_token_but_the_first_success_kills_the_rest
     t = [x[2] for x in client.mailer.outbox if x[0] == "reset"]
     assert len(t) == 2
     assert client.post("/auth/reset", {"token": t[0], "password": OWNER_PW}).status_code == 200
-    assert client.post("/auth/reset", {"token": t[1], "password": "attacker chosen passphrase"}).status_code == 400
+    assert (
+        client.post("/auth/reset", {"token": t[1], "password": "attacker chosen passphrase"}).status_code
+        == 400
+    )
 
 
 def test_password_change_retires_outstanding_reset_tokens(client):
     client.signup_login()
     client.post("/auth/forgot", {"email": "a@example.com"})
     tok = [x[2] for x in client.mailer.outbox if x[0] == "reset"][-1]
-    assert client.post("/auth/change-password", {"current_password": PW, "new_password": OWNER_PW}).status_code == 200
-    assert client.post("/auth/reset", {"token": tok, "password": "attacker chosen passphrase"}).status_code == 400
+    assert (
+        client.post("/auth/change-password", {"current_password": PW, "new_password": OWNER_PW}).status_code
+        == 200
+    )
+    assert (
+        client.post("/auth/reset", {"token": tok, "password": "attacker chosen passphrase"}).status_code
+        == 400
+    )
 
 
 # ---------------------------------------------------------------- F-131
@@ -160,7 +175,11 @@ def test_deliver_runs_slow_mailers_off_the_request_and_swallows_their_errors(cap
         deliver(bad, "send_reset", "secret@example.com", "tok")
         time.sleep(0.3)
     text = "\n".join(r.getMessage() for r in caplog.records)
-    assert "ConnectionError" in text and "secret@example.com" not in text and "tok" not in text.replace("token", "")
+    assert (
+        "ConnectionError" in text
+        and "secret@example.com" not in text
+        and "tok" not in text.replace("token", "")
+    )
 
 
 def test_instant_mailers_are_called_inline():
@@ -177,7 +196,11 @@ def test_forgot_and_resend_status_and_time_do_not_depend_on_the_address(client, 
     unv.register("unverified@example.com")
     app.state.mailer = _Blocking(delay=0.3, fail=True)
     out = {}
-    for name, mail in (("verified", "a@example.com"), ("unverified", "unverified@example.com"), ("unknown", "nobody@example.com")):
+    for name, mail in (
+        ("verified", "a@example.com"),
+        ("unverified", "unverified@example.com"),
+        ("unknown", "nobody@example.com"),
+    ):
         t0 = time.perf_counter()
         r = C(app).post(route, {"email": mail})
         out[name] = (r.status_code, r.json(), time.perf_counter() - t0)
@@ -186,7 +209,9 @@ def test_forgot_and_resend_status_and_time_do_not_depend_on_the_address(client, 
 
 
 # ---------------------------------------------------------------- F-134
-@pytest.mark.parametrize("bad", [(10, RATE_LIMIT_PURGE_FLOOR_S + 1), (10, 86400), (10, 0), (0, 900), (-1, 900)])
+@pytest.mark.parametrize(
+    "bad", [(10, RATE_LIMIT_PURGE_FLOOR_S + 1), (10, 86400), (10, 0), (0, 900), (-1, 900)]
+)
 def test_rate_limit_windows_above_the_purge_floor_are_refused_at_startup(bad):
     with pytest.raises(ValidationError):
         AccountsConfig(rl_login_ip=bad)
