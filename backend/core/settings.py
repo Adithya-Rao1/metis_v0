@@ -6,8 +6,9 @@ import os
 import re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationError, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -94,6 +95,49 @@ class Settings(BaseSettings):
 
     db_pool_size: int = 5
     db_statement_timeout_ms: int = 30000
+
+    # Mail (backend/accounts/mailer.py). METIS_MAIL_BACKEND must be set explicitly in production, never
+    # "console" there. Provider-agnostic SMTP; credentials come only from the environment.
+    mail_backend: Literal["console", "smtp"] | None = None
+    public_base_url: str | None = None  # https origin of the web site, used for emailed links
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "tls", "none"] = (
+        "starttls"  # "none" (plaintext) is refused in production
+    )
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_timeout_s: float = Field(default=10.0, ge=1.0, le=60.0)
+
+    @field_validator("mail_backend", mode="before")
+    @classmethod
+    def _blank_backend_is_unset(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v  # compose passes unset values as ""
+
+    def mail_problems(self) -> list[str]:
+        """Mail problems in production (none elsewhere). build_mailer() checks them when the app is created,
+        so a production process never starts with a mailer that cannot deliver safely."""
+        if self.env != "production":
+            return []
+        problems: list[str] = []
+        if self.mail_backend is None:
+            problems.append("METIS_MAIL_BACKEND must be set explicitly (smtp)")
+        elif self.mail_backend == "console":
+            problems.append("METIS_MAIL_BACKEND=console delivers nothing and is not allowed")
+        else:
+            if not (self.smtp_host or "").strip():
+                problems.append("METIS_SMTP_HOST is missing")
+            if not (self.smtp_from or "").strip():
+                problems.append("METIS_SMTP_FROM is missing")
+            if self.smtp_security == "none":
+                problems.append("METIS_SMTP_SECURITY=none (plaintext SMTP) is not allowed")
+            if bool(self.smtp_username) != bool(self.smtp_password and self.smtp_password.get_secret_value()):
+                problems.append("METIS_SMTP_USERNAME and METIS_SMTP_PASSWORD must be set together")
+        base = urlsplit(self.public_base_url or "")
+        if base.scheme != "https" or not base.hostname:
+            problems.append("METIS_PUBLIC_BASE_URL must be an https URL")
+        return problems
 
     @model_validator(mode="after")
     def _production_requires_secrets(self) -> Settings:
