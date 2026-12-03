@@ -52,3 +52,9 @@ def su(pg):
     with psycopg.connect(pg, autocommit=True) as c:
         yield c
         c.execute("TRUNCATE app_user, audit_log, rate_limit_bucket CASCADE")
+
+
+@pytest.fixture(autouse=True)
+def _md_root(tmp_path, monkeypatch):
+    """run_once also purges MD job folders: keep it away from any real METIS_MD_ROOT / temp dir."""
+    monkeypatch.setenv("METIS_MD_ROOT", str(tmp_path / "md_root"))
