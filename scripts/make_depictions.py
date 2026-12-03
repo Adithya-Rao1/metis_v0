@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import html
 import json
-import math
 import random
 import re
 from pathlib import Path
@@ -69,7 +68,8 @@ ENDPOINTS = {
                          range=[-7.0, -4.0], cal_width=1.4, cal_n=150, dataset="Caco2_Wang",
                          tdc="Caco2_Wang", pos=None),
     "herg": dict(label="hERG", unit="P(blocker)", kind="classification", higher=False, range=[0, 1],
-                 cal_width=None, cal_n=1240, dataset="hERG_Karim", tdc="hERG_Karim", pos=["blocker", "non-blocker"]),
+                 cal_width=None, cal_n=1240, dataset="hERG_Karim", tdc="hERG_Karim",
+                 pos=["blocker", "non-blocker"]),
     "ames": dict(label="AMES", unit="P(mutagenic)", kind="classification", higher=False, range=[0, 1],
                  cal_width=None, cal_n=1100, dataset="AMES", tdc="AMES", pos=["mutagenic", "non-mutagenic"]),
     "ld50": dict(label="LD50", unit="rodent, log mmol/kg", kind="regression", higher=True, range=[0.5, 4.0],
@@ -77,14 +77,22 @@ ENDPOINTS = {
 }
 # per compound: solubility, permeability (value, lo, hi); herg (p, n_near); ames (p, n_near); ld50
 VALUES = {
-    1: dict(solubility=(-3.1, -3.9, -2.4), permeability=(-4.9, -5.6, -4.3), herg=(0.18, 214), ames=(0.07, 388), ld50=(2.4, 1.9, 3.0)),
-    2: dict(solubility=(-4.4, -5.9, -3.0), permeability=(-5.2, -6.0, -4.5), herg=(0.21, 96), ames=(0.12, 402), ld50=(2.1, 1.4, 2.9)),
-    3: dict(solubility=(-2.8, -3.4, -2.2), permeability=(-5.4, -6.2, -4.7), herg=(0.72, 151), ames=(0.05, 310), ld50=(2.6, 2.0, 3.2)),
-    4: dict(solubility=(-3.6, -4.4, -2.9), permeability=(-4.7, -5.5, -4.0), herg=(0.64, 180), ames=(0.09, 350), ld50=(2.2, 1.6, 2.9)),
-    5: dict(solubility=(-2.2, -2.8, -1.7), permeability=(-4.4, -5.0, -3.8), herg=(0.22, 240), ames=(0.15, 290), ld50=(2.9, 2.3, 3.5)),
-    6: dict(solubility=(-4.1, -5.2, -3.0), permeability=(-5.0, -5.8, -4.2), herg=(0.26, 120), ames=(0.10, 260), ld50=(2.0, 1.3, 2.8)),
-    7: dict(solubility=(-3.9, -4.7, -3.1), permeability=(-4.6, -5.3, -3.9), herg=(0.12, 260), ames=(0.04, 420), ld50=(2.7, 2.1, 3.3)),
-    8: dict(solubility=(-0.8, -1.5, -0.1), permeability=(-5.3, -6.4, -4.4), herg=(0.08, 300), ames=(0.03, 440), ld50=(2.3, 1.5, 3.1)),
+    1: dict(solubility=(-3.1, -3.9, -2.4), permeability=(-4.9, -5.6, -4.3),
+           herg=(0.18, 214), ames=(0.07, 388), ld50=(2.4, 1.9, 3.0)),
+    2: dict(solubility=(-4.4, -5.9, -3.0), permeability=(-5.2, -6.0, -4.5),
+           herg=(0.21, 96), ames=(0.12, 402), ld50=(2.1, 1.4, 2.9)),
+    3: dict(solubility=(-2.8, -3.4, -2.2), permeability=(-5.4, -6.2, -4.7),
+           herg=(0.72, 151), ames=(0.05, 310), ld50=(2.6, 2.0, 3.2)),
+    4: dict(solubility=(-3.6, -4.4, -2.9), permeability=(-4.7, -5.5, -4.0),
+           herg=(0.64, 180), ames=(0.09, 350), ld50=(2.2, 1.6, 2.9)),
+    5: dict(solubility=(-2.2, -2.8, -1.7), permeability=(-4.4, -5.0, -3.8),
+           herg=(0.22, 240), ames=(0.15, 290), ld50=(2.9, 2.3, 3.5)),
+    6: dict(solubility=(-4.1, -5.2, -3.0), permeability=(-5.0, -5.8, -4.2),
+           herg=(0.26, 120), ames=(0.10, 260), ld50=(2.0, 1.3, 2.8)),
+    7: dict(solubility=(-3.9, -4.7, -3.1), permeability=(-4.6, -5.3, -3.9),
+           herg=(0.12, 260), ames=(0.04, 420), ld50=(2.7, 2.1, 3.3)),
+    8: dict(solubility=(-0.8, -1.5, -0.1), permeability=(-5.3, -6.4, -4.4),
+           herg=(0.08, 300), ames=(0.03, 440), ld50=(2.3, 1.5, 3.1)),
 }
 MEASURED = {2: {"solubility": -4.0}, 5: {"solubility": -2.4}}
 
@@ -102,7 +110,8 @@ def svg_for(mol, hl_atoms=None, w=300, h=220):
         col = (0.55, 0.74, 0.96)
         atoms = list(hl_atoms)
         aset = set(atoms)
-        bonds = [b.GetIdx() for b in mol.GetBonds() if b.GetBeginAtomIdx() in aset and b.GetEndAtomIdx() in aset]
+        bonds = [b.GetIdx() for b in mol.GetBonds()
+                 if b.GetBeginAtomIdx() in aset and b.GetEndAtomIdx() in aset]
         cols = {a: col for a in atoms}
     rdMolDraw2D.PrepareAndDrawMolecule(d, mol, highlightAtoms=atoms, highlightBonds=bonds,
                                        highlightAtomColors=cols,
@@ -143,13 +152,14 @@ def build_project(out: Path):
         (out / "fixtures" / "svg" / f"{name}.svg").write_text(svg_for(m, w=200, h=150))
         train.append(dict(id=name, smiles=smi, svg=f"fixtures/svg/{name}.svg",
                           conformer_molblock=conformer_molblock(m), mol=m, fp=gen.GetFingerprint(m)))
-    rng = random.Random(20261103)
+    rng = random.Random(20261103)  # noqa: S311 - seeded fixture generator, not security-relevant
     compounds = []
     for cid, smi, fname, smarts in COMPOUNDS:
         m = Chem.MolFromSmiles(smi)
         patt = Chem.MolFromSmarts(smarts)
         match = m.GetSubstructMatch(patt)
-        assert match, (cid, smarts)
+        if not match:
+            raise AssertionError((cid, smarts))
         (out / "fixtures" / "svg" / f"c{cid}.svg").write_text(svg_for(m))
         (out / "fixtures" / "svg" / f"c{cid}_hl.svg").write_text(svg_for(m, match))
         fp = gen.GetFingerprint(m)
@@ -165,22 +175,27 @@ def build_project(out: Path):
                      coverage=0.9, probability=None, interval_low=None, interval_high=None)
             if info["kind"] == "regression":
                 p.update(value=v[0], interval_low=v[1], interval_high=v[2], sample_size=info["cal_n"],
-                         method_note=("Ensemble of %d Chemprop models; split conformal interval from a scaffold-split "
-                                      "calibration set (n=%d), width scaled by similarity to training. FIXTURE values." % (n_ens, info["cal_n"])),
+                         method_note=(f"Ensemble of {n_ens} Chemprop models; split conformal interval from a "
+                                      f"scaffold-split calibration set (n={info['cal_n']}), width scaled by "
+                                      "similarity to training. FIXTURE values."),
                          calibration=dict(set_n=info["cal_n"], median_width=info["cal_width"]))
             else:
                 p.update(value=v[0], probability=v[0], sample_size=v[1], coverage=0.9,
-                         method_note=("Ensemble mean of %d Chemprop models, isotonic recalibration on a scaffold-split "
-                                      "calibration set (n=%d). FIXTURE values." % (n_ens, info["cal_n"])),
+                         method_note=(f"Ensemble mean of {n_ens} Chemprop models, isotonic "
+                                      "recalibration on a "
+                                      f"scaffold-split calibration set (n={info['cal_n']}). FIXTURE values."),
                          calibration=dict(set_n=info["cal_n"], n_near=v[1],
-                                          observed_fraction_near=0.74 if (cid == 3 and ep == "herg") else round(min(0.97, v[0] + rng.uniform(-0.05, 0.05)), 2)))
+                                          observed_fraction_near=(
+                                              0.74 if (cid == 3 and ep == "herg")
+                                              else round(min(0.97, v[0] + rng.uniform(-0.05, 0.05)), 2))))
             if cid == 3 and ep == "herg":
                 a, b, c = 0.46, 0.38, 0.16
                 ranges = [[0.38, 0.55], [0.33, 0.43], [0.12, 0.20]]
                 frag_share = 0.38
             else:
                 ranges = [[round(max(0, x - 0.07), 2), round(min(1, x + 0.08), 2)] for x in (a, b, c)]
-            p["breakdown"] = dict(ensemble_disagreement=a, similarity_to_training=b, assay_noise=c, ranges=ranges)
+            p["breakdown"] = dict(ensemble_disagreement=a, similarity_to_training=b, assay_noise=c,
+                                  ranges=ranges)
             p["fragment_share_of_disagreement"] = frag_share
             preds[ep] = p
         compounds.append(dict(
@@ -216,7 +231,9 @@ def build_project(out: Path):
     (out / "fixtures" / "project.json").write_text(json.dumps(project, indent=1))
     training = [{k: v for k, v in t.items() if k not in ("mol", "fp")} for t in train]
     (out / "fixtures" / "training.json").write_text(json.dumps(
-        dict(fixture=True, note="Stand-in compounds for layout. Not the real training set; measured labels are fixture values.",
+        dict(fixture=True,
+             note="Stand-in compounds for layout. Not the real training set; "
+                  "measured labels are fixture values.",
              compounds=training), indent=1))
 
 
@@ -255,28 +272,32 @@ def build_structures(out: Path, pdb: Path, sdf: Path):
     d.mkdir(parents=True, exist_ok=True)
     lig = Chem.MolFromMolFile(str(sdf), removeHs=False)
     conf = lig.GetConformer()
-    lig_xyz = [(conf.GetAtomPosition(i).x, conf.GetAtomPosition(i).y, conf.GetAtomPosition(i).z) for i in range(lig.GetNumAtoms())]
-    lines = [l for l in pdb.read_text().splitlines() if l.startswith("ATOM") and l[21] == "A"]
+    lig_xyz = [(conf.GetAtomPosition(i).x, conf.GetAtomPosition(i).y, conf.GetAtomPosition(i).z)
+               for i in range(lig.GetNumAtoms())]
+    lines = [ln for ln in pdb.read_text().splitlines() if ln.startswith("ATOM") and ln[21] == "A"]
     res = {}
-    for l in lines:
-        res.setdefault(int(l[22:26]), []).append(l)
+    for ln in lines:
+        res.setdefault(int(ln[22:26]), []).append(ln)
 
-    def near(l, cutoff):
-        x, y, z = float(l[30:38]), float(l[38:46]), float(l[46:54])
+    def near(ln, cutoff):
+        x, y, z = float(ln[30:38]), float(ln[38:46]), float(ln[46:54])
         return any((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < cutoff ** 2 for a, b, c in lig_xyz)
-    shell = sorted(r for r, ls in res.items() if any(near(l, 6.0) for l in ls))
+    shell = sorted(r for r, ls in res.items() if any(near(ln, 6.0) for ln in ls))
     keep = []
     for r in sorted(res):
-        for l in res[r]:
-            if r in shell or l[12:16].strip() in ("N", "CA", "C", "O"):
-                keep.append(l)
-    hdr = ("REMARK   Trimmed from RCSB 1M17 chain A (EGFR kinase domain). Backbone atoms everywhere, all atoms for the\n"
-           "REMARK   %d residues within 6 A of erlotinib (pocket shell). Waters and other ligands removed.\n"
-           "REMARK   Pocket shell residues: %s\n" % (len(shell), " ".join(map(str, shell))))
+        for ln in res[r]:
+            if r in shell or ln[12:16].strip() in ("N", "CA", "C", "O"):
+                keep.append(ln)
+    hdr = ("REMARK   Trimmed from RCSB 1M17 chain A (EGFR kinase domain). Backbone atoms everywhere, "
+           "all atoms for the\n"
+           f"REMARK   {len(shell)} residues within 6 A of erlotinib (pocket shell). "
+           "Waters and other ligands removed.\n"
+           f"REMARK   Pocket shell residues: {' '.join(map(str, shell))}\n")
     (d / "1m17_chainA_pocket.pdb").write_text(hdr + "\n".join(keep) + "\nEND\n")
     (d / "erlotinib_1m17.sdf").write_text(Chem.MolToMolBlock(lig) + "$$$$\n")
     cx = [sum(p[i] for p in lig_xyz) / len(lig_xyz) for i in range(3)]
-    meta = dict(pdb_id="1M17", ligand="erlotinib (AQ4)", pocket_shell_residues=shell, ligand_centroid=[round(x, 2) for x in cx],
+    meta = dict(pdb_id="1M17", ligand="erlotinib (AQ4)", pocket_shell_residues=shell,
+                ligand_centroid=[round(x, 2) for x in cx],
                 kept_atom_lines=len(keep))
     (d / "1m17_meta.json").write_text(json.dumps(meta, indent=1))
     return meta
@@ -320,14 +341,17 @@ def build_legal(out: Path):
         md = (ROOT / "docs" / "legal" / f"{src}.md").read_text()
         title, body = md_to_html(md, slug)
         if slug == "disclaimer":
-            disclaimer = " ".join(l for l in md.splitlines() if l.strip() and not l.startswith("#"))
+            disclaimer = " ".join(ln for ln in md.splitlines() if ln.strip() and not ln.startswith("#"))
         page = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">\
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title.split(' — ')[0])} | Metis</title>
 <link rel="stylesheet" href="../css/app.css"></head>
-<body class="legal-page"><header class="appbar"><a class="brand" href="../index.html">Metis</a><span class="crumb">Legal / {html.escape(title.split(' — ')[0])}</span></header>
+<body class="legal-page"><header class="appbar"><a class="brand" href="../index.html">Metis</a>\
+<span class="crumb">Legal / {html.escape(title.split(' — ')[0])}</span></header>
 <main class="legal-body">
-<p class="draft-note" role="note"><strong>DRAFT.</strong> This is a draft rendered from docs/legal. It is not legal advice and has not had lawyer review.</p>
+<p class="draft-note" role="note"><strong>DRAFT.</strong> This is a draft rendered from docs/legal. \
+It is not legal advice and has not had lawyer review.</p>
 {body}
 <p><a href="../auth.html">Back to sign up</a></p>
 </main></body></html>
@@ -342,22 +366,29 @@ def build_legal(out: Path):
 MODEL_DEFS = {
     # id: label, unit, kind, datasets, extra baselines, limitation text
     "herg": ("hERG blockade", "P(blocker)", "classification", ["hERG_Karim"], [],
-             "Mixed assay conditions across sources, class balance, and which scaffolds are missing from the data."),
+             "Mixed assay conditions across sources, class balance, and which scaffolds are missing "
+             "from the data."),
     "ames": ("AMES mutagenicity", "P(mutagenic)", "classification", ["AMES"], [],
-             "Bacterial assay only; strain and metabolic-activation differences between sources are not modelled."),
+             "Bacterial assay only; strain and metabolic-activation differences between sources are "
+             "not modelled."),
     "dili": ("Drug-induced liver injury", "P(injury)", "classification", ["DILI"], [],
              "Small dataset; labels come from heterogeneous clinical and literature sources."),
     "ld50": ("Acute toxicity LD50 (rodent)", "log mmol/kg", "regression", ["LD50_Zhu"], [],
              "Species, route and strain differ between records; wide noise ceiling."),
-    "solubility": ("Solubility (thermodynamic)", "logS", "regression", ["Solubility_AqSolDB"], ["GSE equation (baseline for solubility)"],
-                   "Thermodynamic solubility only; kinetic solubility is pending suitable data. Temperature and pH conditions vary by source."),
+    "solubility": ("Solubility (thermodynamic)", "logS", "regression", ["Solubility_AqSolDB"],
+                   ["GSE equation (baseline for solubility)"],
+                   "Thermodynamic solubility only; kinetic solubility is pending suitable data. "
+                   "Temperature and pH conditions vary by source."),
     "permeability": ("Permeability (Caco-2)", "log cm/s", "regression", ["Caco2_Wang", "PAMPA_NCATS"], [],
-                     "Cell-based and artificial-membrane assays are different measurements and are not pooled."),
-    "logd": ("logD at pH 7.4", "logD", "regression", ["Lipophilicity_AstraZeneca"], ["Crippen logP (baseline for logP)"],
+                     "Cell-based and artificial-membrane assays are different measurements and are "
+                     "not pooled."),
+    "logd": ("logD at pH 7.4", "logD", "regression", ["Lipophilicity_AstraZeneca"],
+             ["Crippen logP (baseline for logP)"],
              "The TDC Lipophilicity set is logD at pH 7.4, not logP; it is labelled as logD everywhere."),
     "half_life": ("Half-life (human)", "log h", "regression", ["Half_Life_Obach"], [],
                   "Small dataset; in vivo values depend on dose and population."),
-    "clearance": ("Clearance (microsomal, hepatocyte)", "log mL/min/g", "regression", ["Clearance_Microsome_AZ", "Clearance_Hepatocyte_AZ"], [],
+    "clearance": ("Clearance (microsomal, hepatocyte)", "log mL/min/g", "regression",
+                  ["Clearance_Microsome_AZ", "Clearance_Hepatocyte_AZ"], [],
                   "Two in vitro systems with different scales; not interchangeable."),
 }
 
@@ -367,36 +398,48 @@ def build_models(out: Path):
     for mid, (label, unit, kind, dsets, extra, lim) in MODEL_DEFS.items():
         cls = kind == "classification"
         metrics = ["AUROC", "MCC", "AUPRC"] if cls else ["RMSE", "MAE", "R2"]
-        rows = [dict(model="Random forest, Morgan fingerprints (baseline)", values=[0.0] * 3, note="reference")]
+        rows = [dict(model="Random forest, Morgan fingerprints (baseline)", values=[0.0] * 3,
+                     note="reference")]
         rows += [dict(model=b, values=[0.0] * 3, note="reference") for b in extra]
-        rows.append(dict(model="Metis ensemble (N = 10)", values=[0.0] * 3, note="placeholder: comparison not yet computed"))
+        rows.append(dict(model="Metis ensemble (N = 10)", values=[0.0] * 3,
+                         note="placeholder: comparison not yet computed"))
         models[mid] = dict(
             id=mid, label=label, unit=unit, kind=kind,
-            datasets=[dict(name=d, source="Therapeutics Data Commons (credit TDC and the original authors)", n="n = (placeholder)",
-                           license="status pending: written answer on TDC licensing required (gate G1)") for d in dsets],
+            datasets=[dict(name=d, source="Therapeutics Data Commons (credit TDC and the original authors)",
+                           n="n = (placeholder)",
+                           license="status pending: written answer on TDC licensing required (gate G1)")
+                      for d in dsets],
             split="Scaffold (time split where dates exist). Never random-only.",
             calibration_n="(placeholder)", target_coverage=0.9, heldout_coverage="(placeholder)",
             metrics=metrics, benchmark=rows,
             ensemble_table=[dict(n=n, coverage="0.0%", runtime="0 s") for n in (3, 5, 10, 20)],
             limitations=lim,
-            attribution_check="Attribution check: error for compounds containing a flagged fragment vs. without it (result goes here).",
+            attribution_check="Attribution check: error for compounds containing a flagged fragment vs. "
+                              "without it (result goes here).",
             examples=["train_01", "train_05", "train_10"],
         )
     (out / "fixtures" / "models.json").write_text(json.dumps(dict(
-        fixture=True, note="FIXTURE data: all numbers are placeholders (zeros), not benchmark results.", models=models), indent=1))
+        fixture=True, note="FIXTURE data: all numbers are placeholders (zeros), not benchmark results.",
+        models=models), indent=1))
 
 
 def build_docking(out: Path, meta):
     dock = dict(
         fixture=True, note="FIXTURE data: layout content only; no docking or site detection was run.",
-        pdb_id="1M17", method="X-ray diffraction", resolution="2.6 A", title="EGFR kinase domain with erlotinib",
+        pdb_id="1M17", method="X-ray diffraction", resolution="2.6 A",
+        title="EGFR kinase domain with erlotinib",
         other_methods=["No other experimental method listed in this fixture"],
         box=dict(center=meta["ligand_centroid"], size=[20, 20, 20]),
         pocket_shell_residues=meta["pocket_shell_residues"],
-        sites=[dict(source="You picked", site="residues 719 to 726 (placeholder)", score="n/a", residues=[719, 720, 721, 722, 723, 724, 725, 726]),
-               dict(source="Detected", site="pocket 1 (placeholder)", score="0.81", residues=meta["pocket_shell_residues"][:12]),
-               dict(source="Literature", site="cited site (link placeholder)", score="2 papers", residues=[769, 771])],
-        change_log=["14 waters removed (placeholder count)", "2 residues protonated differently from the file (placeholder)", "3 atoms added to residue 87 (placeholder)"],
+        sites=[dict(source="You picked", site="residues 719 to 726 (placeholder)", score="n/a",
+                    residues=[719, 720, 721, 722, 723, 724, 725, 726]),
+               dict(source="Detected", site="pocket 1 (placeholder)", score="0.81",
+                    residues=meta["pocket_shell_residues"][:12]),
+               dict(source="Literature", site="cited site (link placeholder)", score="2 papers",
+                    residues=[769, 771])],
+        change_log=["14 waters removed (placeholder count)",
+                    "2 residues protonated differently from the file (placeholder)",
+                    "3 atoms added to residue 87 (placeholder)"],
     )
     (out / "fixtures" / "docking.json").write_text(json.dumps(dock, indent=1))
 
@@ -412,7 +455,8 @@ def main():
     build_legal(WEB)
     build_models(WEB)
     build_docking(WEB, meta)
-    print("ok; pocket shell residues:", len(meta["pocket_shell_residues"]), "atom lines:", meta["kept_atom_lines"])
+    print("ok; pocket shell residues:", len(meta["pocket_shell_residues"]), "atom lines:",
+          meta["kept_atom_lines"])
 
 
 if __name__ == "__main__":
