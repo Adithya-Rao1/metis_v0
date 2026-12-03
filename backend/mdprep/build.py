@@ -1,4 +1,5 @@
 """Assemble the Amber system with tleap: soluble (water box + salt) now; membrane insertion is a separate step."""
+
 from __future__ import annotations
 
 import re
@@ -43,7 +44,11 @@ def build_soluble(workdir: Path, has_ligand: bool, buffer: float, salt: float, l
     (workdir / "complex.pdb").write_text(complex_pdb)
     out = tleap(head + load + f"solvatebox SYS TIP3PBOX {buffer}\ncharge SYS\nquit\n", workdir, "leap_probe")
     q = unit_charge(out)
-    n_wat = int(re.search(r"Added (\d+) residues", out).group(1)) if re.search(r"Added (\d+) residues", out) else 0
+    n_wat = (
+        int(re.search(r"Added (\d+) residues", out).group(1))
+        if re.search(r"Added (\d+) residues", out)
+        else 0
+    )
     n_salt = int(round(salt * n_wat / 55.5))  # 55.5 M water
     ion_cmds = []
     if round(q) < 0:
@@ -52,9 +57,24 @@ def build_soluble(workdir: Path, has_ligand: bool, buffer: float, salt: float, l
         ion_cmds.append(f"addionsrand SYS Cl- {round(q)}")
     if n_salt:
         ion_cmds.append(f"addionsrand SYS K+ {n_salt} Cl- {n_salt}")
-    final = head + load + f"solvatebox SYS TIP3PBOX {buffer}\n" + "\n".join(ion_cmds) + \
-        "\ncharge SYS\nsaveamberparm SYS sys.prmtop sys.inpcrd\nsavepdb SYS sys.pdb\nquit\n"
+    final = (
+        head
+        + load
+        + f"solvatebox SYS TIP3PBOX {buffer}\n"
+        + "\n".join(ion_cmds)
+        + "\ncharge SYS\nsaveamberparm SYS sys.prmtop sys.inpcrd\nsavepdb SYS sys.pdb\nquit\n"
+    )
     out2 = tleap(final, workdir, "leap_final")
-    log.add("System", "Solvation and ions", [("Net charge before ions", f"{q:+.4f}"), ("Waters", n_wat), ("Water model", "TIP3P"),
-                                             ("Buffer", f"{buffer:.0f} \u00c5"), ("Neutralizing ions", f"{abs(round(q))} {'K+' if q < 0 else 'Cl-'}"),
-                                             ("Salt", f"{salt} M KCl ({n_salt} pairs)"), ("Final net charge", f"{unit_charge(out2):+.4f}")])
+    log.add(
+        "System",
+        "Solvation and ions",
+        [
+            ("Net charge before ions", f"{q:+.4f}"),
+            ("Waters", n_wat),
+            ("Water model", "TIP3P"),
+            ("Buffer", f"{buffer:.0f} \u00c5"),
+            ("Neutralizing ions", f"{abs(round(q))} {'K+' if q < 0 else 'Cl-'}"),
+            ("Salt", f"{salt} M KCl ({n_salt} pairs)"),
+            ("Final net charge", f"{unit_charge(out2):+.4f}"),
+        ],
+    )
