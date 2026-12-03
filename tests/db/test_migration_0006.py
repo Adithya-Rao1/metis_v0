@@ -4,8 +4,7 @@ import uuid
 
 import psycopg
 import pytest
-
-from test_schema_security import H, mkproj, register
+from test_schema_security import mkproj, register
 
 HASH_A = "$2b$04$" + "a" * 53
 HASH_B = "$2b$04$" + "b" * 53
