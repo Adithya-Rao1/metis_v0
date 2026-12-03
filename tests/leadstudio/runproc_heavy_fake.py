@@ -1,5 +1,6 @@
 """Stand-in heavy worker (same line protocol as leadstudio.server.heavychild) with a behaviour chosen by
 STUDIO_TEST_FAKE: echo (answers with its arguments), slow (answers after 2 s), crash (dies), default: never answers."""
+
 from __future__ import annotations
 
 import json
