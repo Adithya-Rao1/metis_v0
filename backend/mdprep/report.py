@@ -1,6 +1,7 @@
 """Results report for a finished protein-ligand run: is the ligand still where it started, which contacts persist, is the
 protein stable. Plain analysis code and fixed rules: the verdict sentences are templates filled with measured numbers,
 and every claim in them comes from the trajectory. Needs MDAnalysis and matplotlib."""
+
 from __future__ import annotations
 
 import json
@@ -57,8 +58,10 @@ def _labels(run: Path, prot) -> dict:
         order = json.loads(f.read_text())
         if len(order) == len(prot.residues):
             multi = len({o[0] for o in order}) > 1
-            return {r.resindex: f"{o[2].title()}{o[1] if o[1] is not None else ''}{'' if o[1] is None or not multi else ':' + o[0]}"
-                    for r, o in zip(prot.residues, order)}
+            return {
+                r.resindex: f"{o[2].title()}{o[1] if o[1] is not None else ''}{'' if o[1] is None or not multi else ':' + o[0]}"
+                for r, o in zip(prot.residues, order)
+            }
     return {r.resindex: f"{r.resname.title()}{r.resid}" for r in prot.residues}
 
 
@@ -126,14 +129,21 @@ def analyze(run: Path, out: Path, max_frames: int = 600) -> dict:
         boxes[k] = ts.dimensions[:3]
         if has_membrane:
             P = lip_p.positions
-            far = capped_distance(np.c_[P[:, :2], np.zeros(len(P))], np.c_[pheavy.positions[:, :2], np.zeros(len(pheavy))], 10.0,
-                                  box=np.array([*ts.dimensions[:2], 1000.0, 90, 90, 90], dtype=np.float32), return_distances=False)
+            far = capped_distance(
+                np.c_[P[:, :2], np.zeros(len(P))],
+                np.c_[pheavy.positions[:, :2], np.zeros(len(pheavy))],
+                10.0,
+                box=np.array([*ts.dimensions[:2], 1000.0, 90, 90, 90], dtype=np.float32),
+                return_distances=False,
+            )
             near = set(far[:, 0]) if len(far) else set()
             zmid = np.median(P[:, 2])
             keep = np.array([i not in near for i in range(len(P))])
             upper, lower = P[:, 2] > zmid, P[:, 2] <= zmid
             if (upper & keep).sum() > 5 and (lower & keep).sum() > 5:
-                areas = np.full(len(P), np.nan)  # cells use every lipid; only lipids far from the protein are averaged
+                areas = np.full(
+                    len(P), np.nan
+                )  # cells use every lipid; only lipids far from the protein are averaged
                 for leaflet in (upper, lower):
                     areas[leaflet] = _voronoi_areas(P[leaflet, :2], ts.dimensions[:2])
                 apl[k] = np.nanmean(areas[keep])
@@ -162,21 +172,42 @@ def analyze(run: Path, out: Path, max_frames: int = 600) -> dict:
     for j in range(NL):
         top = sorted(cont[j].items(), key=lambda kv: -kv[1])[:10]
         topb = sorted(hb[j].items(), key=lambda kv: -kv[1])[:6]
-        ligands.append(dict(
-            copy=j + 1, rmsd_mean=float(rmsd[:, j].mean()), rmsd_last_half=float(rmsd[half, j].mean()), rmsd_max=float(rmsd[:, j].max()),
-            shift_last_half=float(shift[half, j].mean()), retention_last_half=float(retain[half, j].mean()),
-            n_initial_contacts=len(initial[j]),
-            contacts=[dict(residue=resname[r], occupancy=n / nf) for r, n in top],
-            hbonds=[dict(ligand_atom=a, residue=resname[r], occupancy=n / nf) for (a, r), n in topb]))
+        ligands.append(
+            dict(
+                copy=j + 1,
+                rmsd_mean=float(rmsd[:, j].mean()),
+                rmsd_last_half=float(rmsd[half, j].mean()),
+                rmsd_max=float(rmsd[:, j].max()),
+                shift_last_half=float(shift[half, j].mean()),
+                retention_last_half=float(retain[half, j].mean()),
+                n_initial_contacts=len(initial[j]),
+                contacts=[dict(residue=resname[r], occupancy=n / nf) for r, n in top],
+                hbonds=[dict(ligand_atom=a, residue=resname[r], occupancy=n / nf) for (a, r), n in topb],
+            )
+        )
     rmsf = np.sqrt(((ca_all - ca_all.mean(0)) ** 2).sum(2).mean(0))
     q = t >= t[-1] * 0.75
-    rep = dict(prod_ns=prod_ns, frames=nf, n_ligand_copies=NL, ligands=ligands,
-               protein=dict(ca_rmsd_last_half=float(ca_rmsd[half].mean()), ca_rmsd_first_half=float(ca_rmsd[~half].mean()),
-                            ca_rmsd_last_quarter=float(ca_rmsd[q].mean()), ca_rmsd_max=float(ca_rmsd.max())))
+    rep = dict(
+        prod_ns=prod_ns,
+        frames=nf,
+        n_ligand_copies=NL,
+        ligands=ligands,
+        protein=dict(
+            ca_rmsd_last_half=float(ca_rmsd[half].mean()),
+            ca_rmsd_first_half=float(ca_rmsd[~half].mean()),
+            ca_rmsd_last_quarter=float(ca_rmsd[q].mean()),
+            ca_rmsd_max=float(ca_rmsd.max()),
+        ),
+    )
     if has_membrane:
-        rep["membrane"] = dict(lipids=int(len(lip_p)), apl_last_half=float(np.nanmean(apl[half])), apl_first_half=float(np.nanmean(apl[~half])),
-                               thickness_last_half=float(np.nanmean(thick[half])), box_xy_last_half=float(boxes[half, :2].mean()),
-                               box_z_last_half=float(boxes[half, 2].mean()))
+        rep["membrane"] = dict(
+            lipids=int(len(lip_p)),
+            apl_last_half=float(np.nanmean(apl[half])),
+            apl_first_half=float(np.nanmean(apl[~half])),
+            thickness_last_half=float(np.nanmean(thick[half])),
+            box_xy_last_half=float(boxes[half, :2].mean()),
+            box_z_last_half=float(boxes[half, 2].mean()),
+        )
     rep["verdict"] = verdict(rep)
     _figures(out, t, rmsd, shift, ca_rmsd, rmsf, retain, ligands, rca, NL)
     if has_membrane:
@@ -198,8 +229,10 @@ def verdict(rep: dict) -> dict:
         else:
             pose = "moved substantially from the starting pose and may have rearranged or left the site"
         keep = "kept most of" if ret >= 0.7 else ("kept about half of" if ret >= 0.4 else "lost most of")
-        txt = (f"Ligand copy {l['copy']} {pose}: second-half RMSD {r:.1f} A, centre shifted {sh:.1f} A, and it {keep} its "
-               f"{l['n_initial_contacts']} starting contact residues ({ret * 100:.0f}% on average).")
+        txt = (
+            f"Ligand copy {l['copy']} {pose}: second-half RMSD {r:.1f} A, centre shifted {sh:.1f} A, and it {keep} its "
+            f"{l['n_initial_contacts']} starting contact residues ({ret * 100:.0f}% on average)."
+        )
         if l["hbonds"]:
             h = l["hbonds"][0]
             txt += f" Most persistent polar contact: {h['ligand_atom']} to {h['residue']} ({h['occupancy'] * 100:.0f}% of frames, distance criterion only)."
@@ -207,34 +240,53 @@ def verdict(rep: dict) -> dict:
     p = rep["protein"]
     drift = p["ca_rmsd_last_quarter"] - p["ca_rmsd_first_half"]
     if p["ca_rmsd_last_half"] > 4.0 or drift > 1.0:
-        lines.append(f"The protein backbone is still moving away from the start (CA RMSD {p['ca_rmsd_last_half']:.1f} A in the second half): "
-                     "the simulation has not equilibrated, so treat the ligand results as provisional.")
+        lines.append(
+            f"The protein backbone is still moving away from the start (CA RMSD {p['ca_rmsd_last_half']:.1f} A in the second half): "
+            "the simulation has not equilibrated, so treat the ligand results as provisional."
+        )
     else:
-        lines.append(f"The protein backbone looks stable (CA RMSD {p['ca_rmsd_last_half']:.1f} A in the second half, change {drift:+.1f} A).")
+        lines.append(
+            f"The protein backbone looks stable (CA RMSD {p['ca_rmsd_last_half']:.1f} A in the second half, change {drift:+.1f} A)."
+        )
     m = rep.get("membrane")
     if m:
         a_l = m["apl_last_half"]
         if 58 <= a_l <= 72 and abs(m["apl_last_half"] - m["apl_first_half"]) < 3:
-            lines.append(f"The membrane looks equilibrated: area per lipid {a_l:.1f} A^2 away from the protein (POPC at about 303 K is typically 64-68 A^2) "
-                         f"and P-P thickness {m['thickness_last_half']:.1f} A.")
+            lines.append(
+                f"The membrane looks equilibrated: area per lipid {a_l:.1f} A^2 away from the protein (POPC at about 303 K is typically 64-68 A^2) "
+                f"and P-P thickness {m['thickness_last_half']:.1f} A."
+            )
         else:
-            lines.append(f"The membrane has not settled: area per lipid {a_l:.1f} A^2 (first half {m['apl_first_half']:.1f}); POPC at about 303 K is typically "
-                         "64-68 A^2. Run longer equilibration before trusting the ligand results.")
-    limits = ["One simulation from one starting structure. Without repeats, a difference between two ligands or two runs is not evidence.",
-              "A ligand staying near its starting pose is consistent with a good pose; it does not measure binding affinity.",
-              "Ligand motion is measured against the deposited pose after energy minimization, not against frame 0 of production.",
-              "Force-field and ligand-charge errors can make a correct pose drift. A drift is a prompt to look, not proof the pose is wrong.",
-              "Hydrogen bonds use a distance cutoff only; waters mediating contacts are not analysed."]
+            lines.append(
+                f"The membrane has not settled: area per lipid {a_l:.1f} A^2 (first half {m['apl_first_half']:.1f}); POPC at about 303 K is typically "
+                "64-68 A^2. Run longer equilibration before trusting the ligand results."
+            )
+    limits = [
+        "One simulation from one starting structure. Without repeats, a difference between two ligands or two runs is not evidence.",
+        "A ligand staying near its starting pose is consistent with a good pose; it does not measure binding affinity.",
+        "Ligand motion is measured against the deposited pose after energy minimization, not against frame 0 of production.",
+        "Force-field and ligand-charge errors can make a correct pose drift. A drift is a prompt to look, not proof the pose is wrong.",
+        "Hydrogen bonds use a distance cutoff only; waters mediating contacts are not analysed.",
+    ]
     if ns < 20:
-        limits.insert(0, f"This production run is only {ns:g} ns. That is too short to say a pose is stable; it can only catch obvious failures.")
+        limits.insert(
+            0,
+            f"This production run is only {ns:g} ns. That is too short to say a pose is stable; it can only catch obvious failures.",
+        )
     elif ns < 100:
         limits.insert(0, f"This production run is {ns:g} ns. Slow rearrangements may not have happened yet.")
     return dict(summary=lines, limits=limits)
 
 
 def to_markdown(rep: dict) -> str:
-    o = ["# MD results report", "", f"Production analysed: {rep['prod_ns']:g} ns ({rep['frames']} frames), {rep['n_ligand_copies']} ligand cop"
-         f"{'y' if rep['n_ligand_copies'] == 1 else 'ies'}.", "", "## Summary"]
+    o = [
+        "# MD results report",
+        "",
+        f"Production analysed: {rep['prod_ns']:g} ns ({rep['frames']} frames), {rep['n_ligand_copies']} ligand cop"
+        f"{'y' if rep['n_ligand_copies'] == 1 else 'ies'}.",
+        "",
+        "## Summary",
+    ]
     o += [f"- {s}" for s in rep["verdict"]["summary"]]
     o += ["", "## Limits of this result"] + [f"- {s}" for s in rep["verdict"]["limits"]]
     for l in rep["ligands"]:
@@ -242,7 +294,9 @@ def to_markdown(rep: dict) -> str:
         o += [f"| {c['residue']} | {c['occupancy'] * 100:.0f}% |" for c in l["contacts"]]
         if l["hbonds"]:
             o += ["", "| Ligand atom | Residue | Polar contact occupancy |", "|---|---|---|"]
-            o += [f"| {h['ligand_atom']} | {h['residue']} | {h['occupancy'] * 100:.0f}% |" for h in l["hbonds"]]
+            o += [
+                f"| {h['ligand_atom']} | {h['residue']} | {h['occupancy'] * 100:.0f}% |" for h in l["hbonds"]
+            ]
     return "\n".join(o) + "\n"
 
 
@@ -253,9 +307,19 @@ def _figures(out, t, rmsd, shift, ca_rmsd, rmsf, retain, ligands, rca, NL):
     import matplotlib.pyplot as plt
     from scipy.ndimage import uniform_filter1d
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
-                         "grid.color": "#e4e8ee", "axes.titleweight": "bold", "axes.titlelocation": "left", "legend.frameon": False,
-                         "savefig.dpi": 200})
+    plt.rcParams.update(
+        {
+            "font.family": "DejaVu Sans",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.grid": True,
+            "grid.color": "#e4e8ee",
+            "axes.titleweight": "bold",
+            "axes.titlelocation": "left",
+            "legend.frameon": False,
+            "savefig.dpi": 200,
+        }
+    )
     sm = lambda y: uniform_filter1d(y, 5, mode="nearest") if len(y) > 5 else y
     if NL:
         fig, ax = plt.subplots(1, 2, figsize=(12, 4))
@@ -276,15 +340,27 @@ def _figures(out, t, rmsd, shift, ca_rmsd, rmsf, retain, ligands, rca, NL):
     fig.savefig(out / "02_protein.png", bbox_inches="tight", facecolor="white")
     plt.close(fig)
     if NL:
-        fig, ax = plt.subplots(1, 3, figsize=(16, 4.2), gridspec_kw={"width_ratios": [1.1, 1, 1], "wspace": 0.7})
+        fig, ax = plt.subplots(
+            1, 3, figsize=(16, 4.2), gridspec_kw={"width_ratios": [1.1, 1, 1], "wspace": 0.7}
+        )
         for j in range(NL):
             ax[0].plot(t, sm(retain[:, j] * 100), color=OI[j % 6], lw=1.8, label=f"Copy {j + 1}")
-        ax[0].set(xlabel="Time (ns)", ylabel="Starting contacts kept (%)", ylim=(0, 105), title="Contact retention")
+        ax[0].set(
+            xlabel="Time (ns)", ylabel="Starting contacts kept (%)", ylim=(0, 105), title="Contact retention"
+        )
         l0 = ligands[0]
-        ax[1].barh([c["residue"] for c in l0["contacts"]][::-1], [c["occupancy"] * 100 for c in l0["contacts"]][::-1], color=OI[0])
+        ax[1].barh(
+            [c["residue"] for c in l0["contacts"]][::-1],
+            [c["occupancy"] * 100 for c in l0["contacts"]][::-1],
+            color=OI[0],
+        )
         ax[1].set(xlabel="Frames in contact (%)", title="Top contact residues (copy 1)")
         if l0["hbonds"]:
-            ax[2].barh([f"{h['ligand_atom']} - {h['residue']}" for h in l0["hbonds"]][::-1], [h["occupancy"] * 100 for h in l0["hbonds"]][::-1], color=OI[1])
+            ax[2].barh(
+                [f"{h['ligand_atom']} - {h['residue']}" for h in l0["hbonds"]][::-1],
+                [h["occupancy"] * 100 for h in l0["hbonds"]][::-1],
+                color=OI[1],
+            )
         ax[2].set(xlabel="Frames within 3.5 A (%)", title="Polar contacts (copy 1)")
         fig.savefig(out / "03_interactions.png", bbox_inches="tight", facecolor="white")
         plt.close(fig)
