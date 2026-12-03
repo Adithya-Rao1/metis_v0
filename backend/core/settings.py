@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     # Lead Studio (Beta): the one non-loopback DynamicBind origin the service may call (a private GPU host).
     # Empty = loopback only. Never taken from a request. See docs/OPERATIONS.md.
     lead_dock_url: str | None = None
+    # Launch flag (METIS_ENABLE_LEAD_STUDIO): Lead Studio and molecular generation are OFF unless true.
+    # backend/main.py reads it through lead_studio_enabled() when the app is built.
+    enable_lead_studio: bool = False
 
     db_pool_size: int = 5
     db_statement_timeout_ms: int = 30000
@@ -123,6 +126,12 @@ class Settings(BaseSettings):
             # Names only; never include secret values in the message.
             raise SettingsError("refusing to start in production: " + "; ".join(problems))
         return self
+
+
+def lead_studio_enabled() -> bool:
+    """Launch flag, default OFF. Read straight from the environment (not cached, no secrets needed) so
+    building the app never fails on unrelated settings; create_app() fixes the value at app start."""
+    return os.environ.get("METIS_ENABLE_LEAD_STUDIO", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @lru_cache
