@@ -19,6 +19,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.accounts.hooks import on_account_deleted
+
 from . import runner, simulation, store, tools
 from .auth import current_user
 from .errors import MdprepError
@@ -374,3 +376,9 @@ def get_report_zip(jid: str, user=Depends(current_user)):
         )
     except MdprepError as e:
         raise _err(e) from None
+
+
+@on_account_deleted
+def _forget_user(app, uid) -> None:
+    """DELETE /account/data: stop the user's simulations and remove their MD job folders (no content is logged)."""
+    store.delete_owner(str(uid))
