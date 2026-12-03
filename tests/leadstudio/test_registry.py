@@ -46,6 +46,7 @@ def test_deterministic():
 
 def test_demo_safe_filter(monkeypatch):
     from leadstudio.registry import get_registry
+
     r = get_registry()
     smi = "CCOC(=O)c1ccc(cc1)[N+](=O)[O-]"
     monkeypatch.delenv("STUDIO_ALL_EDITS", raising=False)
