@@ -21,14 +21,27 @@ def test_rename_project_owner_only(client, project, su):
     assert client.get(f"/projects/{project}", headers=H("a")).json()["name"] == "Renamed"
     other = client.patch(f"/projects/{project}", json={"name": "stolen"}, headers=H("b"))
     miss = client.patch(f"/projects/{uuid.uuid4()}", json={"name": "x"}, headers=H("b"))
-    assert (other.status_code, other.json()) == (miss.status_code, miss.json()) == (404, {"detail": "not found"})
+    assert (
+        (other.status_code, other.json()) == (miss.status_code, miss.json()) == (404, {"detail": "not found"})
+    )
     assert client.get(f"/projects/{project}", headers=H("a")).json()["name"] == "Renamed"
-    assert su.execute("SELECT action, resource FROM audit_log WHERE action = 'project_rename'").fetchall() == [
-        ("project_rename", f"project:{project}")
-    ]
+    assert su.execute(
+        "SELECT action, resource FROM audit_log WHERE action = 'project_rename'"
+    ).fetchall() == [("project_rename", f"project:{project}")]
 
 
-@pytest.mark.parametrize("body", [{}, {"name": ""}, {"name": "   "}, {"name": "a\nb"}, {"name": "x" * 201}, {"name": "ok", "owner_id": "x"}, {"name": None}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"name": ""},
+        {"name": "   "},
+        {"name": "a\nb"},
+        {"name": "x" * 201},
+        {"name": "ok", "owner_id": "x"},
+        {"name": None},
+    ],
+)
 def test_rename_validates(client, project, body):
     assert client.patch(f"/projects/{project}", json=body, headers=H("a")).status_code == 422
     assert client.get(f"/projects/{project}", headers=H("a")).json()["name"] == "P1"
@@ -38,17 +51,27 @@ def test_rename_validates(client, project, body):
 def test_delete_compound_cascades_and_is_owner_only(client, loaded, su):
     pid, comps = loaded
     cid, keep = comps[0]["id"], comps[1]["id"]
-    client.post(f"/projects/{pid}/measurements", json={"compound_id": cid, "endpoint": "logd", "value": 1.0}, headers=H("a"))
+    client.post(
+        f"/projects/{pid}/measurements",
+        json={"compound_id": cid, "endpoint": "logd", "value": 1.0},
+        headers=H("a"),
+    )
     assert client.delete(f"/projects/{pid}/compounds/{cid}", headers=H("b")).status_code == 404
     assert client.delete(f"/projects/{uuid.uuid4()}/compounds/{cid}", headers=H("a")).status_code == 404
     assert client.get(f"/projects/{pid}", headers=H("a")).json()["compounds"][0]["id"] == cid
     r = client.delete(f"/projects/{pid}/compounds/{cid}", headers=H("a"))
     assert r.status_code == 204 and r.content == b""
-    assert [c["id"] for c in client.get(f"/projects/{pid}", headers=H("a")).json()["compounds"]] == [c["id"] for c in comps[1:]]
+    assert [c["id"] for c in client.get(f"/projects/{pid}", headers=H("a")).json()["compounds"]] == [
+        c["id"] for c in comps[1:]
+    ]
     assert su.execute("SELECT count(*) FROM measurement").fetchone()[0] == 0
-    assert client.delete(f"/projects/{pid}/compounds/{cid}", headers=H("a")).status_code == 404  # already gone
+    assert (
+        client.delete(f"/projects/{pid}/compounds/{cid}", headers=H("a")).status_code == 404
+    )  # already gone
     assert client.delete(f"/projects/{pid}/compounds/{keep}", headers=H("a")).status_code == 204
-    rows = su.execute("SELECT action, resource FROM audit_log WHERE action = 'compound_delete' ORDER BY id").fetchall()
+    rows = su.execute(
+        "SELECT action, resource FROM audit_log WHERE action = 'compound_delete' ORDER BY id"
+    ).fetchall()
     assert rows == [("compound_delete", f"compound:{cid}"), ("compound_delete", f"compound:{keep}")]
     assert "CCO" not in str(rows)  # ids only
 
@@ -62,7 +85,11 @@ def test_compound_of_another_project_is_not_deletable_through_this_one(client, l
 
 def test_delete_measurement_owner_only_and_scoped_to_the_project(client, loaded, su):
     pid, comps = loaded
-    m = client.post(f"/projects/{pid}/measurements", json={"compound_id": comps[0]["id"], "endpoint": "logd", "value": 2.5}, headers=H("a")).json()["id"]
+    m = client.post(
+        f"/projects/{pid}/measurements",
+        json={"compound_id": comps[0]["id"], "endpoint": "logd", "value": 2.5},
+        headers=H("a"),
+    ).json()["id"]
     other = client.post("/projects", json={"name": "other"}, headers=H("a")).json()["id"]
     assert client.delete(f"/projects/{pid}/measurements/{m}", headers=H("b")).status_code == 404
     assert client.delete(f"/projects/{other}/measurements/{m}", headers=H("a")).status_code == 404
@@ -70,12 +97,17 @@ def test_delete_measurement_owner_only_and_scoped_to_the_project(client, loaded,
     assert client.delete(f"/projects/{pid}/measurements/{m}", headers=H("a")).status_code == 204
     assert su.execute("SELECT count(*) FROM measurement").fetchone()[0] == 0
     assert client.delete(f"/projects/{pid}/measurements/{m}", headers=H("a")).status_code == 404
-    assert su.execute("SELECT resource FROM audit_log WHERE action = 'measurement_delete'").fetchall() == [(f"measurement:{m}",)]
+    assert su.execute("SELECT resource FROM audit_log WHERE action = 'measurement_delete'").fetchall() == [
+        (f"measurement:{m}",)
+    ]
 
 
 def test_delete_note_owner_only(client, project, su, users):
     owner = users["a"].id
-    nid = su.execute("INSERT INTO note (owner_id, project_id, body) VALUES (%s, %s, 'secret note text') RETURNING id", (owner, project)).fetchone()[0]
+    nid = su.execute(
+        "INSERT INTO note (owner_id, project_id, body) VALUES (%s, %s, 'secret note text') RETURNING id",
+        (owner, project),
+    ).fetchone()[0]
     assert client.delete(f"/projects/{project}/notes/{nid}", headers=H("b")).status_code == 404
     assert su.execute("SELECT count(*) FROM note").fetchone()[0] == 1
     assert client.delete(f"/projects/{project}/notes/{nid}", headers=H("a")).status_code == 204
@@ -100,10 +132,22 @@ def test_ligand_depiction_returns_an_inert_svg(client):
     r = client.post("/dockprep/ligands/depiction", json={"smiles": "CC(=O)Oc1ccccc1C(=O)O"}, headers=H("a"))
     assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
     assert r.text.lstrip().startswith(("<?xml", "<svg")) and "<script" not in r.text.lower()
-    assert r.headers["content-security-policy"].startswith("default-src 'none'") and r.headers["x-content-type-options"] == "nosniff"
+    assert (
+        r.headers["content-security-policy"].startswith("default-src 'none'")
+        and r.headers["x-content-type-options"] == "nosniff"
+    )
 
 
-@pytest.mark.parametrize("body,status", [({"smiles": "not a smiles ((("}, 422), ({"smiles": ""}, 422), ({"smiles": "C" * 2001}, 422), ({}, 422), ({"smiles": "CCO", "x": 1}, 422)])
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        ({"smiles": "not a smiles ((("}, 422),
+        ({"smiles": ""}, 422),
+        ({"smiles": "C" * 2001}, 422),
+        ({}, 422),
+        ({"smiles": "CCO", "x": 1}, 422),
+    ],
+)
 def test_ligand_depiction_rejects_bad_input_without_echoing_it(client, body, status):
     r = client.post("/dockprep/ligands/depiction", json=body, headers=H("a"))
     assert r.status_code == status
@@ -128,13 +172,20 @@ def test_hsts_only_over_tls_and_only_trusted_proxy_headers_count(app):
     assert https.get("/health").headers["strict-transport-security"] == "max-age=63072000; includeSubDomains"
     assert "preload" not in https.get("/health").headers["strict-transport-security"]
     fwd = {"X-Forwarded-Proto": "https"}
-    assert "strict-transport-security" not in http.get("/health", headers=fwd).headers  # not trusted by default
+    assert (
+        "strict-transport-security" not in http.get("/health", headers=fwd).headers
+    )  # not trusted by default
     from backend.accounts.config import AccountsConfig
 
     app.state.accounts_config = AccountsConfig(trust_proxy=True)
     assert "strict-transport-security" in http.get("/health", headers=fwd).headers
-    assert "strict-transport-security" not in http.get("/health", headers={"X-Forwarded-Proto": "http"}).headers
-    assert "strict-transport-security" in http.get("/health", headers={"X-Forwarded-Proto": "http, https"}).headers  # last hop
+    assert (
+        "strict-transport-security" not in http.get("/health", headers={"X-Forwarded-Proto": "http"}).headers
+    )
+    assert (
+        "strict-transport-security"
+        in http.get("/health", headers={"X-Forwarded-Proto": "http, https"}).headers
+    )  # last hop
 
 
 # ---------------------------------------------------------------- model card
@@ -193,7 +244,9 @@ def test_heartbeat_keeps_a_long_job_alive_and_a_reaped_row_stays_failed(factory,
         rec = first.submit(owner, uuid.UUID(pid), 1, 0.0, lambda p: gate.wait(20))
         time.sleep(2.2)  # longer than stale_s: only the heartbeat keeps the row alive
         assert second.get(owner, rec.id).state in ("queued", "running")
-        assert su.execute("SELECT worker_id FROM job WHERE id = %s", (rec.id,)).fetchone()[0] == first.worker_id
+        assert (
+            su.execute("SELECT worker_id FROM job WHERE id = %s", (rec.id,)).fetchone()[0] == first.worker_id
+        )
         # now the owner process "dies": stop its heartbeat; the row goes stale and the other process fails it
         first._stop.set()
         time.sleep(1.6)
@@ -201,7 +254,10 @@ def test_heartbeat_keeps_a_long_job_alive_and_a_reaped_row_stays_failed(factory,
         gate.set()
         first.wait(rec.id)
         # the late finish of the dead worker's job does not resurrect the row
-        assert su.execute("SELECT state, error_code FROM job WHERE id = %s", (rec.id,)).fetchone() == ("failed", "interrupted_by_restart")
+        assert su.execute("SELECT state, error_code FROM job WHERE id = %s", (rec.id,)).fetchone() == (
+            "failed",
+            "interrupted_by_restart",
+        )
     finally:
         gate.set()
         first.shutdown()
@@ -258,7 +314,9 @@ def test_the_heartbeat_thread_does_not_keep_an_abandoned_queue_alive(factory, us
 
 def test_get_job_route_still_works_through_the_override(client, loaded):
     pid, _ = loaded
-    jid = client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).json()["job_id"]
+    jid = client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).json()[
+        "job_id"
+    ]
     assert client.get(f"/jobs/{jid}", headers=H("a")).status_code == 200
     assert deps.get_queue is not None
 
