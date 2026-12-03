@@ -4,6 +4,7 @@ Convention: a normal test proves a protection HOLDS. An xfail(strict=True) test 
 behaviour and currently FAILS because of a real bug; when the bug is fixed the xfail flips to XPASS and
 strict mode forces the marker to be removed. Finding ids (F-nn) map to private/qa_wave0.md.
 """
+import contextlib
 import json
 import threading
 import uuid
@@ -13,7 +14,11 @@ import pytest
 from psycopg import errors as E
 
 H = "a" * 64
-bug = lambda fid, why: pytest.mark.xfail(strict=True, reason=f"{fid}: {why}")
+
+
+def bug(fid, why):
+    return pytest.mark.xfail(strict=True, reason=f"{fid}: {why}")
+
 
 
 # ---------------- helpers (superuser seeds data; attackers use appc) ----------------
@@ -85,11 +90,9 @@ def test_grant_on_project_not_owned_is_rejected(appc, world):
 
 def test_forged_grant_does_not_expose_victim_data(appc, world):
     w = world
-    try:
+    with contextlib.suppress(psycopg.Error):
         appc(w["m"]).execute("INSERT INTO grant_(owner_id,project_id,grantee_id,permission) VALUES (%s,%s,%s,'view')",
                              (w["m"], w["pv"], w["m2"]))
-    except psycopg.Error:
-        pass
     acc = appc(w["m2"])
     assert acc.execute("SELECT count(*) FROM project").fetchone()[0] == 0
     assert acc.execute("SELECT count(*) FROM compound").fetchone()[0] == 0
@@ -344,7 +347,7 @@ def test_readonly_role_surface(su, pg, world):
     assert set(tabs) <= {("model_version", "SELECT"), ("deletion_request", "SELECT")}
     c = psycopg.connect(pg, autocommit=True)
     c.execute("SET ROLE metis_readonly")
-    for f in ("auth_lookup('v@x.com')", "auth_record_login(gen_random_uuid(), false)", "auth_consume_token('%s','verify_email')" % H,
+    for f in ("auth_lookup('v@x.com')", "auth_record_login(gen_random_uuid(), false)", f"auth_consume_token('{H}','verify_email')",
               "auth_register('z@x.com','$2b$04$hhhhhhhhhhhhhhhhhhhh','1')"):
         with pytest.raises(E.InsufficientPrivilege):
             c.execute(f"SELECT {f}")
@@ -643,10 +646,8 @@ def test_terms_acceptance_time_not_client_controlled(appc, world):
 def test_future_dated_terms_cannot_shadow_current(appc, world):
     w = world
     c = appc(w["m"])
-    try:
+    with contextlib.suppress(psycopg.Error):
         c.execute("INSERT INTO terms_acceptance(owner_id,document,version,accepted_at) VALUES (%s,'terms','OLD',now()+interval '100 years')", (w["m"],))
-    except psycopg.Error:
-        pass
     c.execute("INSERT INTO terms_acceptance(owner_id,document,version) VALUES (%s,'terms','NEW')", (w["m"],))
     assert c.execute("SELECT version FROM terms_current WHERE document='terms'").fetchone()[0] == "NEW"
 
@@ -811,6 +812,7 @@ def test_deleted_users_session_is_dead(appc, world):
 # 9. Contracts
 # =====================================================================================
 from pydantic import ValidationError  # noqa: E402
+
 from backend.schemas import contracts as K  # noqa: E402
 
 MV = uuid.uuid4()
@@ -846,10 +848,8 @@ def test_ensemble_n_valid(n):
 
 
 def test_float_ensemble_n_5_0_is_coerced_ok_or_rejected_but_never_other():
-    try:
+    with contextlib.suppress(ValidationError):
         assert P(ensemble_n=5.0).ensemble_n == 5
-    except ValidationError:
-        pass
 
 
 @pytest.mark.parametrize("kw", [dict(value=float("nan")), dict(value=float("inf")), dict(interval_low=float("-inf"), interval_high=float("inf")),
