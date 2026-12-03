@@ -13,8 +13,19 @@ from backend.schemas.contracts import (
 )
 
 BD = dict(ensemble_disagreement=0.5, similarity_to_training=0.3, assay_noise=0.2)
-BASE = dict(endpoint="solubility", kind="regression", model_version_id=uuid.uuid4(), ensemble_n=5, value=1.0,
-            interval_low=0.5, interval_high=1.5, coverage=0.9, sample_size=100, method_note="split conformal", breakdown=BD)
+BASE = dict(
+    endpoint="solubility",
+    kind="regression",
+    model_version_id=uuid.uuid4(),
+    ensemble_n=5,
+    value=1.0,
+    interval_low=0.5,
+    interval_high=1.5,
+    coverage=0.9,
+    sample_size=100,
+    method_note="split conformal",
+    breakdown=BD,
+)
 
 
 def test_valid_prediction():
@@ -41,7 +52,9 @@ def test_regression_needs_ordered_interval_and_classification_needs_probability(
         Prediction(**{**BASE, "interval_low": None})
     with pytest.raises(ValidationError):
         Prediction(**{**BASE, "kind": "classification"})
-    Prediction(**{**BASE, "kind": "classification", "probability": 0.2, "interval_low": None, "interval_high": None})
+    Prediction(
+        **{**BASE, "kind": "classification", "probability": 0.2, "interval_low": None, "interval_high": None}
+    )
 
 
 def test_ensemble_sizes():
@@ -57,9 +70,9 @@ def test_breakdown_sums_to_one():
 
 
 def test_ten_compound_cap():
-    CompoundSubmission(smiles=[f"C{'C'*i}" for i in range(10)], endpoints=["solubility"])
+    CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(10)], endpoints=["solubility"])
     with pytest.raises(ValidationError):
-        CompoundSubmission(smiles=[f"C{'C'*i}" for i in range(11)], endpoints=["solubility"])
+        CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(11)], endpoints=["solubility"])
     with pytest.raises(ValidationError):
         CompoundSubmission(smiles=[], endpoints=["solubility"])
     with pytest.raises(ValidationError):
