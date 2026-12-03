@@ -51,6 +51,7 @@ class AccountsConfig(BaseSettings):
     rl_reset_ip: tuple[int, int] = (20, 900)
     rl_change_password_user: tuple[int, int] = (5, 900)
     rl_terms_accept_user: tuple[int, int] = (10, 900)
+    rl_dockprep_user: tuple[int, int] = (30, 900)
     reset_ttl_s: int = Field(default=3600, ge=60, le=86400)
     # Invite-only sign-up. METIS_SIGNUP_MODE = open | allowlist. The default is "allowlist" (safe): when the
     # variable is unset, sign-up is NOT open, and with an empty allowlist nobody can register. An unknown
