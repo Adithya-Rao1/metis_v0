@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
+import re
+import unicodedata
+from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,6 +52,18 @@ class AccountsConfig(BaseSettings):
     rl_change_password_user: tuple[int, int] = (5, 900)
     rl_terms_accept_user: tuple[int, int] = (10, 900)
     reset_ttl_s: int = Field(default=3600, ge=60, le=86400)
+    # Invite-only sign-up. METIS_SIGNUP_MODE = open | allowlist. The default is "allowlist" (safe): when the
+    # variable is unset, sign-up is NOT open, and with an empty allowlist nobody can register. An unknown
+    # value fails startup.
+    signup_mode: Literal["open", "allowlist"] = Field(
+        default="allowlist", validation_alias="METIS_SIGNUP_MODE"
+    )
+    # METIS_INVITE_ALLOWLIST: comma/semicolon/whitespace/newline separated exact emails. Case-insensitive,
+    # NFKC-normalised. No wildcards or domain entries: "@example.org" or "*@x" never match anything.
+    invite_allowlist: str = Field(default="", validation_alias="METIS_INVITE_ALLOWLIST")
+    # METIS_INVITE_ALLOWLIST_FILE: path to a file with the same format; merged with the inline value, read per
+    # call so edits apply without a restart. An unreadable file yields nothing from it (fail closed).
+    invite_allowlist_file: str = Field(default="", validation_alias="METIS_INVITE_ALLOWLIST_FILE")
 
     @model_validator(mode="after")
     def _windows_fit_the_purge_floor(self) -> AccountsConfig:
@@ -62,6 +79,31 @@ class AccountsConfig(BaseSettings):
                     "(rate_limit_purge() deletes buckets older than 2 hours)"
                 )
         return self
+
+
+_SPLIT = re.compile(r"[,;\s]+")
+
+
+def _norm_invite(e: str) -> str:
+    return unicodedata.normalize("NFKC", e).strip().lower()
+
+
+def invite_entries(cfg: AccountsConfig) -> frozenset[str]:
+    """The normalised exact-email allowlist (inline value plus file). Entries without an '@' are ignored."""
+    raw = cfg.invite_allowlist
+    if cfg.invite_allowlist_file:
+        # fail closed: nothing is added from an unreadable file
+        with contextlib.suppress(OSError):
+            raw += "\n" + Path(cfg.invite_allowlist_file).read_text(encoding="utf-8")
+    out = {_norm_invite(t) for t in _SPLIT.split(raw) if t}
+    return frozenset(e for e in out if "@" in e and not e.startswith("@") and "*" not in e)
+
+
+def signup_allowed(cfg: AccountsConfig, email: str) -> bool:
+    """True when sign-up is open, or `email` (already normalised) is on the allowlist."""
+    if cfg.signup_mode == "open":
+        return True
+    return _norm_invite(email) in invite_entries(cfg)
 
 
 def _derive(label: bytes) -> bytes:
