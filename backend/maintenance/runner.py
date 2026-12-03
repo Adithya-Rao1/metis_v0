@@ -15,12 +15,15 @@ revocations, never-verified sign-ups older than the given age, min
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import signal
 import sys
 import threading
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import FrameType
 
 from sqlalchemy import text
@@ -51,6 +54,35 @@ def _purge_mdprep() -> int:
     return store.purge_old()
 
 
+STATUS_NAME = ".maintenance_status.json"
+
+
+def _record_status(ok: bool, counts: dict[str, int], failed: list[str]) -> None:
+    """Write this run's outcome next to the MD job folders, where the monitor (deploy/ops/healthcheck.py)
+    reads it to alert on a failed or missing run. Only step names and counts: no paths, ids or user data.
+    Skipped unless METIS_MD_ROOT is set; a write problem never fails the run."""
+    root = os.environ.get("METIS_MD_ROOT")
+    if not root:
+        return
+    path = Path(root) / STATUS_NAME
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(
+            json.dumps(
+                {
+                    "finished_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "ok": ok,
+                    "failed_steps": failed,
+                    "counts": counts,
+                }
+            )
+        )
+        tmp.replace(path)
+    except OSError as exc:
+        log.error("could not write the maintenance status file (%s)", type(exc).__name__)
+
+
 def run_once(factory: sessionmaker[Session]) -> dict[str, int]:
     """Run every purge in its own transaction (one failing step does not hide the others) and return counts.
 
@@ -72,6 +104,7 @@ def run_once(factory: sessionmaker[Session]) -> dict[str, int]:
         failed.append("mdprep_jobs")
         log.error("maintenance step failed: mdprep_jobs (%s)", type(exc).__name__)
     log.info("maintenance done: %s", " ".join(f"{k}={v}" for k, v in counts.items()))
+    _record_status(not failed, counts, failed)
     if failed:
         raise RuntimeError("maintenance steps failed: " + ", ".join(failed))
     return counts
