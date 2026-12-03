@@ -6,7 +6,18 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 from ml.data import splits
 from ml.data.splits import butina_split, scaffold_split, time_split
 
-CORES = ["c1ccccc1", "c1ccncc1", "C1CCCCC1", "c1ccc2ccccc2c1", "c1ccsc1", "C1CCNCC1", "c1ccoc1", "C1CCOC1", "c1ccc2[nH]ccc2c1", "c1ccc2occc2c1"]
+CORES = [
+    "c1ccccc1",
+    "c1ccncc1",
+    "C1CCCCC1",
+    "c1ccc2ccccc2c1",
+    "c1ccsc1",
+    "C1CCNCC1",
+    "c1ccoc1",
+    "C1CCOC1",
+    "c1ccc2[nH]ccc2c1",
+    "c1ccc2occc2c1",
+]
 SUBS = ["", "C", "CC", "O", "N", "Cl", "F", "CCC"]
 SMILES = []
 for core in CORES:
@@ -41,6 +52,7 @@ def test_butina_no_cluster_leakage():
     # Butina members are within threshold of their centroid; entire clusters stay together, so
     # check partition membership is a union of clusters via recomputation.
     from rdkit.ML.Cluster import Butina
+
     d = []
     for i in range(1, len(fps)):
         d.extend(1 - x for x in DataStructs.BulkTanimotoSimilarity(fps[i], fps[:i]))
@@ -52,7 +64,12 @@ def test_butina_no_cluster_leakage():
 def test_time_split_order_and_missing():
     dates = [2020 + (i % 7) for i in range(50)]
     tr, ca, te = time_split(dates)
-    assert max(dates[i] for i in tr) <= min(dates[i] for i in ca) <= max(dates[i] for i in ca) <= min(dates[i] for i in te)
+    assert (
+        max(dates[i] for i in tr)
+        <= min(dates[i] for i in ca)
+        <= max(dates[i] for i in ca)
+        <= min(dates[i] for i in te)
+    )
     with pytest.raises(ValueError):
         time_split([2020, None, 2021])
 
@@ -64,12 +81,24 @@ def test_no_random_option():
     with pytest.raises(ValueError):
         splits.split("time", SMILES)
     import inspect
+
     for fn in (scaffold_split, butina_split, time_split):
         assert "random" not in inspect.getsource(fn).lower().replace("default_rng", "")
 
 
 ACYCLIC = ["C" * n for n in range(2, 12)]
-RINGS = ["c1ccccc1", "C1CCCCC1", "c1ccncc1", "C1CCNCC1", "c1ccoc1", "c1ccsc1", "C1CCOC1", "C1CCCC1", "C1CC1", "C1CCC1"]
+RINGS = [
+    "c1ccccc1",
+    "C1CCCCC1",
+    "c1ccncc1",
+    "C1CCNCC1",
+    "c1ccoc1",
+    "c1ccsc1",
+    "C1CCOC1",
+    "C1CCCC1",
+    "C1CC1",
+    "C1CCC1",
+]
 
 
 def test_f31_acyclic_molecules_do_not_empty_train():
@@ -100,7 +129,9 @@ def test_f33_unparseable_smiles_named_by_index_only(fn):
     assert "not_a_smiles" not in str(ei.value)
 
 
-@pytest.mark.parametrize("frac", [(0.9, 0.9, 0.9), (-1, 0, 2), (0, 0, 0), (0, 0.5, 0.5), (float("nan"), 0.5, 0.5)])
+@pytest.mark.parametrize(
+    "frac", [(0.9, 0.9, 0.9), (-1, 0, 2), (0, 0, 0), (0, 0.5, 0.5), (float("nan"), 0.5, 0.5)]
+)
 def test_f34_fractions_validated(frac):
     with pytest.raises(ValueError):
         scaffold_split(RINGS * 2, frac=frac)
@@ -109,7 +140,18 @@ def test_f34_fractions_validated(frac):
 
 
 def test_f35_time_split_groups_stereoisomers():
-    smi = ["CCO", "c1ccccc1C", "CCN", "CCC", "CCCC", "CCCCC", "CCCCCC", "CCCCCCC", "N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O"]
+    smi = [
+        "CCO",
+        "c1ccccc1C",
+        "CCN",
+        "CCC",
+        "CCCC",
+        "CCCCC",
+        "CCCCCC",
+        "CCCCCCC",
+        "N[C@@H](C)C(=O)O",
+        "N[C@H](C)C(=O)O",
+    ]
     tr, ca, te = splits.split("time", smi, dates=list(range(10)))
     assert sorted(tr + ca + te) == list(range(10)) and all(len(p) for p in (tr, ca, te))
     assert {8, 9} <= set(tr) or {8, 9} <= set(ca) or {8, 9} <= set(te)
