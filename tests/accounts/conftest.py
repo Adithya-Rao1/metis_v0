@@ -64,7 +64,7 @@ def su(pg):
 
 @pytest.fixture
 def cfg():
-    return AccountsConfig(bcrypt_cost=4, terms_version=TERMS, cookie_secure=True)
+    return AccountsConfig(bcrypt_cost=4, terms_version=TERMS, cookie_secure=True, signup_mode="open")
 
 
 @pytest.fixture
