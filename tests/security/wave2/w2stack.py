@@ -2,6 +2,7 @@
 
 Nothing here is production code. The pgserver instance comes from tests/security/conftest.py (`pg`).
 """
+
 from __future__ import annotations
 
 import os
@@ -48,7 +49,9 @@ def login_factory(pg_uri: str, role: str = "w2_app_login"):
 def build_app(factory, registry=None, queue=None, cfg: AccountsConfig | None = None, terms: str = TERMS):
     app = create_app()
     app.state.session_factory = factory
-    app.state.accounts_config = cfg or AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=terms, cookie_secure=True)
+    app.state.accounts_config = cfg or AccountsConfig(
+        signup_mode="open", bcrypt_cost=4, terms_version=terms, cookie_secure=True
+    )
     app.state.mailer = InMemoryMailer()
     app.dependency_overrides[deps.get_factory] = lambda: factory
     if registry is not None:
@@ -93,7 +96,9 @@ class Cl:
         return self.req("DELETE", url, json=json, **kw)
 
     def register(self, email, pw=PW, version=TERMS):
-        return self.post("/auth/register", {"email": email, "password": pw, "accepted_terms_version": version})
+        return self.post(
+            "/auth/register", {"email": email, "password": pw, "accepted_terms_version": version}
+        )
 
     def token_for(self, email):
         return [t for k, e, t in self.mailer.outbox if k == "verify" and e == email][-1]
