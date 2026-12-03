@@ -1,6 +1,5 @@
 import json
 
-import numpy as np
 import pytest
 
 from ml.benchmarks.protocol import default_split_methods, run_benchmark, run_protocol
