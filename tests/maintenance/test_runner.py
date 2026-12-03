@@ -34,11 +34,17 @@ def _seed(su):
     return stale
 
 
-def test_run_once_purges_only_what_is_stale(factory, su, caplog):
+def test_run_once_purges_only_what_is_stale(factory, su, caplog, tmp_path, monkeypatch):
+    monkeypatch.setenv("METIS_MD_ROOT", str(tmp_path / "md"))
     _seed(su)
     caplog.set_level(logging.INFO, logger="metis.maintenance")
     counts = run_once(factory)
-    assert counts == {"rate_limit_buckets": 1, "session_revocations": 1, "unverified_accounts": 1}
+    assert counts == {
+        "rate_limit_buckets": 1,
+        "session_revocations": 1,
+        "unverified_accounts": 1,
+        "mdprep_jobs": 0,
+    }
     assert su.execute("SELECT count(*) FROM rate_limit_bucket").fetchone()[0] == 1
     assert su.execute("SELECT count(*) FROM session_revocation").fetchone()[0] == 1
     left = {r[0] for r in su.execute("SELECT email_lower FROM app_user")}
@@ -53,7 +59,12 @@ def test_run_once_purges_only_what_is_stale(factory, su, caplog):
 def test_run_once_is_idempotent(factory, su):
     _seed(su)
     run_once(factory)
-    assert run_once(factory) == {"rate_limit_buckets": 0, "session_revocations": 0, "unverified_accounts": 0}
+    assert run_once(factory) == {
+        "rate_limit_buckets": 0,
+        "session_revocations": 0,
+        "unverified_accounts": 0,
+        "mdprep_jobs": 0,
+    }
 
 
 def test_failed_step_raises_without_hiding_others(factory, su, monkeypatch, caplog):
