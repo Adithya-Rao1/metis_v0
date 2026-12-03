@@ -29,7 +29,9 @@ def test_erlotinib_identified_as_cocrystal_and_kept_separately(prep_noh):
     ref = prep_noh["files"][refs[0]["file"]]
     assert "AQ4" in ref and "AQ4" not in prep_noh["files"]["receptor.pdb"]
     assert any(e["action"] == "co-crystal ligand identified" for e in prep_noh["change_log"])
-    assert any(e["action"] == "removed from receptor" and "AQ4" in e["target"] for e in prep_noh["change_log"])
+    assert any(
+        e["action"] == "removed from receptor" and "AQ4" in e["target"] for e in prep_noh["change_log"]
+    )
 
 
 def test_keep_hets_and_waters_options(pdb_1m17):
@@ -41,7 +43,11 @@ def test_keep_hets_and_waters_options(pdb_1m17):
 
 def test_altloc_keeps_highest_occupancy(prep_noh, pdb_1m17):
     e = [x for x in prep_noh["change_log"] if x["step"] == "altloc"]
-    assert len(e) == 1 and e[0]["params"]["kept"] == "A" and e[0]["params"]["mean_occupancy_by_altloc"] == {"A": 0.6, "B": 0.4}
+    assert (
+        len(e) == 1
+        and e[0]["params"]["kept"] == "A"
+        and e[0]["params"]["mean_occupancy_by_altloc"] == {"A": 0.6, "B": 0.4}
+    )
     st = parse_structure(prep_noh["files"]["receptor.pdb"].encode())
     assert all(a.altloc == "" for a in st.atoms)
     # flip occupancies: B must win
@@ -61,7 +67,11 @@ def test_missing_residues_reported_and_pdbqt_parses(prep_noh):
 
 def test_missing_atoms_detected():
     pdb = build_1m17_like(altloc=False)
-    lines = [ln for ln in pdb.splitlines() if not (ln[12:16].strip() == "NZ" and ln[17:20] == "LYS" and ln[22:26].strip() == "684")]
+    lines = [
+        ln
+        for ln in pdb.splitlines()
+        if not (ln[12:16].strip() == "NZ" and ln[17:20] == "LYS" and ln[22:26].strip() == "684")
+    ]
     r = prepare_protein("\n".join(lines).encode(), add_h=False)
     assert any("NZ" in v for v in r["report"]["residues_missing_atoms"].values())
 
@@ -84,8 +94,10 @@ def test_cryoem_synthetic_header_parsed():
 def test_xray_header_and_refmac_resolution():
     st = parse_structure(build_1m17_like().encode())
     assert (st.method_class, st.resolution, st.pdb_id) == ("xray", 2.6, "1M17")
-    pdb = "EXPDTA    X-RAY DIFFRACTION\nREMARK   3   RESOLUTION RANGE HIGH (ANGSTROMS) :   1.95\n" + "\n".join(
-        ln for ln in build_1m17_like(with_header=False).splitlines())
+    pdb = (
+        "EXPDTA    X-RAY DIFFRACTION\nREMARK   3   RESOLUTION RANGE HIGH (ANGSTROMS) :   1.95\n"
+        + "\n".join(ln for ln in build_1m17_like(with_header=False).splitlines())
+    )
     assert parse_structure(pdb.encode()).resolution == 1.95
 
 
@@ -114,7 +126,12 @@ ATOM 3 C C . GLY A 1 3.0 2.5 3.0 1.00 20.0 1
 ATOM 4 N N . GLY A 1 9.0 9.0 9.0 1.00 20.0 2
 """
     st = parse_structure(cif.encode())
-    assert len(st.atoms) == 3 and st.method_class == "cryoem" and st.resolution == 3.1 and st.source_format == "mmcif"
+    assert (
+        len(st.atoms) == 3
+        and st.method_class == "cryoem"
+        and st.resolution == 3.1
+        and st.source_format == "mmcif"
+    )
 
 
 def test_other_structure_variety_no_ligand():
@@ -143,7 +160,9 @@ def test_fallback_without_pdb2pqr_logs_method(monkeypatch, pdb_1m17):
 
 # ---- Wave 2 QA regressions (F-90, F-91, F-92) ----
 def _ca_line(i, x, y, z):
-    return f"ATOM  {i % 100000:5d}  CA  ALA A{i % 10000:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C"
+    return (
+        f"ATOM  {i % 100000:5d}  CA  ALA A{i % 10000:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C"
+    )
 
 
 def test_prepare_protein_scales_linearly():
@@ -153,7 +172,9 @@ def test_prepare_protein_scales_linearly():
     from backend.dockprep.protein import prepare_protein
 
     rnd = random.Random(1)  # noqa: S311 - seeded synthetic coordinates, not security-relevant
-    lines = [_ca_line(i, rnd.uniform(0, 150), rnd.uniform(0, 150), rnd.uniform(0, 150)) for i in range(1, 8001)]
+    lines = [
+        _ca_line(i, rnd.uniform(0, 150), rnd.uniform(0, 150), rnd.uniform(0, 150)) for i in range(1, 8001)
+    ]
     t = time.time()
     prepare_protein(("\n".join(lines) + "\nEND\n").encode(), add_h=False)
     assert time.time() - t < 3.0
@@ -182,14 +203,30 @@ def test_altloc_policy_is_mean_occupancy_and_log_says_so():
     from backend.dockprep.protein import ChangeLog, resolve_altlocs
 
     def ln(i, name, alt, occ, x):
-        return (f"ATOM  {i:5d} {name:<4}{alt:>1}{'LYS':>3} A{5:4d}    {x:8.3f}{0:8.3f}{0:8.3f}{occ:6.2f} 20.00"
-                f"           {name[0]}")
+        return (
+            f"ATOM  {i:5d} {name:<4}{alt:>1}{'LYS':>3} A{5:4d}    {x:8.3f}{0:8.3f}{0:8.3f}{occ:6.2f} 20.00"
+            f"           {name[0]}"
+        )
 
-    st = parse_pdb("\n".join([ln(1, "CD", "A", .4, 1), ln(2, "CE", "A", .4, 2), ln(3, "NZ", "A", .4, 3), ln(4, "CD", "B", .6, 1.1)]) + "\nEND\n")
+    st = parse_pdb(
+        "\n".join(
+            [
+                ln(1, "CD", "A", 0.4, 1),
+                ln(2, "CE", "A", 0.4, 2),
+                ln(3, "NZ", "A", 0.4, 3),
+                ln(4, "CD", "B", 0.6, 1.1),
+            ]
+        )
+        + "\nEND\n"
+    )
     log = ChangeLog()
     out = resolve_altlocs(st.atoms, log)
     e = log.entries[0]
-    assert e["params"]["kept"] == "B" and "mean occupancy" in e["detail"] and "mean occupancy" in e["params"]["policy"]
+    assert (
+        e["params"]["kept"] == "B"
+        and "mean occupancy" in e["detail"]
+        and "mean occupancy" in e["params"]["policy"]
+    )
     assert len(out) == 1
 
 
