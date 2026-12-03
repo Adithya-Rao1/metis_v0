@@ -63,4 +63,5 @@ def test_allows(rule, parent, child):
 def test_no_scorer_dependency():
 
     import leadstudio.sanity.checks as m
+
     assert "leadstudio.scoring" not in {getattr(v, "__module__", "") for v in vars(m).values()}
