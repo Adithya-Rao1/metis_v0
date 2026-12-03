@@ -2,6 +2,7 @@
 
 Tests use the real registry. Transitions are SYNTHETIC (always-raise-TPSA scientist), see synthetic.py.
 """
+
 import threading
 import time
 
@@ -48,16 +49,18 @@ def test_invalid_steps_dropped_and_reported(reg, synth):
         {**good[1], "child_smiles": "C(("},
         {**good[2], "edit_id": "no_such_edit"},
         {**good[3], "site": [9999]},
-        {**synth[6], "child_smiles": "CCCCCCCC"},         # not what the edit produces
-        {**good[0]},                                        # duplicate
-        {"parent_smiles": "CC"},                            # malformed
+        {**synth[6], "child_smiles": "CCCCCCCC"},  # not what the edit produces
+        {**good[0]},  # duplicate
+        {"parent_smiles": "CC"},  # malformed
         {**good[5], "reward": float("nan")},
     ]
     ex, rep = clean(good + bad, reg)
     assert rep.valid == len(ex) == 6 and rep.dropped == len(bad) and rep.received == 6 + len(bad)
     assert rep.reasons["invalid_parent"] == 1 and rep.reasons["invalid_child"] == 1
     assert rep.reasons["unknown_edit"] == 1 and rep.reasons["not_applicable"] == 1
-    assert rep.reasons["child_mismatch"] == 1 and rep.reasons["duplicate"] == 1 and rep.reasons["malformed"] == 2
+    assert (
+        rep.reasons["child_mismatch"] == 1 and rep.reasons["duplicate"] == 1 and rep.reasons["malformed"] == 2
+    )
 
 
 def test_fewer_than_five_refused(reg, synth, base):
@@ -128,7 +131,11 @@ def test_store_roundtrip_and_fallback(reg, synth, base):
     res = pipeline.run(synth[:10], "owner-a", registry=reg, base=base, steps=20)
     aid = res["adapter_id"]
     meta = store.get_meta("owner-a", aid)
-    assert meta["n_steps"] == 10 and meta["op_id_hash"] == store.op_hash(ids) and meta["base_kind"] == "uniform_fallback"
+    assert (
+        meta["n_steps"] == 10
+        and meta["op_id_hash"] == store.op_hash(ids)
+        and meta["base_kind"] == "uniform_fallback"
+    )
     pol = load_adapted_policy(aid, "owner-a", ids)
     assert isinstance(pol, DQNPolicy) and pol.adapter_info["used"]
     # another owner cannot load it; missing file falls back and says so
@@ -152,7 +159,7 @@ def test_job_queue_limits_and_owner_scoping():
 
     m = JobManager(slow, max_queue=3)
     first = m.submit("o", 0)
-    assert started.wait(2)           # worker holds job 0; the queue is now empty
+    assert started.wait(2)  # worker holds job 0; the queue is now empty
     for i in (1, 2, 3):
         m.submit("o", i)
     with pytest.raises(QueueFull):
