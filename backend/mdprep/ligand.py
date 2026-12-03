@@ -50,7 +50,7 @@ def _heavy_pdb(st: gemmi.Structure, site: LigandSite, out: Path) -> None:
     raise RuntimeError(f"ligand {site} not found")
 
 
-def prepare_ligands(st: gemmi.Structure, sites: list[LigandSite], smiles: str, workdir: Path, log: ChangeLog) -> None:
+def prepare_ligands(st: gemmi.Structure, sites: list[LigandSite], smiles: str, workdir: Path, changes: ChangeLog) -> None:
     """Writes lig/LIG.{mol2,frcmod,lib} and ligands.pdb (every copy, resname LIG, shared atom names)."""
     lig = workdir / "lig"
     lig.mkdir(exist_ok=True)
@@ -111,7 +111,7 @@ def prepare_ligands(st: gemmi.Structure, sites: list[LigandSite], smiles: str, w
                 ln = ln[: ln.rindex(f[8])] + f"{new:.6f}"  # the charge is the last column
             out.append(ln)
         (lig / "LIG.mol2").write_text("\n".join(out) + "\n")
-        log.add("Ligand", "Charge correction", [("Method", "AM1-BCC"), ("Summed charge", f"{sum(qs):+.6f}"), ("Integer charge", f"{charge:+d}"),
+        changes.add("Ligand", "Charge correction", [("Method", "AM1-BCC"), ("Summed charge", f"{sum(qs):+.6f}"), ("Integer charge", f"{charge:+d}"),
                                               ("Residual", "spread over all atoms")])
     (lig / "mklib.in").write_text("source leaprc.gaff2\nLIG = loadmol2 LIG.mol2\nloadamberparams LIG.frcmod\nsaveoff LIG LIG.lib\nquit\n")
     subprocess.run(["tleap", "-f", "mklib.in"], cwd=lig, capture_output=True, text=True)
@@ -125,8 +125,8 @@ def prepare_ligands(st: gemmi.Structure, sites: list[LigandSite], smiles: str, w
         out_pdb.append("TER")
     (workdir / "ligands.pdb").write_text("\n".join(out_pdb) + "\nEND\n")
     frc = (lig / "LIG.frcmod").read_text()
-    log.add("Ligand", "Parameterization", [("Residue", sites[0].resname), ("Copies", len(sites)), ("Heavy atoms", heavy), ("Net charge", f"{charge:+d}"),
+    changes.add("Ligand", "Parameterization", [("Residue", sites[0].resname), ("Copies", len(sites)), ("Heavy atoms", heavy), ("Net charge", f"{charge:+d}"),
                                            ("Template SMILES", smiles), ("Charges", "AM1-BCC"), ("Atom types", "GAFF2"),
                                            ("Missing parameters (parmchk2)", "flagged" if "ATTN" in frc else "none")])
-    log.warn("Ligand", "Protonation state", [("Source", "deposited chemical component"), ("Predicted at target pH", "no"),
+    changes.warn("Ligand", "Protonation state", [("Source", "deposited chemical component"), ("Predicted at target pH", "no"),
                                              ("To verify", "acids, amines, tautomers"), ("Override", "--ligand-smiles")])
