@@ -1,6 +1,5 @@
 import json
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -18,7 +17,7 @@ FAST = {"n_estimators": 6}
 def _train(root, manifest, mols, y, kind, ds, endpoint, higher_is_better=None):
     cfg = {"endpoint": endpoint, "version": "v1", "datasets": [ds], "kind": kind, "backend": "sklearn",
            "member_params": FAST, "seed": 1, "n_members": 20, "higher_is_better": higher_is_better}
-    b = TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y)],
+    b = TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
                         artifacts_root=root / "artifacts")
     rep = run_benchmark(mols, y, kind, split_method="scaffold", member_cls=SklearnMember, member_params=FAST, endpoint=endpoint,
                         seed=1, frac=(0.7, 0.15, 0.15), rf_trees=10, run_cv=False)
