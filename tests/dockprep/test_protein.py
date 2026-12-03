@@ -143,7 +143,7 @@ def test_fallback_without_pdb2pqr_logs_method(monkeypatch, pdb_1m17):
 
 # ---- Wave 2 QA regressions (F-90, F-91, F-92) ----
 def _ca_line(i, x, y, z):
-    return "ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00 20.00           C" % (i % 100000, i % 10000, x, y, z)
+    return f"ATOM  {i % 100000:5d}  CA  ALA A{i % 10000:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C"
 
 
 def test_prepare_protein_scales_linearly():
@@ -152,8 +152,8 @@ def test_prepare_protein_scales_linearly():
 
     from backend.dockprep.protein import prepare_protein
 
-    random.seed(1)
-    lines = [_ca_line(i, random.uniform(0, 150), random.uniform(0, 150), random.uniform(0, 150)) for i in range(1, 8001)]
+    rnd = random.Random(1)  # noqa: S311 - seeded synthetic coordinates, not security-relevant
+    lines = [_ca_line(i, rnd.uniform(0, 150), rnd.uniform(0, 150), rnd.uniform(0, 150)) for i in range(1, 8001)]
     t = time.time()
     prepare_protein(("\n".join(lines) + "\nEND\n").encode(), add_h=False)
     assert time.time() - t < 3.0
@@ -182,7 +182,8 @@ def test_altloc_policy_is_mean_occupancy_and_log_says_so():
     from backend.dockprep.protein import ChangeLog, resolve_altlocs
 
     def ln(i, name, alt, occ, x):
-        return "ATOM  %5d %-4s%1s%3s A%4d    %8.3f%8.3f%8.3f%6.2f 20.00           %s" % (i, name, alt, "LYS", 5, x, 0, 0, occ, name[0])
+        return (f"ATOM  {i:5d} {name:<4}{alt:>1}{'LYS':>3} A{5:4d}    {x:8.3f}{0:8.3f}{0:8.3f}{occ:6.2f} 20.00"
+                f"           {name[0]}")
 
     st = parse_pdb("\n".join([ln(1, "CD", "A", .4, 1), ln(2, "CE", "A", .4, 2), ln(3, "NZ", "A", .4, 3), ln(4, "CD", "B", .6, 1.1)]) + "\nEND\n")
     log = ChangeLog()
