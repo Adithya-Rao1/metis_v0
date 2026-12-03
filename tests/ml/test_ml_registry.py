@@ -15,12 +15,36 @@ FAST = {"n_estimators": 6}
 
 
 def _train(root, manifest, mols, y, kind, ds, endpoint, higher_is_better=None):
-    cfg = {"endpoint": endpoint, "version": "v1", "datasets": [ds], "kind": kind, "backend": "sklearn",
-           "member_params": FAST, "seed": 1, "n_members": 20, "higher_is_better": higher_is_better}
-    b = TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
-                        artifacts_root=root / "artifacts")
-    rep = run_benchmark(mols, y, kind, split_method="scaffold", member_cls=SklearnMember, member_params=FAST, endpoint=endpoint,
-                        seed=1, frac=(0.7, 0.15, 0.15), rf_trees=10, run_cv=False)
+    cfg = {
+        "endpoint": endpoint,
+        "version": "v1",
+        "datasets": [ds],
+        "kind": kind,
+        "backend": "sklearn",
+        "member_params": FAST,
+        "seed": 1,
+        "n_members": 20,
+        "higher_is_better": higher_is_better,
+    }
+    b = TE.run_training(
+        cfg,
+        manifest_path=manifest,
+        loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
+        artifacts_root=root / "artifacts",
+    )
+    rep = run_benchmark(
+        mols,
+        y,
+        kind,
+        split_method="scaffold",
+        member_cls=SklearnMember,
+        member_params=FAST,
+        endpoint=endpoint,
+        seed=1,
+        frac=(0.7, 0.15, 0.15),
+        rf_trees=10,
+        run_cv=False,
+    )
     return b, rep
 
 
@@ -44,13 +68,19 @@ def test_higher_is_better_flows_from_config_to_published_card_and_registry(pub):
     reg = FileModelRegistry(pub["root"])
     assert pub["synreg"][2].higher_is_better is True and reg.model_card("synreg").higher_is_better is True
     assert pub["syncls"][2].higher_is_better is None and reg.model_card("syncls").higher_is_better is None
-    assert next(c for c in reg.list_models() if c.endpoint == "synreg").model_dump()["higher_is_better"] is True
+    assert (
+        next(c for c in reg.list_models() if c.endpoint == "synreg").model_dump()["higher_is_better"] is True
+    )
 
 
 def test_untrained_stub_raises_clear_errors():
     r = UntrainedRegistry()
     assert isinstance(r, ModelRegistry) and r.list_models() == []
-    for call in (lambda: r.model_card("x"), lambda: r.predict("x", "CCO", 5), lambda: r.time_estimate_seconds("x", 5, 3)):
+    for call in (
+        lambda: r.model_card("x"),
+        lambda: r.predict("x", "CCO", 5),
+        lambda: r.time_estimate_seconds("x", 5, 3),
+    ):
         with pytest.raises(NotTrained, match="not trained"):
             call()
 
@@ -74,7 +104,9 @@ def test_publish_refuses_when_license_pending(pub, tmp_path):
 
 def test_publish_refuses_pending_dataset_in_manifest(pub, tmp_path, cleared_manifest):
     pending = tmp_path / "d.yaml"
-    pending.write_text(cleared_manifest.read_text().replace("license_status: cleared", "license_status: pending", 1))
+    pending.write_text(
+        cleared_manifest.read_text().replace("license_status: cleared", "license_status: pending", 1)
+    )
     b, rep, _ = pub["synreg"]
     with pytest.raises(LicenseError):
         publish(b, rep, registry_root=pub["root"], manifest_path=pending)
@@ -90,8 +122,12 @@ def test_registry_implements_protocol_and_cards_are_real(pub):
     assert set(c.coverage_by_n) == set(c.runtime_by_n_seconds) == {"3", "5", "10", "20"}
     assert all(v > 0 for v in c.runtime_by_n_seconds.values()) and len(c.weights_sha256) == 64
     assert c.datasets[0]["license"] and c.split_type == "scaffold"
-    assert c.default_range == pytest.approx((pub["synreg"][0] and json.loads((pub["synreg"][0] / "meta.json").read_text())["default_range"][0],
-                                             json.loads((pub["synreg"][0] / "meta.json").read_text())["default_range"][1]))
+    assert c.default_range == pytest.approx(
+        (
+            pub["synreg"][0] and json.loads((pub["synreg"][0] / "meta.json").read_text())["default_range"][0],
+            json.loads((pub["synreg"][0] / "meta.json").read_text())["default_range"][1],
+        )
+    )
     with pytest.raises(NotTrained):
         reg.model_card("nothing")
 
@@ -99,17 +135,25 @@ def test_registry_implements_protocol_and_cards_are_real(pub):
 def test_manifest_records_provenance(pub):
     m = json.loads((pub["root"] / "manifest.json").read_text())["models"]["synreg"]
     assert len(m["provenance"]["code_commit"]) == 40 and m["provenance"]["datasets"][0]["sha256"]
-    assert m["provenance"]["seeds"]["member_seeds"][:2] == [1000, 1001] and len(m["provenance"]["member_files_sha256"]) >= 20
-    assert set(m["calibration_by_n"]) == {"3", "5", "10", "20"} and m["benchmark"]["metrics"]["ensemble"]["rmse"] > 0
+    assert (
+        m["provenance"]["seeds"]["member_seeds"][:2] == [1000, 1001]
+        and len(m["provenance"]["member_files_sha256"]) >= 20
+    )
+    assert (
+        set(m["calibration_by_n"]) == {"3", "5", "10", "20"}
+        and m["benchmark"]["metrics"]["ensemble"]["rmse"] > 0
+    )
     assert m["weights_sha256"] == m["card"]["weights_sha256"]
 
 
 def test_time_estimate_formula(pub):
     reg = FileModelRegistry(pub["root"])
     t = [reg.time_estimate_seconds("synreg", n, 10) for n in (3, 5, 10, 20)]
-    assert all(x > 0 for x in t)  # per-N cost is measured, so ordering across N is not asserted (timing noise)
-    rt = json.loads((pub['root'] / 'manifest.json').read_text())['models']['synreg']['runtime']
-    assert t[1] == pytest.approx(rt['fixed_overhead_seconds'] + 10 * rt['seconds_per_compound_by_n']['5'])
+    assert all(
+        x > 0 for x in t
+    )  # per-N cost is measured, so ordering across N is not asserted (timing noise)
+    rt = json.loads((pub["root"] / "manifest.json").read_text())["models"]["synreg"]["runtime"]
+    assert t[1] == pytest.approx(rt["fixed_overhead_seconds"] + 10 * rt["seconds_per_compound_by_n"]["5"])
     assert reg.time_estimate_seconds("synreg", 5, 10) > reg.time_estimate_seconds("synreg", 5, 1)
     with pytest.raises(ValueError):
         reg.time_estimate_seconds("synreg", 4, 3)
@@ -122,7 +166,11 @@ def test_predict_regression_and_classification(pub):
     p = d.prediction
     assert p.interval_low <= p.value <= p.interval_high and p.ensemble_n == 5 and p.sample_size > 0
     assert "split conformal" in p.method_note and p.breakdown.assay_noise == 0
-    assert abs(sum(f.share for f in d.fragments) - 1) < 1e-6 and len(d.nearest_training) == 3 and d.runtime_seconds > 0
+    assert (
+        abs(sum(f.share for f in d.fragments) - 1) < 1e-6
+        and len(d.nearest_training) == 3
+        and d.runtime_seconds > 0
+    )
     ood = reg.predict("synreg", "O=S(=O)(O)CCCCCCCCP(=O)(O)O", 5).prediction
     assert (ood.interval_high - ood.interval_low) > (p.interval_high - p.interval_low)
     c = reg.predict("syncls", "CCOc1ccccc1C", 10).prediction
@@ -142,9 +190,14 @@ def test_tampered_weights_refuse_to_load(pub, tmp_path):
 
 def test_publish_refuses_placeholder_fields(pub):
     card = pub["synreg"][2]
-    for mut in ({"limitations": "TODO"}, {"runtime_by_n_seconds": {"3": 1.0}}, {"default_range": (1.0, 1.0)},
-                {"coverage_by_n": {"3": 0.9, "5": 0.9, "10": 0.9, "20": 1.5}}, {"weights_sha256": "abc"},
-                {"runtime_by_n_seconds": {"3": 0.0, "5": 1.0, "10": 1.0, "20": 1.0}}):
+    for mut in (
+        {"limitations": "TODO"},
+        {"runtime_by_n_seconds": {"3": 1.0}},
+        {"default_range": (1.0, 1.0)},
+        {"coverage_by_n": {"3": 0.9, "5": 0.9, "10": 0.9, "20": 1.5}},
+        {"weights_sha256": "abc"},
+        {"runtime_by_n_seconds": {"3": 0.0, "5": 1.0, "10": 1.0, "20": 1.0}},
+    ):
         bad = card.model_copy(update=mut)
         with pytest.raises((PublishRefused, ValueError)):
             assert_real(bad)
