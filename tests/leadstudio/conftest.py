@@ -4,6 +4,7 @@ Authentication is replaced ONLY by overriding `current_user` with a header looku
 tests/api; the genuine session/CSRF/terms path is exercised in tests/security/test_lead_authz.py. Mock mode is forced
 (STUDIO_FORCE_MOCK semantics) so nothing needs a GPU, a model download or the network.
 """
+
 from __future__ import annotations
 
 import os
@@ -79,13 +80,18 @@ def mk_user(su, email: str) -> UserCtx:
 
 @pytest.fixture
 def users(su):
-    return {"a": mk_user(su, "a@example.org"), "b": mk_user(su, "b@example.org"), "c": mk_user(su, "c@example.org")}
+    return {
+        "a": mk_user(su, "a@example.org"),
+        "b": mk_user(su, "b@example.org"),
+        "c": mk_user(su, "c@example.org"),
+    }
 
 
 def make_app(factory, users, settings: Settings | None = None, **state_kw):
     app = create_app()
     app.state.lead = build_state(
-        settings=settings or Settings(force_mock=True, mock_delay=0.0, replay_delay=0.0), **state_kw)
+        settings=settings or Settings(force_mock=True, mock_delay=0.0, replay_delay=0.0), **state_kw
+    )
 
     def fake_current_user(x_test_user: str | None = Header(default=None)) -> UserCtx:
         if x_test_user not in users:
