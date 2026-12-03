@@ -17,6 +17,9 @@ COMPOSE = yaml.safe_load((ROOT / "deploy/docker-compose.yml").read_text())
 DOCKERFILE = (ROOT / "deploy/Dockerfile").read_text()
 CI_TEXT = (ROOT / ".github/workflows/ci.yml").read_text()
 CI = yaml.safe_load(CI_TEXT)
+IMAGE_CI_TEXT = (
+    ROOT / ".github/workflows/image.yml"
+).read_text()  # Wave 9: image build, scan, SBOM, smoke test
 
 
 # ================================================================================================= image / compose
@@ -33,14 +36,21 @@ def test_the_image_runs_unprivileged_with_no_secrets_and_one_uvicorn_worker():
     assert re.search(r"^FROM python:3\.12\.\d+-slim-bookworm AS build$", DOCKERFILE, re.M)
 
 
-def test_the_app_service_is_hardened_and_bound_to_loopback():
+def test_the_app_service_is_hardened_and_not_published_on_the_host():
     app = COMPOSE["services"]["app"]
     assert (
         app["read_only"] is True
         and "ALL" in app["cap_drop"]
         and "no-new-privileges:true" in app["security_opt"]
     )
-    assert all(p.startswith("127.0.0.1:") for p in app["ports"])
+    assert not app.get(
+        "ports"
+    )  # reachable only through the proxy (edge network), never published on the host
+    assert app["expose"] == ["8000"] and set(app["networks"]) == {"backend", "edge"}
+    published = [
+        p for name, svc in COMPOSE["services"].items() for p in svc.get("ports", []) if name != "proxy"
+    ]
+    assert published == []  # only the TLS proxy publishes ports
     env = app["environment"]
     for forbidden in ("POSTGRES_PASSWORD", "METIS_MIGRATION_URL", "METIS_APP_DB_PASSWORD", "REDIS_PASSWORD"):
         assert forbidden not in env
@@ -72,17 +82,13 @@ def test_the_app_does_not_hold_the_object_store_root_credential():
     assert minio["MINIO_ROOT_USER"] != app["METIS_OBJECT_STORE_ACCESS_KEY"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-161 MEDIUM: nothing in deploy/ terminates TLS or routes web + API under one origin, although cookies are Secure/host-only, HSTS is a host feature (F-132), "
-    "OPERATIONS requires a proxy that appends X-Forwarded-For, and SSE needs response buffering off. There is no proxy/Caddy/nginx definition to review or run",
-)
 def test_deploy_contains_a_tls_terminating_reverse_proxy_definition():
+    """F-161 closed (Wave 9): deploy/Caddyfile + the `proxy` compose service. Behaviour is checked in
+    tests/foundation/test_deploy_proxy.py; running it needs a container runtime and is UNVERIFIED here."""
     text = (ROOT / "deploy/docker-compose.yml").read_text().lower()
     files = [p.name.lower() for p in (ROOT / "deploy").iterdir()]
-    assert re.search(r"image:\s*(?:caddy|nginx|traefik|envoyproxy|haproxy)", text) or any(
-        n in ("caddyfile", "nginx.conf", "traefik.yml") for n in files
-    )
+    assert re.search(r"image:\s*(?:caddy|nginx|traefik|envoyproxy|haproxy)", text) and "caddyfile" in files
+    assert COMPOSE["services"]["proxy"]["ports"] == ["80:80", "443:443", "443:443/udp"]
 
 
 # ===================================================================================================== CI / release
@@ -101,15 +107,10 @@ def test_ci_actions_are_pinned_to_commit_shas_and_tokens_are_read_only():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-153 MEDIUM: no Docker image has ever been built by CI (or anywhere in the repo's automation): deploy/Dockerfile, the compose file, the migrate job, the non-root "
-    "user, the read-only root and the log redaction config are untested as a unit; trivy scans the source tree, not the image; there is no SBOM although "
-    "THREAT_MODEL lists 'container scan, SBOM' as the supply-chain mitigation",
-)
 def test_ci_builds_and_scans_the_image_and_produces_an_sbom():
-    assert re.search(r"docker (?:compose )?build|build-push-action|buildx", CI_TEXT)
-    assert re.search(r"image-ref|trivy image|grype|syft|sbom", CI_TEXT, re.I)
+    # F-153 closed in Wave 9: .github/workflows/image.yml builds deploy/Dockerfile, scans the image and uploads a CycloneDX SBOM.
+    assert re.search(r"docker (?:compose )?build|build-push-action|buildx", IMAGE_CI_TEXT)
+    assert re.search(r"image-ref|trivy image|grype|syft|sbom", IMAGE_CI_TEXT, re.I)
 
 
 def test_ci_verifies_the_downloaded_scanner():
@@ -129,7 +130,13 @@ def test_ci_runs_this_security_suite_and_the_migrations_twice():
 
 
 def test_requirements_are_exactly_pinned():
-    for rel in ("requirements.txt", "ml/requirements.txt", "requirements-dev.txt"):
+    for rel in (
+        "requirements.txt",
+        "ml/requirements.txt",
+        "requirements-dev.txt",
+        "requirements-md.txt",
+        "deploy/requirements-ml-cpu.txt",
+    ):
         for ln in (ROOT / rel).read_text().splitlines():
             ln = ln.split("#")[0].strip()
             if ln and not ln.startswith("-r"):
@@ -156,19 +163,20 @@ def test_production_can_deliver_verification_and_reset_mail():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-156 MEDIUM: no backup, restore or deletion-drill tooling exists in the repository (no pg_dump/pg_restore script, no compose job, no restore test), although the "
-    "30-day backup-purge promise (deletion_request) and THREAT_MODEL gate G4 ('restore and deletion drills') depend on them. OPERATIONS only says backups 'must be rotated'",
-)
 def test_backup_restore_and_deletion_drill_tooling_exists():
     hay = ""
     for d in ("scripts", "deploy", ".github"):
         for p in (ROOT / d).rglob("*"):
             if p.is_file() and p.suffix in (".sh", ".py", ".yml", ".yaml", ".md", ""):
                 hay += p.read_text(errors="ignore").lower()
+    # F-156 closed (Wave 9): deploy/backup/metis_backup.py, deploy/ops/deletion_drill.py, docs/runbooks/DEPLOY.md.
+    # Behaviour is tested in tests/foundation/test_deploy_backup.py and test_deploy_deletion_drill.py against a real Postgres.
     assert "pg_dump" in hay and ("pg_restore" in hay or "psql" in hay and "restore" in hay)
     assert "## backup" in OPS.lower() or "restore" in OPS.lower()
+    assert (ROOT / "deploy/backup/metis_backup.py").is_file() and (
+        ROOT / "deploy/ops/deletion_drill.py"
+    ).is_file()
+    assert (ROOT / "docs/runbooks/DEPLOY.md").is_file()
 
 
 def test_there_is_a_readiness_signal_that_checks_the_database():
@@ -300,14 +308,10 @@ def test_threat_model_claims_that_hold_in_code():
     assert Settings.model_fields["db_statement_timeout_ms"].default == 30000  # 'statement timeouts'
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-160 LOW: THREAT_MODEL lists 'container scan, SBOM' as the supply-chain mitigation; neither exists (see F-153), and 'secret scanning + push protection' is a "
-    "repository setting that cannot be verified from the tree (gitleaks in CI is real)",
-)
 def test_supply_chain_mitigations_named_in_the_threat_model_exist():
     assert "container scan" in TM and "SBOM" in TM
-    assert re.search(r"trivy image|image-ref|syft|grype|sbom|cyclonedx", CI_TEXT, re.I)
+    # F-160 closed in Wave 9 (container scan + CycloneDX SBOM in image.yml); the repository-setting half stays unverifiable from the tree.
+    assert re.search(r"trivy image|image-ref|syft|grype|sbom|cyclonedx", IMAGE_CI_TEXT, re.I)
 
 
 # ===================================================================================== DB_SCHEMA.md vs the database
