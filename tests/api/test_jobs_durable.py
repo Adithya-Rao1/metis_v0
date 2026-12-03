@@ -11,7 +11,9 @@ from backend.jobs.queue import MAX_ACTIVE_PER_USER, InProcessJobQueue, QuotaExce
 
 
 def _row(su, jid):
-    return su.execute("SELECT state, progress, error_code, started_at, finished_at FROM job WHERE id = %s", (jid,)).fetchone()
+    return su.execute(
+        "SELECT state, progress, error_code, started_at, finished_at FROM job WHERE id = %s", (jid,)
+    ).fetchone()
 
 
 def test_job_row_written_and_get_survives_restart(client, queue, loaded, factory, su):
@@ -28,7 +30,10 @@ def test_job_row_written_and_get_survives_restart(client, queue, loaded, factory
     after = client.get(f"/jobs/{jid}", headers=H("a")).json()
     assert after["state"] == "done" and after["done"] == after["total"] == 6
     assert after["error"] is None and after["project_id"] == pid
-    assert sorted(after["prediction_ids"]) == sorted(live["prediction_ids"]) and len(after["prediction_ids"]) == 6
+    assert (
+        sorted(after["prediction_ids"]) == sorted(live["prediction_ids"])
+        and len(after["prediction_ids"]) == 6
+    )
 
 
 def test_restart_marks_orphaned_jobs_failed(client, loaded, factory, su, users):
@@ -53,7 +58,10 @@ def test_submit_reaps_orphans_so_quota_recovers_after_restart(factory, su, users
     pid, _ = loaded
     owner = users["a"].id
     for _ in range(MAX_ACTIVE_PER_USER):
-        su.execute("INSERT INTO job (owner_id, project_id, kind, state) VALUES (%s, %s, 'predict', 'running')", (owner, pid))
+        su.execute(
+            "INSERT INTO job (owner_id, project_id, kind, state) VALUES (%s, %s, 'predict', 'running')",
+            (owner, pid),
+        )
     q = InProcessJobQueue(factory=factory)
     rec = q.submit(owner, uuid.UUID(pid), 1, 0.0, lambda p: None, max_active=MAX_ACTIVE_PER_USER)
     q.wait(rec.id)
@@ -76,7 +84,9 @@ def test_live_jobs_are_not_reaped(factory, users, client, loaded, su):
 
 def test_cross_user_isolation_is_404_even_after_restart(client, queue, loaded, factory):
     pid, _ = loaded
-    jid = client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).json()["job_id"]
+    jid = client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).json()[
+        "job_id"
+    ]
     queue.wait(uuid.UUID(jid))
     assert client.get(f"/jobs/{jid}", headers=H("b")).status_code == 404  # served from memory
     fresh = InProcessJobQueue(factory=factory)
@@ -116,10 +126,16 @@ def test_quota_http_429_from_db_counts(client, loaded, factory, app):
     q = InProcessJobQueue(max_workers=1, factory=factory)
     app.dependency_overrides[deps.get_registry] = lambda: Slow()
     app.dependency_overrides[deps.get_queue] = lambda: q
-    codes = [client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).status_code for _ in range(MAX_ACTIVE_PER_USER + 2)]
+    codes = [
+        client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).status_code
+        for _ in range(MAX_ACTIVE_PER_USER + 2)
+    ]
     ev.set()
     q.shutdown()
-    assert codes[:MAX_ACTIVE_PER_USER] == [202] * MAX_ACTIVE_PER_USER and codes[MAX_ACTIVE_PER_USER:] == [429] * 2
+    assert (
+        codes[:MAX_ACTIVE_PER_USER] == [202] * MAX_ACTIVE_PER_USER
+        and codes[MAX_ACTIVE_PER_USER:] == [429] * 2
+    )
 
 
 def test_failed_job_stores_class_name_only(factory, users, client, loaded, su):
