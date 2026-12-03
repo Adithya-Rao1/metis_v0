@@ -1,7 +1,8 @@
 import pathlib
-import pytest
+
 import pgserver
 import psycopg
+import pytest
 
 MIGRATIONS = sorted((pathlib.Path(__file__).parents[2] / "backend/db/migrations").glob("*.sql"))
 
