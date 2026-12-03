@@ -1,4 +1,3 @@
-
 import pytest
 from rdkit import Chem
 
