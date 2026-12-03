@@ -1,5 +1,7 @@
 import uuid
+
 from fastapi.testclient import TestClient
+
 from backend.main import create_app
 from backend.schemas.interfaces import ModelRegistry, UserCtx
 
