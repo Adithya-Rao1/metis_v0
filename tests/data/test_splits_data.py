@@ -2,8 +2,9 @@ import pytest
 from rdkit import Chem, DataStructs
 from rdkit.Chem import AllChem
 from rdkit.Chem.Scaffolds import MurckoScaffold
+
 from ml.data import splits
-from ml.data.splits import scaffold_split, butina_split, time_split
+from ml.data.splits import butina_split, scaffold_split, time_split
 
 CORES = ["c1ccccc1", "c1ccncc1", "C1CCCCC1", "c1ccc2ccccc2c1", "c1ccsc1", "C1CCNCC1", "c1ccoc1", "C1CCOC1", "c1ccc2[nH]ccc2c1", "c1ccc2occc2c1"]
 SUBS = ["", "C", "CC", "O", "N", "Cl", "F", "CCC"]
