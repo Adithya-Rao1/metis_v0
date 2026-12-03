@@ -12,9 +12,12 @@ from sqlalchemy import text
 
 from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
+from backend.core.settings import lead_studio_enabled
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
-ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "backend.mdprep", "leadstudio.server")
+# Mounted only when METIS_ENABLE_LEAD_STUDIO is true (default off, invite-only preview).
+ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "backend.mdprep")
+LEAD_ROUTERS = ("leadstudio.server",)
 
 
 @asynccontextmanager
@@ -52,7 +55,15 @@ def create_app() -> FastAPI:
             return {"status": "unavailable"}
         return {"status": "ok"}
 
-    for mod in ROUTERS:
+    lead_on = lead_studio_enabled()
+
+    @app.get("/config")
+    def public_config(response: Response) -> dict:
+        """Public, no session: which optional features are switched on (the web hides the rest)."""
+        response.headers["Cache-Control"] = "no-store"
+        return {"lead_studio": lead_on}
+
+    for mod in ROUTERS + (LEAD_ROUTERS if lead_on else ()):
         try:
             m = importlib.import_module(mod)
         except ImportError:
