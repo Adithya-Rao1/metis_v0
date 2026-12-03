@@ -1,4 +1,5 @@
 """Fixtures for the red-team suite (independent of tests/db/conftest.py so it can run alone)."""
+
 import contextlib
 import pathlib
 import sys
