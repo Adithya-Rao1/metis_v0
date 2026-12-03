@@ -595,19 +595,22 @@ def test_forgot_and_resend_do_not_reveal_registration_through_timing_or_mailer_e
 
     app, c = _app_with(mk3, _SlowMailer(0.0))
     c.signup(EMAIL)
-    app.state.mailer = _SlowMailer(0.25)
+    app.state.mailer = _SlowMailer(
+        0.5
+    )  # a leak would show as about 0.5 s; machine load adds noise, not 0.5 s
 
     def timed(route, mail):
-        out = []
-        for _ in range(3):
-            t0 = time.perf_counter()
-            r = Cl(app).post(route, {"email": mail})
-            out.append(time.perf_counter() - t0)
-            assert r.status_code == 202
-        return statistics.median(out)
+        t0 = time.perf_counter()
+        r = Cl(app).post(route, {"email": mail})
+        assert r.status_code == 202
+        return time.perf_counter() - t0
 
     for route in ("/auth/forgot",):
-        assert abs(timed(route, EMAIL) - timed(route, "ghost@example.com")) < 0.1, route
+        known, unknown = [], []
+        for _ in range(7):  # interleaved, so a load spike hits both groups alike
+            known.append(timed(route, EMAIL))
+            unknown.append(timed(route, "ghost@example.com"))
+        assert abs(statistics.median(known) - statistics.median(unknown)) < 0.25, route
     app.state.mailer = _SlowMailer(0.0, fail=True)
     cl = Cl(app)
     cl.http = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(
@@ -619,10 +622,12 @@ def test_forgot_and_resend_do_not_reveal_registration_through_timing_or_mailer_e
     )
 
 
-def test_register_answers_are_uniform_even_when_the_mailer_is_slow_because_both_branches_send(mk3):
+def test_register_answers_are_uniform_even_when_the_mailer_is_slow_because_mail_leaves_the_request(mk3):
     import time
 
-    app, c = _app_with(mk3, _SlowMailer(0.0))
+    setup = _SlowMailer(0.0)
+    setup.instant = True  # registration mail is delivered off the request path; setup needs the token at once
+    app, c = _app_with(mk3, setup)
     c.signup(EMAIL)
     app.state.mailer = _SlowMailer(0.2)
     t = []
