@@ -1,7 +1,7 @@
-# Optional runtime dependencies for the MD tools (backend/mdprep). Not in requirements.txt: licences are pending in
-# docs/LICENSES.md and the external programs below must be installed separately.
-gemmi            # inspect / read mmCIF and PDB (MPL-2.0 per upstream)
-parmed           # Amber to GROMACS topology conversion (LGPL-2.1 per upstream)
-MDAnalysis       # trajectory analysis (GPL-3.0 per upstream)
-matplotlib       # report figures (PSF-style per upstream)
-# External programs on PATH (not pip): AmberTools (tleap, antechamber, sqm), GROMACS (gmx), pdb2pqr (already pinned).
+# Runtime dependencies for the MD tools (backend/mdprep), exactly pinned. Installed into the image by deploy/Dockerfile.
+# Licences are still pending in docs/LICENSES.md (MDAnalysis is GPL-3.0 per upstream): the owner must clear them before the image ships.
+# The external programs (AmberTools, GROMACS, fpocket) are not pip packages: see deploy/tools-environment.yml. pdb2pqr and propka are in requirements.txt.
+gemmi==0.7.5            # inspect / read mmCIF and PDB (MPL-2.0 per upstream)
+parmed==4.3.1           # Amber to GROMACS topology conversion (LGPL-2.1 per upstream)
+MDAnalysis==2.11.0      # trajectory analysis (GPL-3.0 per upstream)
+matplotlib==3.11.2      # report figures (PSF-style per upstream)
