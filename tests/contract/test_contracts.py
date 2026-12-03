@@ -1,7 +1,16 @@
 import uuid
+
 import pytest
 from pydantic import ValidationError
-from backend.schemas.contracts import *
+
+from backend.schemas.contracts import (
+    CompoundSubmission,
+    Prediction,
+    PropertyWeight,
+    RankingConfig,
+    UncertaintyBreakdown,
+    allowed_ensemble_sizes,
+)
 
 BD = dict(ensemble_disagreement=0.5, similarity_to_training=0.3, assay_noise=0.2)
 BASE = dict(endpoint="solubility", kind="regression", model_version_id=uuid.uuid4(), ensemble_n=5, value=1.0,
