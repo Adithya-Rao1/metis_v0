@@ -1,8 +1,16 @@
 import numpy as np
 import pytest
 
-from ml.uncertainty.conformal import (N_VALUES, ConformalByN, IsotonicRecalibrator, SplitConformal, VennAbers,
-                                      coverage_report, ece, reliability_data)
+from ml.uncertainty.conformal import (
+    N_VALUES,
+    ConformalByN,
+    IsotonicRecalibrator,
+    SplitConformal,
+    VennAbers,
+    coverage_report,
+    ece,
+    reliability_data,
+)
 
 
 def synth(n, M=20, seed=0):
@@ -66,7 +74,7 @@ def test_serialisation_roundtrip():
     cb = ConformalByN.fit(Pc, yc, sc)
     cb2 = ConformalByN.from_dict(cb.to_dict())
     a, b = cb.predict(Pc, sc, 10), cb2.predict(Pc, sc, 10)
-    assert all(np.allclose(x, y) for x, y in zip(a, b))
+    assert all(np.allclose(x, y) for x, y in zip(a, b, strict=True))
 
 
 def synth_cls(n, seed):
