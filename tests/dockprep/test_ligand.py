@@ -53,7 +53,9 @@ def test_stereo_reported_and_sdf_input():
     st = next(e for e in r["change_log"] if e["step"] == "stereo")
     assert st["params"]["unspecified_atom_indices"]
     r2 = prepare_ligand(smiles="C[C@H](N)C(=O)O", n_conformers=2)
-    assert not next(e for e in r2["change_log"] if e["step"] == "stereo")["params"]["unspecified_atom_indices"]
+    assert not next(e for e in r2["change_log"] if e["step"] == "stereo")["params"][
+        "unspecified_atom_indices"
+    ]
     sdf = (__import__("pathlib").Path(__file__).parent / "data" / "egfr_reference.sdf").read_text()
     r3 = prepare_ligand(sdf=sdf, n_conformers=3)
     assert r3["report"]["heavy_atoms"] == 29
