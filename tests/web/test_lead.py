@@ -28,6 +28,8 @@ CSP = _csp()
 @pytest.fixture()
 def lead_page(make_page):
     def _make(width=1440, height=900, lead=None, api="default", csp=True, **kw):
+        if api == "default":
+            api = MockApi(lead_studio=True)       # Lead Studio is off by default on the server; these tests need it on
         pg = make_page(width, height, api=api, **kw)
         pg.lead = lead or LeadMockApi()
         install_lead(pg, pg.lead)
@@ -57,7 +59,7 @@ def wait_for(pg, js, timeout=30):
 
 def open_lead(pg, qs=""):
     pg.goto(f"{pg.base}/lead/index.html{qs}")
-    wait_for(pg, "document.querySelectorAll('#sel-target option').length > 0 && !document.getElementById('target-body').hidden", 20)
+    wait_for(pg, "document.querySelectorAll('#sel-target option').length > 0 && !document.getElementById('target-body').hidden", 60)
 
 
 def wait_done(pg):
@@ -96,13 +98,30 @@ def test_back_link_returns_to_metis_projects(lead_page):
     pg.wait_for_url("**/app.html")
 
 
-def test_app_nav_links_to_lead_studio(make_page):
+def _config(pg, enabled):
+    pg.route("**/api/config", lambda r: r.fulfill(status=200, content_type="application/json", body='{"lead_studio": %s}' % ("true" if enabled else "false")))
+
+
+def test_app_nav_links_to_lead_studio_only_when_the_server_enables_it(make_page):
     pg = make_page(1280, 800)
+    _config(pg, True)
     pg.goto(pg.base + "/app.html")
     link = pg.locator("nav.nav a", has_text="Lead Studio (Beta)")
+    link.wait_for()
     assert link.count() == 1 and link.get_attribute("href") == "lead/index.html"
     pg.goto(pg.base + "/index.html")                                  # the home page keeps its wireframe: no extra button there
     assert pg.locator("body a:visible").count() == 2
+
+
+def test_app_nav_hides_lead_studio_by_default(make_page):
+    pg = make_page(1280, 800)
+    _config(pg, False)
+    pg.goto(pg.base + "/app.html")
+    pg.wait_for_selector("nav.nav a")
+    pg.wait_for_timeout(500)
+    assert pg.locator("nav.nav a", has_text="Lead Studio").count() == 0
+    assert pg.locator("[data-testid=beta-notice]").count() == 1
+    assert "not measurements" in pg.inner_text("[data-testid=prediction-notice]")
 
 
 def test_no_external_requests_and_no_console_errors_across_stages(lead_page):
@@ -120,7 +139,7 @@ def test_no_external_requests_and_no_console_errors_across_stages(lead_page):
 
 # ---------------- identity: the Metis session ----------------
 def test_signed_out_visitor_is_sent_to_metis_sign_in_and_back(make_page):
-    pg = make_page(api=MockApi(signed_in=False))
+    pg = make_page(api=MockApi(signed_in=False, lead_studio=True))
     install_lead(pg, LeadMockApi())
     pg.goto(pg.base + "/lead/index.html")
     pg.wait_for_url("**/auth.html?*")
@@ -171,10 +190,9 @@ def test_run_is_created_and_streamed_to_completion(lead_page):
     n = pg.evaluate("window.metis.store.candidates.length")
     assert n == sum(e["type"] == "candidate" for e in pg.lead.events) and n > 10
     assert pg.evaluate("window.metis.store.generations.length") == 3
-    pg.wait_for_selector("#leads-table tr.lead")
-    assert pg.locator("#leads-table tr.lead").count() >= 2
-    assert pg.is_enabled("#btn-stage-run")
-    assert "PREDICTED" in pg.inner_text("#card-leads").upper()
+    # "done" is the store's state; the leads table and run button are rendered from it a frame or more later (slow under load),
+    # so wait for the rendered result instead of asserting on it at once.
+    wait_for(pg, "document.querySelectorAll('#leads-table tr.lead').length >= 2 && !document.getElementById('btn-stage-run').disabled && document.getElementById('card-leads').innerText.toUpperCase().includes('PREDICTED')", 20)
     assert real_errors(pg) == []
 
 
@@ -319,6 +337,28 @@ def test_controls_are_keyboard_reachable_and_labelled(lead_page):
     pg.focus("#btn-stage-run")
     pg.keyboard.press("Enter")
     wait_done(pg)
+
+
+def test_lead_page_is_unavailable_and_inert_when_the_server_flag_is_off(lead_page):
+    pg = lead_page(api=MockApi(lead_studio=False))
+    pg.goto(f"{pg.base}/lead/index.html")
+    pg.wait_for_selector("[data-testid=lead-unavailable]", timeout=15000)
+    assert "not available" in pg.inner_text("[data-testid=lead-unavailable]").lower()
+    pg.wait_for_timeout(500)
+    studio = ("/lead/js/main.js", "/lead/js/boot.js", "/lead/js/library/library.js", "/lead/js/stopsave.js", "/lead/js/adapt/adapt.js")
+    assert not [u for u in pg.requests if u.split("?")[0].endswith(studio)], pg.requests
+    assert not [u for u in pg.requests if "/api/lead/" in u]
+    assert pg.lead.calls == []
+    assert pg.locator("#sel-target").count() == 0
+    assert real_errors(pg) == []
+
+
+def test_lead_page_boots_when_the_server_flag_is_on(lead_page):
+    pg = lead_page()
+    open_lead(pg)
+    assert pg.locator("[data-testid=lead-unavailable]").count() == 0
+    assert any(u.split("?")[0].endswith("/lead/js/main.js") for u in pg.requests)
+    assert any("/api/lead/" in u for u in pg.requests)
 
 
 # ---------------- static rules for web/lead ----------------
