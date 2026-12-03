@@ -1,5 +1,7 @@
-"""The adapt package is NOT mounted by Metis (no routes); these tests run only where torch is installed."""
-"""Tests use the real registry. Transitions are SYNTHETIC (always-raise-TPSA scientist), see synthetic.py."""
+"""The adapt package is NOT mounted by Metis (no routes); these tests run only where torch is installed.
+
+Tests use the real registry. Transitions are SYNTHETIC (always-raise-TPSA scientist), see synthetic.py.
+"""
 import threading
 import time
 
@@ -7,16 +9,16 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="the policy-adapter package is optional and needs torch")
 
-from leadstudio.adapt import pipeline, store
-from leadstudio.adapt.dataset import clean
-from leadstudio.adapt.evaluate import evaluate, hit_prob
-from leadstudio.adapt.finetune import Prepared, TooFewSteps, adapt, batch_scores, resolve_base
-from leadstudio.adapt.jobs import JobManager, QueueFull
-from leadstudio.adapt.policy_factory import load_adapted_policy
-from leadstudio.adapt.synthetic import make_transitions
-from leadstudio.policy.dqn import DQNPolicy
-from leadstudio.policy.policy import UniformPolicy
-from leadstudio.registry import get_registry
+from leadstudio.adapt import pipeline, store  # noqa: E402 - must follow importorskip('torch') (optional dependency)
+from leadstudio.adapt.dataset import clean  # noqa: E402 - after importorskip('torch')
+from leadstudio.adapt.evaluate import evaluate, hit_prob  # noqa: E402 - after importorskip('torch')
+from leadstudio.adapt.finetune import Prepared, TooFewSteps, adapt, batch_scores, resolve_base  # noqa: E402 - after importorskip('torch')
+from leadstudio.adapt.jobs import JobManager, QueueFull  # noqa: E402 - after importorskip('torch')
+from leadstudio.adapt.policy_factory import load_adapted_policy  # noqa: E402 - after importorskip('torch')
+from leadstudio.adapt.synthetic import make_transitions  # noqa: E402 - after importorskip('torch')
+from leadstudio.policy.dqn import DQNPolicy  # noqa: E402 - after importorskip('torch')
+from leadstudio.policy.policy import UniformPolicy  # noqa: E402 - after importorskip('torch')
+from leadstudio.registry import get_registry  # noqa: E402 - after importorskip('torch')
 
 
 @pytest.fixture(scope="module")
@@ -135,7 +137,7 @@ def test_store_roundtrip_and_fallback(reg, synth, base):
     # op-id hash differs -> fallback to base
     changed = load_adapted_policy(aid, "owner-a", ids[:-1])
     assert not changed.adapter_info["used"] and "op-id hash" in changed.adapter_info["reason"]
-    assert isinstance(changed, UniformPolicy) or isinstance(changed, DQNPolicy)
+    assert isinstance(changed, (UniformPolicy, DQNPolicy))
     assert not load_adapted_policy("../../etc/passwd", "owner-a", ids).adapter_info["used"]
     assert store.delete("owner-a", aid) and not store.delete("owner-a", aid)
 
