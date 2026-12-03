@@ -1,0 +1,117 @@
+# Metis edge proxy (Caddy 2): TLS termination, one origin for the static web build and the API under /api.
+# Parameters come from the environment of the `proxy` compose service; nothing is hard-coded to a host name:
+#   METIS_DOMAIN       the site address, e.g. preview.example.org (DNS A/AAAA must point at this host; ports 80 and 443 open)
+#   METIS_ACME_EMAIL   contact address for the certificate authority (expiry notices)
+#   METIS_ACME_CA      ACME directory URL (default: Let's Encrypt production; use the staging URL while testing)
+# Local trial: METIS_DOMAIN=localhost makes Caddy issue a certificate from its own local CA (no public DNS needed).
+# This file could NOT be run or validated in the build environment (no Caddy, no container runtime): run
+# `docker compose -f deploy/docker-compose.yml --env-file deploy/.env run --rm proxy caddy validate --config /etc/caddy/Caddyfile`
+# before the first start. Security headers are a faithful translation of web/_headers (tests/foundation/test_deploy_proxy.py
+# compares the two); change them in both places.
+{
+	email {$METIS_ACME_EMAIL}
+	acme_ca {$METIS_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	# Only the loopback admin endpoint (used by the container healthcheck); never published.
+	admin 127.0.0.1:2019
+	servers {
+		# Slow-header clients are cut off quickly. Body and write timeouts stay unlimited on purpose: MD result uploads
+		# (up to 2 GiB) and report/bundle downloads are long transfers; their size is bounded by max_size below.
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+(security_headers) {
+	# Same values as the `/*` rule of web/_headers. `>` defers the write so these replace whatever an upstream sent
+	# (the API also sets HSTS on TLS requests; the proxy value wins, there is never a duplicate).
+	header {
+		>Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		>X-Content-Type-Options "nosniff"
+		>Referrer-Policy "no-referrer"
+		>Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		>Cross-Origin-Opener-Policy "same-origin"
+		# No server banner.
+		-Server
+		-X-Powered-By
+	}
+}
+
+# Proxy to the app with the /api prefix stripped (the app serves /auth, /projects, ... at its root; see docs/WEB_WIRING.md).
+(to_app) {
+	uri strip_prefix /api
+	reverse_proxy app:8000 {
+		# The app trusts ONLY the last X-Forwarded-For hop when METIS_ACCOUNTS_TRUST_PROXY=true, so overwrite the header
+		# with the address of the TCP peer Caddy itself saw: a client-supplied value can never reach the app.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up -X-Real-IP
+		header_up -Forwarded
+		# Stream responses unbuffered (server-sent events, large downloads).
+		flush_interval -1
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 180s
+		}
+	}
+}
+
+{$METIS_DOMAIN} {
+	# HTTP -> HTTPS (308) and certificate issuance/renewal are automatic for a named site address.
+	# No access log: the URL (with query strings) would be logged, which the app itself avoids (--no-access-log).
+	import security_headers
+
+	# MD prep result uploads: streamed to disk by the app, which enforces its own per-file cap (backend/accounts/hardening.py
+	# MDPREP_UPLOAD_MAX = 2 GiB, backend/mdprep/limits.py MAX_TRAJECTORY_BYTES). Exact route shape only.
+	@md_result_upload {
+		method PUT
+		path_regexp ^/api/mdprep/jobs/[0-9a-f]+/results/(prod\.xtc|prod\.tpr|em\.gro)$
+	}
+	handle @md_result_upload {
+		request_body {
+			max_size 2GiB
+		}
+		import to_app
+	}
+
+	# MD prep and docking prep JSON bodies (base64 structure files): the app caps them at 22 MiB (DOCKPREP_MAX_BODY).
+	@prep_json path /api/mdprep /api/mdprep/* /api/dockprep /api/dockprep/*
+	handle @prep_json {
+		request_body {
+			max_size 22MiB
+		}
+		import to_app
+	}
+
+	# Everything else on the API: 2 MiB (DEFAULT_MAX_BODY).
+	handle /api /api/* {
+		request_body {
+			max_size 2MiB
+		}
+		import to_app
+	}
+
+	# Static web build (scripts/build_web.sh writes build/web, mounted read-only at /srv/web). Lead Studio is not in it.
+	handle {
+		root * /srv/web
+
+		# Never serve the headers file itself, and Lead Studio is off in the preview.
+		@hidden path /_headers /lead /lead/*
+		respond @hidden 404
+
+		# Ketcher (sandboxed structure editor) and its host page/bridge need the looser style-src and `connect-src 'none'`
+		# (the paths of web/_headers that differ). Every other path gets the strict policy; web/_headers lists the
+		# strict paths explicitly, the proxy applies it to all of them, which is the same or stricter.
+		@sandbox_pages path /vendor/ketcher/*
+		@sandbox_frame path /draw/frame.html /draw/bridge.js
+		@strict not path /vendor/ketcher/* /draw/bridge.js /draw/frame.html
+
+		header @strict >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+		header @sandbox_pages >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'"
+		header @sandbox_frame >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'; sandbox allow-scripts"
+
+		encode zstd gzip
+		file_server
+	}
+}
