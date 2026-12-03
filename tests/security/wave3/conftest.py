@@ -16,10 +16,9 @@ for p in (HERE, ROOT, ROOT / "tests" / "security" / "wave2", ROOT / "tests" / "a
 
 import w2stack as S  # noqa: E402
 from api_support import FakeRegistry  # noqa: E402
+from w3util import HI  # noqa: E402
 
 from backend.accounts.config import AccountsConfig  # noqa: E402
-
-from w3util import HI  # noqa: E402
 
 
 @pytest.fixture(scope="module")
