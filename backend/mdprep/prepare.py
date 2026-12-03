@@ -1,4 +1,5 @@
 """Orchestrator: inspect -> protein -> ligand -> assemble -> GROMACS bundle -> README with the change log."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +14,9 @@ from .inspect import inspect, load
 class Options:
     source: str  # PDB id or path to a .cif/.pdb file
     out: Path
-    ligand: str | None = None  # chemical component id to simulate (required when several ligand types are present)
+    ligand: str | None = (
+        None  # chemical component id to simulate (required when several ligand types are present)
+    )
     ligand_smiles: str | None = None
     chains: list[str] | None = None
     ph: float = 7.0
@@ -46,9 +49,17 @@ def prepare(o: Options) -> ChangeLog:
     if len(types) > 1 and not o.ligand:
         raise Refused(f"Several ligand types present ({', '.join(types)}). Specify one with --ligand.")
     sites = [site for site in rep.ligands if site.resname == chosen] if chosen else []
-    log.add("Inspection", "Structure", [("Protein chains", len(rep.protein_chains)), ("Ligands in entry", len(rep.ligands)),
-                                        ("Crystallographic waters", f"{rep.waters} (removed)"), ("Ligand simulated", chosen or "none"),
-                                        ("Ligand copies simulated", len(sites))])
+    log.add(
+        "Inspection",
+        "Structure",
+        [
+            ("Protein chains", len(rep.protein_chains)),
+            ("Ligands in entry", len(rep.ligands)),
+            ("Crystallographic waters", f"{rep.waters} (removed)"),
+            ("Ligand simulated", chosen or "none"),
+            ("Ligand copies simulated", len(sites)),
+        ],
+    )
     protein.extract_protein(st, o.chains, work / "protein_raw.pdb", log)
     protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
     protein.cap_and_split(work / "protein_h.pdb", rep, work / "protein_capped.pdb", log)
