@@ -15,6 +15,7 @@ def test_health_and_no_openapi_leak():
 def test_userctx_frozen_and_strict():
     u = UserCtx(id=uuid.uuid4(), tier="free", email_verified=True)
     import pytest
+
     with pytest.raises(Exception):
         u.tier = "paid"
     with pytest.raises(Exception):
@@ -23,8 +24,16 @@ def test_userctx_frozen_and_strict():
 
 def test_registry_protocol_is_runtime_checkable():
     class Fake:
-        def list_models(self): return []
-        def model_card(self, e): raise KeyError(e)
-        def time_estimate_seconds(self, e, n, c): return 1.0
-        def predict(self, e, s, n): raise NotImplementedError
+        def list_models(self):
+            return []
+
+        def model_card(self, e):
+            raise KeyError(e)
+
+        def time_estimate_seconds(self, e, n, c):
+            return 1.0
+
+        def predict(self, e, s, n):
+            raise NotImplementedError
+
     assert isinstance(Fake(), ModelRegistry)
