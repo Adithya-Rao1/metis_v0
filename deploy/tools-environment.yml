@@ -1,0 +1,11 @@
+# External programs for MD prep and docking prep, installed from conda-forge into their OWN prefix (/opt/tools) by
+# the "tools" stage of deploy/Dockerfile. They are never installed into the app's venv: AmberTools' own python helpers
+# pin numpy<2 while Metis pins numpy 2.5.4. The app calls them as separate programs through symlinks in /opt/metis-tools/bin.
+# Exact versions (conda-forge latest as checked 2026-12-03). Not solved or built on the author's machine: CI is the first run.
+name: tools
+channels:
+  - conda-forge
+dependencies:
+  - ambertools=26.0     # tleap, antechamber, sqm, parmchk2, packmol-memgen
+  - gromacs=2026.3      # gmx (the solver may pick an mpi or nompi build; METIS only needs a `gmx` binary)
+  - fpocket=4.2.3
