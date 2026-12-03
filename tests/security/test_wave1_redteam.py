@@ -519,10 +519,11 @@ def test_dockerfile_runs_non_root_with_no_embedded_secrets():
     assert "COPY . " not in DOCKERFILE and "ADD " not in DOCKERFILE
 
 
-def test_compose_publishes_only_localhost_and_hardens_app():
+def test_compose_publishes_only_the_tls_proxy_and_hardens_app():
+    # Wave 9: the Caddy `proxy` service is the single public entry (80/443); every other service publishes nothing.
     for name, svc in COMPOSE["services"].items():
         for p in svc.get("ports", []):
-            assert str(p).startswith("127.0.0.1:"), (name, p)
+            assert name == "proxy" and str(p) in ("80:80", "443:443", "443:443/udp"), (name, p)
     app = COMPOSE["services"]["app"]
     assert (
         app["read_only"] is True
@@ -548,12 +549,8 @@ def test_app_container_does_not_receive_owner_credentials():
     assert not leaked
 
 
-@defect(
-    "F-17",
-    "LOW",
-    "compose expects a metis_app_login role created by 'deploy tooling' but no script/SQL in the repo creates it, so the documented stack cannot start",
-)
 def test_something_creates_the_app_login_role():
+    # F-17 closed (Wave 9): deploy/ops/provision-db-roles.sh + the compose `provision-roles` service (tested in tests/foundation/test_deploy_pg_tls.py)
     hay = "".join(
         p.read_text()
         for p in list((ROOT / "deploy").rglob("*")) + list((ROOT / "scripts").rglob("*"))
