@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_dockerfile_does_not_copy_leadstudio():
-    lines = [ln for ln in (ROOT / "deploy/Dockerfile").read_text().splitlines() if not ln.lstrip().startswith("#")]
+    lines = [
+        ln for ln in (ROOT / "deploy/Dockerfile").read_text().splitlines() if not ln.lstrip().startswith("#")
+    ]
     assert not any("leadstudio" in ln for ln in lines)
 
 
