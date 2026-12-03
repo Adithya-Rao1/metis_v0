@@ -72,12 +72,16 @@ def test_a_finished_run_is_not_touched_and_zero_grace_disables_the_cancel(factor
 
 
 def test_stream_slot_is_released_when_the_response_ends_and_when_it_never_started(factory, users):
-    app, st = _state(factory, users, orphan_grace=5.0)
+    # orphan_grace is the only wall-clock race here: the run is armed at POST and only the GET disarms it, so on a
+    # starved machine a short grace cancels the run before the stream attaches (no run_end). Not under test: be generous.
+    app, st = _state(factory, users, orphan_grace=600.0)
     c = TestClient(app)
     rid = c.post("/lead/api/runs", json={"seed_smiles": NITRO}, headers=H("a")).json()["run_id"]
     r = c.get(f"/lead/api/runs/{rid}/events", headers=H("a"))
-    assert r.status_code == 200 and "event: run_end" in r.text
-    assert st.mgr._streams == {} and st.mgr.runs[rid].streams == 0
+    assert r.status_code == 200 and "event: run_end" in r.text, (r.status_code, r.text[-400:])
+    run = st.mgr.runs[rid]
+    _wait(lambda: st.mgr._streams == {} and run.streams == 0, 30)
+    assert st.mgr._streams == {} and run.streams == 0, (dict(st.mgr._streams), run.streams, run.status)
     # a response whose body never started (client vanished first) still gives the slot back
     import asyncio
 
