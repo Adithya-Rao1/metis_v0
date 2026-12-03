@@ -51,7 +51,7 @@ def data(n=200):
 def train(root, manifest, kind, ds, endpoint, mols, y, version="v1"):
     cfg = {"endpoint": endpoint, "version": version, "datasets": [ds], "kind": kind, "backend": "sklearn",
            "member_params": FAST, "seed": 1, "n_members": 20}
-    return TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y)],
+    return TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
                            artifacts_root=pathlib.Path(root) / "artifacts")
 
 
