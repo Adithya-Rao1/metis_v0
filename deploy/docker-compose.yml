@@ -3,13 +3,52 @@
 # The metis_app_db login role (member of metis_app) must be created by deploy tooling after migration;
 # see docs/DB_SCHEMA.md. METIS_APP_DB_PASSWORD is for that step.
 services:
+  pg-tls-init:
+    # One-shot, idempotent: private CA + server certificate for Postgres (deploy/postgres/gen-certs.sh). The server key goes
+    # to the postgres-only `pgtls` volume; only the CA certificate goes to `pgca`, which the clients mount read-only.
+    image: postgres:16.6-bookworm
+    entrypoint: ["sh", "/scripts/gen-certs.sh"]
+    environment: {TLS_DIR: /tls, CA_DIR: /ca, PG_UID: "999", PG_HOSTS: "postgres,localhost"}
+    volumes:
+      - ./postgres/gen-certs.sh:/scripts/gen-certs.sh:ro
+      - pgtls:/tls
+      - pgca:/ca
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    networks: [backend]
+
   postgres:
     image: postgres:16.6-bookworm
+    # TLS required for every network login (pg_hba.conf: hostssl only, scram-sha-256, backend subnet only).
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - listen_addresses=*
     environment:
       POSTGRES_USER: metis_owner
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
       POSTGRES_DB: metis
-    volumes: [pgdata:/var/lib/postgresql/data]
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgtls:/var/lib/postgresql/tls:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    depends_on:
+      pg-tls-init: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U metis_owner -d metis"]
       interval: 5s
@@ -18,10 +57,11 @@ services:
     networks: [backend]
 
   migrate:
-    build: {context: .., dockerfile: deploy/Dockerfile}
+    image: metis-app:${METIS_IMAGE_TAG:-local}
     command: ["python", "-m", "backend.core.migrate"]
     environment:  # owner credentials live only in this one-shot job
       METIS_MIGRATION_URL: ${METIS_MIGRATION_URL:?set METIS_MIGRATION_URL}
+    volumes: [pgca:/run/pgtls:ro]  # CA certificate for sslmode=verify-full (never the server key)
     depends_on: {postgres: {condition: service_healthy}}
     networks: [backend]
     restart: "no"
@@ -41,6 +81,8 @@ services:
     networks: [backend]
 
   app:
+    # Built once; migrate and maintenance reuse this image (docker compose build app).
+    image: metis-app:${METIS_IMAGE_TAG:-local}
     build: {context: .., dockerfile: deploy/Dockerfile}
     # Explicit allow-list: the app never receives POSTGRES_PASSWORD, METIS_MIGRATION_URL (schema owner),
     # METIS_APP_DB_PASSWORD, REDIS_PASSWORD or the MinIO root credential. Every setting documented in
@@ -91,12 +133,22 @@ services:
       METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER: ${METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER:-[5,900]}
       METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER: ${METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER:-[10,900]}
       METIS_ACCOUNTS_RL_DOCKPREP_USER: ${METIS_ACCOUNTS_RL_DOCKPREP_USER:-[30,900]}
+      # Outgoing mail (SMTP relay). Production refuses to start unless METIS_MAIL_BACKEND=smtp and the rest is set.
+      METIS_MAIL_BACKEND: ${METIS_MAIL_BACKEND:-}
+      METIS_PUBLIC_BASE_URL: ${METIS_PUBLIC_BASE_URL:-}
+      METIS_SMTP_HOST: ${METIS_SMTP_HOST:-}
+      METIS_SMTP_PORT: ${METIS_SMTP_PORT:-587}
+      METIS_SMTP_SECURITY: ${METIS_SMTP_SECURITY:-starttls}
+      METIS_SMTP_USERNAME: ${METIS_SMTP_USERNAME:-}
+      METIS_SMTP_PASSWORD: ${METIS_SMTP_PASSWORD:-}
+      METIS_SMTP_FROM: ${METIS_SMTP_FROM:-}
+      METIS_SMTP_TIMEOUT_S: ${METIS_SMTP_TIMEOUT_S:-10}
       # MD prep job folders (same volume as the maintenance service, which purges expired jobs).
       METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
       # Docking-prep switches and tool paths.
       METIS_DOCKPREP_FETCH: ${METIS_DOCKPREP_FETCH:-}
-      METIS_PDB2PQR: ${METIS_PDB2PQR:-}
-      METIS_FPOCKET: ${METIS_FPOCKET:-}
+      METIS_PDB2PQR: ${METIS_PDB2PQR:-/opt/venv/bin/pdb2pqr}
+      METIS_FPOCKET: ${METIS_FPOCKET:-/opt/metis-tools/bin/fpocket}
       # Lead Studio (Beta).
       METIS_LEAD_DOCK_URL: ${METIS_LEAD_DOCK_URL:-}
       STUDIO_DYNAMICBIND_URL: ${STUDIO_DYNAMICBIND_URL:-http://127.0.0.1:8100}
@@ -127,17 +179,20 @@ services:
       STUDIO_HEAVY_WORKERS: ${STUDIO_HEAVY_WORKERS:-2}
       STUDIO_HEAVY_TIMEOUT: ${STUDIO_HEAVY_TIMEOUT:-20}
       STUDIO_HEAVY_RECYCLE: ${STUDIO_HEAVY_RECYCLE:-200}
-    ports: ["127.0.0.1:8000:8000"]
+    expose: ["8000"]  # reachable by the proxy (edge network) only; never published on the host
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ['/tmp:size=1g']  # sqm and pdb2pqr scratch files
     volumes:  # the root filesystem is read-only
       - studiocache:/var/lib/metis/cache  # adapter files and model caches
       - mdjobs:/var/lib/metis/md  # MD prep job folders
+      - pgca:/run/pgtls:ro  # Postgres CA certificate (sslmode=verify-full)
     restart: unless-stopped
-    mem_limit: 2g
-    memswap_limit: 2g
-    cpus: 2.0
-    pids_limit: 256
+    # Sized for the API plus MD prep (the MD child defaults to 8 GiB, METIS_MD_MEM; GROMACS and sqm are multi-threaded).
+    # Adjust to the real host after measuring.
+    mem_limit: 8g
+    memswap_limit: 8g
+    cpus: 4.0
+    pids_limit: 512
     healthcheck:  # liveness (cheap, no database): /health. Use /health/ready as the load balancer's readiness probe.
       test: ["CMD", "python", "-c", "import sys,urllib.request as u; sys.exit(0 if u.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
       interval: 30s
@@ -150,11 +205,11 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_started}
       minio: {condition: service_started}
-    networks: [backend]
+    networks: [backend, edge]
 
   maintenance:
     # Hourly purge of expired rows and MD prep job folders (python -m backend.maintenance, see docs/OPERATIONS.md section 4).
-    build: {context: .., dockerfile: deploy/Dockerfile}
+    image: metis-app:${METIS_IMAGE_TAG:-local}
     command: ["python", "-m", "backend.maintenance", "--loop", "3600"]
     environment:  # only the app database login and the MD job folder; no secret key, Redis or object-store variables
       METIS_ENV: ${METIS_ENV:-production}
@@ -162,7 +217,7 @@ services:
       METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
     read_only: true
     tmpfs: [/tmp]
-    volumes: [mdjobs:/var/lib/metis/md]
+    volumes: [mdjobs:/var/lib/metis/md, 'pgca:/run/pgtls:ro']
     restart: unless-stopped
     mem_limit: 256m
     cap_drop: [ALL]
@@ -171,11 +226,167 @@ services:
       migrate: {condition: service_completed_successfully}
     networks: [backend]
 
+  provision-roles:
+    # One-shot, idempotent (profile ops): creates/updates metis_app_login and metis_backup after the first migration
+    # (deploy/ops/provision-db-roles.sh). Run:  docker compose --profile ops run --rm provision-roles
+    profiles: ["ops"]
+    image: postgres:16.6-bookworm
+    entrypoint: ["sh", "/scripts/provision-db-roles.sh"]
+    environment:  # the owner password is needed here only; METIS_*_DB_PASSWORD set the two login roles' passwords
+      PGHOST: postgres
+      PGUSER: metis_owner
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      PGDATABASE: metis
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /run/pgtls/ca.crt
+      METIS_APP_DB_PASSWORD: ${METIS_APP_DB_PASSWORD:?set METIS_APP_DB_PASSWORD}
+      METIS_BACKUP_DB_PASSWORD: ${METIS_BACKUP_DB_PASSWORD:?set METIS_BACKUP_DB_PASSWORD}
+    volumes:
+      - ./ops/provision-db-roles.sh:/scripts/provision-db-roles.sh:ro
+      - pgca:/run/pgtls:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+    restart: "no"
+
+  proxy:
+    # TLS termination, HTTP->HTTPS, static web build, /api -> app, security headers, body caps (deploy/Caddyfile).
+    image: caddy:2.8.4-alpine
+    environment:
+      METIS_DOMAIN: ${METIS_DOMAIN:?set METIS_DOMAIN (the public host name of the preview)}
+      METIS_ACME_EMAIL: ${METIS_ACME_EMAIL:?set METIS_ACME_EMAIL (certificate authority contact)}
+      METIS_ACME_CA: ${METIS_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${METIS_WEB_DIR:-../build/web}:/srv/web:ro  # scripts/build_web.sh output (no Lead Studio)
+      - caddydata:/data  # certificates and the ACME account: back this volume up or you re-issue on restore
+      - caddyconfig:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      app: {condition: service_healthy}
+    networks: [edge]
+
+  # Operator image: backups, restore verification, the deletion drill and the monitor (deploy/backup/Dockerfile).
+  backup:
+    profiles: ["ops"]  # not started by `up`; run with: docker compose --profile ops run --rm backup
+    image: metis-ops:local
+    build: {context: ., dockerfile: backup/Dockerfile}
+    command: ["python3", "/opt/metis-ops/backup/metis_backup.py", "backup"]
+    environment:  # a read-everything role (metis_backup), the PUBLIC encryption key and retention; no private key, ever
+      METIS_BACKUP_DATABASE_URL: ${METIS_BACKUP_DATABASE_URL:?set METIS_BACKUP_DATABASE_URL (metis_backup role, sslmode=verify-full)}
+      METIS_BACKUP_AGE_RECIPIENT: ${METIS_BACKUP_AGE_RECIPIENT:-}
+      METIS_BACKUP_GPG_RECIPIENT: ${METIS_BACKUP_GPG_RECIPIENT:-}
+      METIS_BACKUP_GPG_PUBKEY_FILE: ${METIS_BACKUP_GPG_PUBKEY_FILE:-}
+      METIS_BACKUP_KEEP_DAILY: ${METIS_BACKUP_KEEP_DAILY:-7}
+      METIS_BACKUP_KEEP_WEEKLY: ${METIS_BACKUP_KEEP_WEEKLY:-4}
+      METIS_BACKUP_MD_MODE: ${METIS_BACKUP_MD_MODE:-meta}
+      METIS_BACKUP_DIR: /backups
+      METIS_MD_ROOT: /var/lib/metis/md
+    volumes:
+      - backups:/backups
+      - mdjobs:/var/lib/metis/md:ro
+      - pgca:/run/pgtls:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [backend]
+
+  deletion-drill:
+    # Account-deletion drill (profile ops): creates a throwaway account, deletes it through the API and checks that nothing is
+    # left (deploy/ops/deletion_drill.py). Needs the owner URL, so it exists only under the ops profile.
+    # Run:  docker compose --profile ops run --rm deletion-drill
+    profiles: ["ops"]
+    image: metis-ops:local
+    build: {context: ., dockerfile: backup/Dockerfile}
+    command: ["python3", "/opt/metis-ops/ops/deletion_drill.py"]
+    user: "10001:10001"  # same uid as the app: it writes and removes a test folder on the MD volume
+    environment:
+      METIS_DRILL_BASE_URL: ${METIS_DRILL_BASE_URL:-http://app:8000}
+      METIS_DRILL_ADMIN_DATABASE_URL: ${METIS_MIGRATION_URL:?set METIS_MIGRATION_URL}
+      METIS_MD_ROOT: /var/lib/metis/md
+      METIS_BACKUP_DIR: /backups
+    volumes:
+      - mdjobs:/var/lib/metis/md
+      - backups:/backups:ro
+      - pgca:/run/pgtls:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      app: {condition: service_healthy}
+    networks: [backend]
+
+  monitor:
+    # Uptime probe of /health/ready, MD volume disk and overdue-purge checks, backup freshness. Alerts go to
+    # METIS_ALERT_WEBHOOK_URL and/or SMTP (deploy/ops/healthcheck.py); with neither set it only logs and exits non-zero.
+    image: metis-ops:local
+    build: {context: ., dockerfile: backup/Dockerfile}
+    command: ["python3", "/opt/metis-ops/ops/healthcheck.py", "check", "--loop", "60"]
+    environment:
+      METIS_PROBE_URL: ${METIS_PROBE_URL:-http://app:8000/health/ready}
+      METIS_PROBE_EXTERNAL_URL: ${METIS_PROBE_EXTERNAL_URL:-}
+      METIS_MD_ROOT: /var/lib/metis/md
+      METIS_BACKUP_DIR: /backups
+      METIS_MONITOR_DISK_WARN_PCT: ${METIS_MONITOR_DISK_WARN_PCT:-80}
+      METIS_MONITOR_DISK_CRIT_PCT: ${METIS_MONITOR_DISK_CRIT_PCT:-90}
+      METIS_MONITOR_BACKUP_MAX_AGE_H: ${METIS_MONITOR_BACKUP_MAX_AGE_H:-36}
+      METIS_MONITOR_MAINTENANCE_MAX_AGE_H: ${METIS_MONITOR_MAINTENANCE_MAX_AGE_H:-3}  # the loop runs hourly
+      METIS_ALERT_WEBHOOK_URL: ${METIS_ALERT_WEBHOOK_URL:-}
+      METIS_ALERT_SMTP_HOST: ${METIS_ALERT_SMTP_HOST:-}
+      METIS_ALERT_SMTP_PORT: ${METIS_ALERT_SMTP_PORT:-587}
+      METIS_ALERT_SMTP_USER: ${METIS_ALERT_SMTP_USER:-}
+      METIS_ALERT_SMTP_PASSWORD: ${METIS_ALERT_SMTP_PASSWORD:-}
+      METIS_ALERT_FROM: ${METIS_ALERT_FROM:-}
+      METIS_ALERT_TO: ${METIS_ALERT_TO:-}
+    volumes:
+      - mdjobs:/var/lib/metis/md:ro
+      - backups:/backups:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    mem_limit: 128m
+    networks: [backend]
+
 volumes:
   pgdata: {}
+  pgtls: {}
+  pgca: {}
   miniodata: {}
   studiocache: {}
   mdjobs: {}
+  caddydata: {}
+  caddyconfig: {}
+  backups: {}
 
 networks:
-  backend: {}
+  backend:
+    ipam:
+      config:
+        - subnet: 172.28.80.0/24  # must match deploy/postgres/pg_hba.conf
+  edge: {}  # proxy <-> app only
