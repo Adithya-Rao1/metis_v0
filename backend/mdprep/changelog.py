@@ -1,4 +1,5 @@
 """Change log: every choice the tool makes is recorded as a step with labelled values, so it can be reviewed and overridden."""
+
 from __future__ import annotations
 
 import re
@@ -39,8 +40,15 @@ class ChangeLog:
         return "\n".join(out)
 
 
-LEGACY_STEPS = {"inspect": "Inspection", "protein": "Protein", "ligand": "Ligand", "system": "System", "gromacs": "GROMACS",
-                "protocol": "Protocol", "membrane": "Membrane"}
+LEGACY_STEPS = {
+    "inspect": "Inspection",
+    "protein": "Protein",
+    "ligand": "Ligand",
+    "system": "System",
+    "gromacs": "GROMACS",
+    "protocol": "Protocol",
+    "membrane": "Membrane",
+}
 
 
 def parse_markdown(text: str) -> list[dict]:
@@ -50,7 +58,12 @@ def parse_markdown(text: str) -> list[dict]:
     for ln in text.splitlines():
         m = re.match(r"^## (.+?) \| (.+?)( \[WARNING\])?$", ln)
         if m:
-            cur = {"step": m.group(1), "title": m.group(2), "items": [], "level": "warning" if m.group(3) else "info"}
+            cur = {
+                "step": m.group(1),
+                "title": m.group(2),
+                "items": [],
+                "level": "warning" if m.group(3) else "info",
+            }
             entries.append(cur)
         elif cur is not None and ln.startswith("- ") and ": " in ln:
             k, v = ln[2:].split(": ", 1)
@@ -59,6 +72,12 @@ def parse_markdown(text: str) -> list[dict]:
             c = [x.strip() for x in ln.strip().strip("|").split("|")]
             if len(c) >= 3:
                 warn = c[1].startswith("WARNING: ")
-                entries.append(dict(step=LEGACY_STEPS.get(c[0], c[0].capitalize()), title=c[1][9:] if warn else c[1],
-                                    items=[["Action", "|".join(c[2:])]], level="warning" if warn else "info"))
+                entries.append(
+                    dict(
+                        step=LEGACY_STEPS.get(c[0], c[0].capitalize()),
+                        title=c[1][9:] if warn else c[1],
+                        items=[["Action", "|".join(c[2:])]],
+                        level="warning" if warn else "info",
+                    )
+                )
     return entries
