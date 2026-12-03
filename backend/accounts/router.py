@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from backend.accounts import security
-from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, AccountsConfig
+from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, AccountsConfig, signup_allowed
 from backend.accounts.deps import (
     TERMS_DOCS,
     Session_,
@@ -184,6 +184,12 @@ def register(body: RegisterIn, request: Request) -> dict:
         raise HTTPException(422, problem)
     pw_hash = security.hash_password(body.password, cfg.bcrypt_cost)  # always hashed: equal timing either way
     token = security.new_token()
+    if not signup_allowed(cfg, body.email):
+        # Not invited: create nothing, send nothing, and answer exactly like every other case. One DB lookup keeps the
+        # cost close to the already-registered branch.
+        with request_session(factory, None) as s:
+            s.execute(text("SELECT * FROM auth_lookup(:e)"), {"e": body.email}).one_or_none()
+        return {"status": "verification_sent"}
     created = True
     try:
         with request_session(factory, None) as s:
