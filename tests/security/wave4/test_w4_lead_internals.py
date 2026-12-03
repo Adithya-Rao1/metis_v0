@@ -144,7 +144,7 @@ def test_hostile_service_answers_are_contained():
             with pytest.raises(PoseServiceError):
                 c.ping()
         for jid in ("../../etc/passwd", "a/b", "a b", "a?x=1", "a#b", "x" * 65, "", "a\rb", "a%2f", "١٢", ["a"], {"a": 1}):
-            answers["body"] = ('{"job_id": %s}' % __import__("json").dumps(jid)).encode()
+            answers["body"] = ('{"job_id": ' + __import__("json").dumps(jid) + "}").encode()
             with pytest.raises(PoseServiceError):
                 c.dock("egfr", "CCO")
         for rid in ("../x", "a/b", "a b", "a?x", "x" * 65, "", "a\r\nHost: evil", "a%00"):
@@ -319,8 +319,9 @@ GRID_CODE = textwrap.dedent("""
 
 
 def _score_in_subprocess(smarts: str, timeout: float):
-    return subprocess.run([sys.executable, "-I", "-c", GRID_CODE, smarts, str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"},
-                          capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(  # noqa: S603 - fixed argv (this interpreter, isolated mode, in-repo code), no shell
+        [sys.executable, "-I", "-c", GRID_CODE, smarts, str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"},
+        capture_output=True, text=True, timeout=timeout)
 
 
 def test_ordinary_avoid_patterns_score_a_large_seed_quickly():
@@ -377,7 +378,8 @@ EMBED_CODE = textwrap.dedent("""
 
 def test_embedding_a_small_accepted_molecule_is_time_bounded():
     try:
-        out = subprocess.run([sys.executable, "-I", "-c", EMBED_CODE, "x", str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=5)
+        out = subprocess.run(  # noqa: S603 - fixed argv (this interpreter, isolated mode, in-repo code), no shell
+            [sys.executable, "-I", "-c", EMBED_CODE, "x", str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=5)
     except subprocess.TimeoutExpired:
         pytest.fail("embedding a 30-atom molecule took more than 5 s")
     assert out.returncode == 0
