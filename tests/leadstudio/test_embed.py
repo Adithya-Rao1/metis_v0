@@ -42,7 +42,9 @@ def test_stable_across_calls():
     e.map_xy(smi[:60])
     first = np.array(e.map_xy(smi[:70]))
     second = np.array(e.map_xy(smi[:80]))[:70]
-    drift = np.linalg.norm(first - second, axis=1).mean() / np.linalg.norm(first - first.mean(0), axis=1).mean()
+    drift = (
+        np.linalg.norm(first - second, axis=1).mean() / np.linalg.norm(first - first.mean(0), axis=1).mean()
+    )
     assert drift < 0.2
 
 
