@@ -5,8 +5,7 @@ import hashlib
 import uuid
 
 from backend.schemas.contracts import Prediction, UncertaintyBreakdown
-from backend.schemas.interfaces import FragmentShare, ModelCard, PredictionDetail, UserCtx
-
+from backend.schemas.interfaces import FragmentShare, ModelCard, PredictionDetail
 
 MODEL_VERSION = uuid.UUID("11111111-1111-1111-1111-111111111111")
 CARDS = {
