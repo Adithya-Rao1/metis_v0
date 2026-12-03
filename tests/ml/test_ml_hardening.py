@@ -24,7 +24,7 @@ def reg(tmp_path_factory, cleared_manifest, mols, yreg, ycls):
     for kind, ds, ep, y in (("regression", "SynthReg", "synreg", yreg), ("classification", "SynthCls", "syncls", ycls)):
         cfg = {"endpoint": ep, "version": "v1", "datasets": [ds], "kind": kind, "backend": "sklearn",
                "member_params": FAST, "seed": 1, "n_members": 20}
-        b = TE.run_training(cfg, manifest_path=cleared_manifest, loader=lambda c, ds=ds, y=y: [(s, float(v), ds) for s, v in zip(mols, y)],
+        b = TE.run_training(cfg, manifest_path=cleared_manifest, loader=lambda c, ds=ds, y=y: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
                             artifacts_root=root / "artifacts")
         publish(b, _bench(kind, mols, y, ep), registry_root=root, manifest_path=cleared_manifest)
     return root
