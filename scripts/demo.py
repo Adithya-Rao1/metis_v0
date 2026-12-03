@@ -31,8 +31,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--dir", default=".demo", help="state directory (database, models); default .demo")
-    ap.add_argument("--reset", action="store_true",
-                    help="delete .demo/ (database and synthetic models) first")
+    ap.add_argument(
+        "--reset", action="store_true", help="delete .demo/ (database and synthetic models) first"
+    )
     args = ap.parse_args()
 
     import shutil
@@ -122,8 +123,9 @@ def main() -> int:
         flush=True,
     )
     server = uvicorn.Server(
-        uvicorn.Config(Site(app, ROOT / "web"), host="127.0.0.1", port=args.port, log_level="warning",
-                       lifespan="off")
+        uvicorn.Config(
+            Site(app, ROOT / "web"), host="127.0.0.1", port=args.port, log_level="warning", lifespan="off"
+        )
     )
     try:
         server.run()
