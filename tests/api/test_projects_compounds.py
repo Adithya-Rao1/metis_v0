@@ -1,7 +1,6 @@
 import uuid
 
 import pytest
-
 from api_support import H
 
 
