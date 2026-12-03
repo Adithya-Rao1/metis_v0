@@ -22,6 +22,12 @@ Optional tunables:
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `METIS_TERMS_VERSION` | `2026-01` | The terms/privacy/disclaimer version users must have accepted. Changing it forces re-acceptance (every authenticated domain route, reads included, answers 403 `terms_reacceptance_required`; only `/auth/*`, `GET /account`, the terms endpoints, logout and account deletion stay reachable; login and `/auth/me` report `terms_reaccept_required`). |
+| `METIS_SIGNUP_MODE` | `allowlist` | `open` or `allowlist`. **Deployment must set this explicitly.** Unset means `allowlist` (sign-up is never silently open); any other value refuses startup. With `allowlist` and no entries nobody can register. |
+| `METIS_INVITE_ALLOWLIST` | empty | Invited emails, separated by comma, semicolon, whitespace or newline. Exact addresses only (case-insensitive, NFKC-normalised); `@domain` and wildcard entries are ignored. Deployment must set this (or the file) when `METIS_SIGNUP_MODE=allowlist`. |
+| `METIS_INVITE_ALLOWLIST_FILE` | empty | Path to a file in the same format, merged with the inline list and re-read on every register call. An unreadable file adds nothing. `POST /auth/register` answers 202 with the same body for invited, not-invited and already-registered addresses; for not-invited ones nothing is created and no mail is sent. |
+| `METIS_ENABLE_LEAD_STUDIO` | `0` | `1`/`true` mounts Lead Studio (`/lead/*`); otherwise every `/lead/*` request is 404 and `GET /config` reports `lead_studio: false`. Read once at process start, so changing it needs a restart. The preview leaves it off. |
+
+Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not copy `leadstudio/`, and the static site is built with `scripts/build_web.sh`, which leaves out `web/lead/`. Both stay in the repo; add them back to the image and the web build when Lead Studio is trained and approved.
 | `METIS_ACCOUNTS_TRUST_PROXY` | `false` | See section 2. |
 | `METIS_ACCOUNTS_COOKIE_SECURE` | `true` | Leave `true`. Only set `false` for plain-HTTP local development. |
 | `METIS_ACCOUNTS_SESSION_TTL_S` | `3600` | Session lifetime in seconds (minimum 60). There is no sliding refresh. |
