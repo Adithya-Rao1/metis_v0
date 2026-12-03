@@ -28,7 +28,7 @@ def _app(fetcher=None, authed=True):
     if authed:
         app.dependency_overrides[current_user] = lambda: USER
     if fetcher is not None:
-        app.dependency_overrides[router_mod.fetcher_provider] = lambda: (lambda: fetcher)
+        app.dependency_overrides[router_mod.fetcher_provider] = lambda: lambda: fetcher
     return app
 
 
@@ -59,7 +59,11 @@ def test_ligands_json_and_zip():
     r = c.post("/dockprep/ligands", json={"smiles": "CCOc1ccccc1C(=O)O", "n_conformers": 2, "name": "my lig"})
     assert r.status_code == 200, r.text
     j = r.json()
-    assert set(j["files"]) == {"my_lig.pdbqt", "my_lig.sdf"} and j["change_log"] and "change log" in j["change_log_text"]
+    assert (
+        set(j["files"]) == {"my_lig.pdbqt", "my_lig.sdf"}
+        and j["change_log"]
+        and "change log" in j["change_log_text"]
+    )
     assert base64.b64decode(j["files"]["my_lig.pdbqt"]["content_b64"]).startswith(b"REMARK")
     z = c.post("/dockprep/ligands?bundle=zip", json={"smiles": "CCO", "n_conformers": 1})
     assert z.headers["content-type"] == "application/zip"
@@ -84,7 +88,10 @@ def test_proteins_by_pdb_id_with_mock_and_upload(pdb_bytes):
     j = r.json()
     assert j["report"]["method_class"] == "xray" and "receptor.pdbqt" in j["files"]
     assert sum(1 for e in j["change_log"] if e["action"] == "water removed") == 12
-    r2 = c.post("/dockprep/proteins?bundle=zip", json={"file_b64": b64(pdb_bytes), "filename": "../../x.pdb", "add_hydrogens": False})
+    r2 = c.post(
+        "/dockprep/proteins?bundle=zip",
+        json={"file_b64": b64(pdb_bytes), "filename": "../../x.pdb", "add_hydrogens": False},
+    )
     assert r2.status_code == 200
     names = zipfile.ZipFile(io.BytesIO(r2.content)).namelist()
     assert all(".." not in n and "/" not in n for n in names)
@@ -113,17 +120,36 @@ def test_fetch_disabled_by_default(monkeypatch):
 
 def test_sites_endpoint_with_vina_and_gnina_configs(pdb_bytes):
     c = TestClient(_app())
-    r = c.post("/dockprep/sites", json={"file_b64": b64(pdb_bytes), "modes": ["ligand", "literature"], "engine": "vina", "exhaustiveness": 16})
+    r = c.post(
+        "/dockprep/sites",
+        json={
+            "file_b64": b64(pdb_bytes),
+            "modes": ["ligand", "literature"],
+            "engine": "vina",
+            "exhaustiveness": 16,
+        },
+    )
     assert r.status_code == 200, r.text
     j = r.json()
     vina = base64.b64decode(j["files"]["vina.conf"]["content_b64"]).decode()
     assert "exhaustiveness = 16" in vina and "center_x" in vina and "box.txt" in j["files"]
     site = j["sites"][0]
     assert f"center_x = {site['center'][0]:.3f}" in vina
-    g = c.post("/dockprep/sites", json={"file_b64": b64(pdb_bytes), "modes": ["ligand"], "engine": "gnina", "cnn_scoring": True}).json()
+    g = c.post(
+        "/dockprep/sites",
+        json={"file_b64": b64(pdb_bytes), "modes": ["ligand"], "engine": "gnina", "cnn_scoring": True},
+    ).json()
     assert "cnn_scoring = rescore" in base64.b64decode(g["files"]["gnina.conf"]["content_b64"]).decode()
-    assert c.post("/dockprep/sites", json={"file_b64": b64(pdb_bytes), "modes": ["nonsense"]}).status_code == 422
-    assert c.post("/dockprep/sites", json={"file_b64": b64(pdb_bytes), "modes": ["residues"], "residues": ["A:99999"]}).status_code == 422
+    assert (
+        c.post("/dockprep/sites", json={"file_b64": b64(pdb_bytes), "modes": ["nonsense"]}).status_code == 422
+    )
+    assert (
+        c.post(
+            "/dockprep/sites",
+            json={"file_b64": b64(pdb_bytes), "modes": ["residues"], "residues": ["A:99999"]},
+        ).status_code
+        == 422
+    )
 
 
 def test_error_bodies_do_not_echo_input():
