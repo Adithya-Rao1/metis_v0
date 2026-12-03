@@ -1,5 +1,6 @@
 """Wave 3 red-team (Agent 10), durable jobs: cross-user access, structure leakage into rows/logs, quota, orphans and restart
 reaping, and what a second API process does to live jobs. xfail(strict=True) = real defect; see private/qa_wave3.md."""
+
 from __future__ import annotations
 
 import json
@@ -13,7 +14,7 @@ from w2stack import Cl
 
 from backend.jobs.queue import InProcessJobQueue, QuotaExceeded
 
-SMILES = "CCOC(=O)C1CCCCC1N(C)C"           # distinctive: must never appear in a job row or a log line
+SMILES = "CCOC(=O)C1CCCCC1N(C)C"  # distinctive: must never appear in a job row or a log line
 
 
 def defect(fid, sev, msg):
@@ -73,7 +74,11 @@ def test_other_users_get_404_for_a_job_and_cannot_attach_jobs_to_it(mk3, queues,
     assert a.get(f"/jobs/{jid}").json()["state"] == "done"
     miss = b.get(f"/jobs/{jid}")
     nonexistent = b.get(f"/jobs/{uuid.uuid4()}")
-    assert (miss.status_code, miss.json()) == (nonexistent.status_code, nonexistent.json()) == (404, {"detail": "not found"})
+    assert (
+        (miss.status_code, miss.json())
+        == (nonexistent.status_code, nonexistent.json())
+        == (404, {"detail": "not found"})
+    )
     assert b.post(f"/projects/{pa}/predict", {"endpoints": ["logd"], "ensemble_n": 5}).status_code == 404
     # restart: a fresh queue on the same database still answers the owner, never the other user
     q2 = queues()
@@ -100,19 +105,34 @@ def test_failed_job_stores_and_shows_the_exception_class_only(mk3, queues, su3, 
         j = a.get(f"/jobs/{jid}").json()
         q2 = queues()
         again = q2.get(ua, uuid.UUID(jid))
-    assert j["state"] == "failed" and j["error"] == "job failed (ValueError)" and again.error == "job failed (ValueError)"
+    assert (
+        j["state"] == "failed"
+        and j["error"] == "job failed (ValueError)"
+        and again.error == "job failed (ValueError)"
+    )
     row = su3.execute("select to_jsonb(j) from job j").fetchone()[0]
-    blob = json.dumps(row) + json.dumps(j) + "\n".join(f"{x.name} {x.getMessage()} {x.exc_text or ''}" for x in caplog.records)
+    blob = (
+        json.dumps(row)
+        + json.dumps(j)
+        + "\n".join(f"{x.name} {x.getMessage()} {x.exc_text or ''}" for x in caplog.records)
+    )
     for secret in (SMILES, canon, "featurise"):
         assert secret not in blob
     assert row["error_code"] == "job_failed_ValueError" and len(row["error_code"]) <= 64
 
 
 def test_job_table_has_no_free_text_column_that_could_hold_a_structure(su3):
-    cols = su3.execute("select column_name, data_type from information_schema.columns where table_name = 'job'").fetchall()
+    cols = su3.execute(
+        "select column_name, data_type from information_schema.columns where table_name = 'job'"
+    ).fetchall()
     text_cols = {c for c, t in cols if t in ("text", "character varying", "jsonb", "json")}
     assert text_cols == {"kind", "state", "error_code"}
-    cks = " ".join(r[0] for r in su3.execute("select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'job'::regclass and contype = 'c'").fetchall())
+    cks = " ".join(
+        r[0]
+        for r in su3.execute(
+            "select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'job'::regclass and contype = 'c'"
+        ).fetchall()
+    )
     assert "length(error_code) <= 64" in cks
 
 
@@ -128,7 +148,7 @@ def test_quota_is_counted_from_the_database_per_user_and_survives_a_new_queue(mk
             q.submit(ua, pa, 1, 1.0, g, max_active=2)
         with pytest.raises(QuotaExceeded):
             q.submit(ua, pa, 1, 1.0, gates[2], max_active=2)
-        q.submit(ub, pb, 1, 1.0, gates[2], max_active=2)                    # the other user has their own allowance
+        q.submit(ub, pb, 1, 1.0, gates[2], max_active=2)  # the other user has their own allowance
         # a second queue object sees the same two active rows in the database (live in THIS process, so they are not reaped)
         q_same_process_view = q
         with pytest.raises(QuotaExceeded):
@@ -138,16 +158,19 @@ def test_quota_is_counted_from_the_database_per_user_and_survives_a_new_queue(mk
             g.release.set()
     for jid in list(q._futures):
         q.wait(jid)
-    assert q.submit(ua, pa, 1, 1.0, lambda p: None, max_active=2)           # finished jobs free the quota
+    assert q.submit(ua, pa, 1, 1.0, lambda p: None, max_active=2)  # finished jobs free the quota
 
 
 def test_rows_left_by_a_dead_process_are_failed_not_counted_and_never_lock_the_owner_out(mk3, queues, su3):
     app = mk3()
     a, ua, pa = user_with_project(app)
     for _ in range(3):
-        su3.execute("insert into job (owner_id, project_id, kind, state) values (%s,%s,'predict','running')", (str(ua), str(pa)))
+        su3.execute(
+            "insert into job (owner_id, project_id, kind, state) values (%s,%s,'predict','running')",
+            (str(ua), str(pa)),
+        )
     q = queues()
-    rec = q.submit(ua, pa, 1, 1.0, lambda p: None, max_active=1)             # would be refused if the orphans counted
+    rec = q.submit(ua, pa, 1, 1.0, lambda p: None, max_active=1)  # would be refused if the orphans counted
     assert rec is not None
     states = [r[0] for r in su3.execute("select error_code from job where state = 'failed'").fetchall()]
     assert states == ["interrupted_by_restart"] * 3
@@ -221,4 +244,6 @@ def test_memory_stays_bounded_while_the_database_keeps_every_finished_job(mk3, q
         q.wait(i)
     q.submit(uid, pid, 1, 1.0, lambda p: None)
     assert len(q._jobs) <= jq.MAX_TRACKED + 1
-    assert q.get(uid, ids[0]) is not None and q.get(uid, ids[0]).state == "done"          # evicted from memory, still readable
+    assert (
+        q.get(uid, ids[0]) is not None and q.get(uid, ids[0]).state == "done"
+    )  # evicted from memory, still readable
