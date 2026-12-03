@@ -1,0 +1,9 @@
+# ML serving stack on CPU, exactly pinned. torch itself is installed FIRST from the PyTorch CPU index by deploy/Dockerfile
+# (pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0), so the resolver sees it as already satisfied here
+# and never pulls the 2+ GB CUDA wheels from PyPI. Keep the torch pin in the Dockerfile and the one below in step.
+# chemprop v2 (ml/train/chemprop_member.py imports `chemprop` data/featurizers/models/nn and `lightning.pytorch`).
+# No repo document records the version the trained models used (ml/README.md only says "chemprop", v2): the owner must confirm
+# against the Lambda training environment before the first real model ships; state_dict loading is version sensitive.
+torch==2.15.0
+chemprop==2.3.1
+lightning==2.6.6
