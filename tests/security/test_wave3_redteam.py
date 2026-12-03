@@ -563,9 +563,13 @@ class TestOperationsDocMatchesCode:
         } & set(env)
         assert "METIS_ACCOUNTS_TRUST_PROXY" in env and "METIS_DATABASE_URL" in env
         assert "METIS_MIGRATION_URL" in compose["services"]["migrate"]["environment"]
-        assert "maintenance" not in str(compose).lower() and re.search(
+        assert (
+            "maintenance" in compose["services"]
+            and "METIS_SECRET_KEY" not in compose["services"]["maintenance"]["environment"]
+        )
+        assert not re.search(
             r"\*\*not\*\* defined in `deploy/docker-compose.yml` yet", DOC
-        )  # the doc says so while true
+        )  # the doc matches compose
 
     def test_nothing_in_the_backend_uses_redis_as_the_doc_says(self):
         assert not re.search(r"^\s*(import|from)\s+redis\b|redis\.Redis|aioredis", _code_text(), re.M)
