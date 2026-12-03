@@ -5,6 +5,7 @@ Job ids are random hex, never user input, and every path is built from ids this 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -16,6 +17,8 @@ from pathlib import Path
 from .limits import RETENTION_DAYS, STALE_AFTER_S
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
+
+log = logging.getLogger("metis.mdprep")
 
 
 def is_job_id(jid: str) -> bool:
@@ -153,4 +156,41 @@ def purge_old(now: float | None = None) -> int:
                 n += 1
         except (OSError, ValueError, KeyError, TypeError):
             continue
+    return n
+
+
+def delete_owner(owner: str) -> int:
+    """Account deletion: stop the user's running simulations and remove all their job folders. Returns how many job
+    folders were removed. Only a real <root>/<owner hex> directory is touched (never a symlink or anything outside
+    the root); a folder that cannot be removed now is left for the retention purge and reported by class name only."""
+    oid = owner.replace("-", "")
+    if not _ID.match(oid):
+        raise ValueError("owner id is not a uuid")
+    base = Path(os.environ.get("METIS_MD_ROOT") or Path(tempfile.gettempdir()) / "metis_md")
+    od = base / oid
+    if not _is_real_dir(base) or not _is_real_dir(od):
+        return 0
+    from . import simulation
+
+    jobs = [d for d in od.iterdir() if _ID.match(d.name) and _is_real_dir(d)]
+    for d in jobs:
+        try:
+            if simulation._running(d):
+                simulation.stop(d)
+        except Exception as exc:  # noqa: BLE001 - best effort: the folder is removed below either way
+            log.warning("mdprep stop at account deletion failed (%s)", type(exc).__name__)
+    n = len(jobs)
+    for attempt in (1, 2):
+        try:
+            shutil.rmtree(od)
+            return n
+        except FileNotFoundError:
+            return n
+        except OSError as exc:
+            if attempt == 2:
+                log.error(
+                    "mdprep owner folder not fully removed at account deletion (%s)", type(exc).__name__
+                )
+                return 0
+            time.sleep(1.0)  # a stopped simulation may still be flushing its checkpoint
     return n
