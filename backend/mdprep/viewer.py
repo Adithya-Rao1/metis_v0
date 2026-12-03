@@ -1,5 +1,6 @@
 """Export a light trajectory for the in-browser 3D viewer: protein + ligand heavy atoms (no water), made whole, fitted onto the
 starting structure, written as a multi-model PDB with the PDB's own residue numbers and chain letters. Frame 0 is the starting pose."""
+
 from __future__ import annotations
 
 import json
