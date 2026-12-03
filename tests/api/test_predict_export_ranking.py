@@ -1,11 +1,11 @@
 import uuid
 
 import pytest
+from api_support import H
 
 from backend.exports.formats import disclaimer
 from backend.schemas.contracts import Prediction
 from backend.schemas.interfaces import PredictionDetail
-from api_support import H
 
 
 def run_job(client, queue, pid, who="a", **body):
@@ -118,8 +118,9 @@ def test_uncertainty_detail(client, queue, loaded):
 
 
 def test_uncertainty_409_when_model_version_changed(client, queue, app, loaded):
-    from backend.jobs import deps
     from api_support import FakeRegistry
+
+    from backend.jobs import deps
 
     pid, _ = loaded
     _, job = run_job(client, queue, pid)
@@ -257,8 +258,9 @@ def test_ranking_endpoint(client, queue, loaded):
 
 
 def test_ranking_needs_median_width(client, queue, app, loaded):
-    from backend.jobs import deps
     from api_support import FakeRegistry
+
+    from backend.jobs import deps
 
     pid, _ = loaded
     run_job(client, queue, pid, endpoints=["logd"])
@@ -283,8 +285,9 @@ def test_ranking_config_none_before_first_put(client, project):
 
 
 def test_ranking_reads_card_field_by_n(client, queue, app, loaded):
-    from backend.jobs import deps
     from api_support import FakeRegistry
+
+    from backend.jobs import deps
 
     pid, _ = loaded
     run_job(client, queue, pid, endpoints=["logd"], ensemble_n=5)
@@ -311,8 +314,9 @@ def test_ranking_reads_card_field_by_n(client, queue, app, loaded):
 
 
 def test_ranking_uses_each_predictions_own_n(client, queue, app, loaded):
-    from backend.jobs import deps
     from api_support import FakeRegistry
+
+    from backend.jobs import deps
 
     pid, comps = loaded
     run_job(client, queue, pid, endpoints=["logd"], ensemble_n=3)
@@ -330,8 +334,10 @@ def test_ranking_uses_each_predictions_own_n(client, queue, app, loaded):
 
 def test_ranking_flags_stale_model_version(client, queue, app, loaded):
     import uuid as _u
-    from backend.jobs import deps
+
     from api_support import FakeRegistry
+
+    from backend.jobs import deps
 
     pid, _ = loaded
     run_job(client, queue, pid, endpoints=["logd"])
@@ -349,9 +355,11 @@ def test_ranking_flags_stale_model_version(client, queue, app, loaded):
 
 def test_per_user_job_quota_429(client, app, loaded):
     import threading
+
+    from api_support import FakeRegistry
+
     from backend.jobs import deps
     from backend.jobs.queue import MAX_ACTIVE_PER_USER, InProcessJobQueue
-    from api_support import FakeRegistry
 
     pid, _ = loaded
     ev = threading.Event()
@@ -377,6 +385,7 @@ def test_per_user_job_quota_429(client, app, loaded):
 def test_job_queue_evicts_finished_behind_unfinished():
     import threading
     import uuid as _u
+
     from backend.jobs.queue import MAX_TRACKED, InProcessJobQueue
 
     q, ev, u, p = InProcessJobQueue(max_workers=2), threading.Event(), _u.uuid4(), _u.uuid4()
