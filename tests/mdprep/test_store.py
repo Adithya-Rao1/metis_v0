@@ -47,13 +47,18 @@ def test_count_active_counts_queued_and_running_only():
     assert store.count_active(str(uuid4())) == 0
 
 
-def test_purge_removes_only_finished_old_jobs():
+def test_purge_removes_old_finished_jobs_and_old_abandoned_ones_only():
     o = str(uuid4())
     _, old_done = store.new_job(o, "prepare", {})
     _, old_running = store.new_job(o, "prepare", {})
+    _, recent_running = store.new_job(o, "prepare", {})
     _, new_done = store.new_job(o, "prepare", {})
     store.update_meta(old_done, state="done", created=time.time() - 30 * 86400)
-    store.update_meta(old_running, state="running", created=time.time() - 30 * 86400)
+    store.update_meta(
+        old_running, state="running", created=time.time() - 30 * 86400
+    )  # its worker is long gone
+    store.update_meta(recent_running, state="running")
     store.update_meta(new_done, state="done")
-    assert store.purge_old() == 1
-    assert not old_done.exists() and old_running.exists() and new_done.exists()
+    assert store.purge_old() == 2
+    assert not old_done.exists() and not old_running.exists()
+    assert recent_running.exists() and new_done.exists()
