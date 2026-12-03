@@ -58,10 +58,14 @@ def test_alerts_drop_along_mock_path():
 
 def test_weights_change_composite():
     sc = RDKitScorer()
-    a = {"alerts": ObjectiveSpec(weight=5, direction="minimize", low=0, high=2),
-         "logp": ObjectiveSpec(weight=1, direction="range", low=5, high=6)}
-    b = {"alerts": ObjectiveSpec(weight=1, direction="minimize", low=0, high=2),
-         "logp": ObjectiveSpec(weight=5, direction="range", low=5, high=6)}
+    a = {
+        "alerts": ObjectiveSpec(weight=5, direction="minimize", low=0, high=2),
+        "logp": ObjectiveSpec(weight=1, direction="range", low=5, high=6),
+    }
+    b = {
+        "alerts": ObjectiveSpec(weight=1, direction="minimize", low=0, high=2),
+        "logp": ObjectiveSpec(weight=5, direction="range", low=5, high=6),
+    }
     assert sc.score(SEED, cfg(objectives=a)).composite != sc.score(SEED, cfg(objectives=b)).composite
 
 
@@ -75,10 +79,16 @@ def test_presets_valid_and_sa_reported():
 
 
 def test_speed():
-    mols = ["CC(C)Cc1ccc(cc1)C(C)C(=O)O", "CN1CCC[C@H]1c1cccnc1", "COc1ccc2[nH]cc(CCNC(C)=O)c2c1",
-            "CC(=O)Nc1ccc(O)cc1", "O=C(Nc1ccccc1)c1ccc(cc1)S(=O)(=O)N1CCCC1",
-            "CCN(CC)C(=O)c1cccc(Cn2cnc3ccccc32)c1", "Cc1ccc(cc1)S(=O)(=O)Nc1nccs1",
-            "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1"]
+    mols = [
+        "CC(C)Cc1ccc(cc1)C(C)C(=O)O",
+        "CN1CCC[C@H]1c1cccnc1",
+        "COc1ccc2[nH]cc(CCNC(C)=O)c2c1",
+        "CC(=O)Nc1ccc(O)cc1",
+        "O=C(Nc1ccccc1)c1ccc(cc1)S(=O)(=O)N1CCCC1",
+        "CCN(CC)C(=O)c1cccc(Cn2cnc3ccccc32)c1",
+        "Cc1ccc(cc1)S(=O)(=O)Nc1nccs1",
+        "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1",
+    ]
     sc = RDKitScorer()
     c = cfg()
     ts = []
