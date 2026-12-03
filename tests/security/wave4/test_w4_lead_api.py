@@ -4,6 +4,7 @@ concurrency, cross-user isolation of poses and adapt jobs, log hygiene, and what
 
 Convention: `xfail(strict=True, reason="F-xxx SEV: ...")` = reproducible defect (a hard failure once fixed: remove the marker then);
 unmarked = a protection that holds."""
+
 from __future__ import annotations
 
 import json
@@ -22,14 +23,37 @@ from fastapi.testclient import TestClient
 from leadstudio.server import stages
 
 EXPECTED_OPS = {
-    "DELETE /lead/api/runs/{run_id}", "DELETE /lead/library/manual/{sid}", "DELETE /lead/library/runs/{run_id}", "DELETE /lead/profiles/{pid}",
-    "GET /lead/api/adapt/jobs/{job_id}", "GET /lead/api/data/{path}", "GET /lead/api/health", "GET /lead/api/manual/applicable",
-    "GET /lead/api/manual/sessions/{session_id}/export", "GET /lead/api/poses/{job_id}", "GET /lead/api/presets",
-    "GET /lead/api/runs/{run_id}/events", "GET /lead/api/targets", "GET /lead/api/targets/{target_id}", "GET /lead/library/manual",
-    "GET /lead/library/manual/{sid}", "GET /lead/library/runs", "GET /lead/library/runs/{run_id}", "GET /lead/profiles",
-    "GET /lead/profiles/{pid}", "POST /lead/api/adapt/jobs", "POST /lead/api/manual/preview", "POST /lead/api/manual/sessions",
-    "POST /lead/api/manual/sessions/{session_id}/steps", "POST /lead/api/molecules/validate", "POST /lead/api/poses", "POST /lead/api/runs",
-    "POST /lead/library/manual", "POST /lead/library/runs", "POST /lead/profiles", "POST /lead/profiles/check-smarts",
+    "DELETE /lead/api/runs/{run_id}",
+    "DELETE /lead/library/manual/{sid}",
+    "DELETE /lead/library/runs/{run_id}",
+    "DELETE /lead/profiles/{pid}",
+    "GET /lead/api/adapt/jobs/{job_id}",
+    "GET /lead/api/data/{path}",
+    "GET /lead/api/health",
+    "GET /lead/api/manual/applicable",
+    "GET /lead/api/manual/sessions/{session_id}/export",
+    "GET /lead/api/poses/{job_id}",
+    "GET /lead/api/presets",
+    "GET /lead/api/runs/{run_id}/events",
+    "GET /lead/api/targets",
+    "GET /lead/api/targets/{target_id}",
+    "GET /lead/library/manual",
+    "GET /lead/library/manual/{sid}",
+    "GET /lead/library/runs",
+    "GET /lead/library/runs/{run_id}",
+    "GET /lead/profiles",
+    "GET /lead/profiles/{pid}",
+    "POST /lead/api/adapt/jobs",
+    "POST /lead/api/manual/preview",
+    "POST /lead/api/manual/sessions",
+    "POST /lead/api/manual/sessions/{session_id}/steps",
+    "POST /lead/api/molecules/validate",
+    "POST /lead/api/poses",
+    "POST /lead/api/runs",
+    "POST /lead/library/manual",
+    "POST /lead/library/runs",
+    "POST /lead/profiles",
+    "POST /lead/profiles/check-smarts",
     "PUT /lead/profiles/{pid}",
 }
 
@@ -56,7 +80,14 @@ def test_anonymous_gets_nothing_on_any_path_variant_of_any_route(lead):
     """Trailing slash, doubled slash, case, dot segments, HEAD/OPTIONS/TRACE: the session check sits in front of every variant."""
     seen = 0
     for m, _p0, url in ops(lead):
-        variants = [url, url + "/", "/" + url, url.replace("/lead/", "/LEAD/"), url.replace("/lead/", "/lead/./"), url.replace("/lead/", "/x/../lead/")]
+        variants = [
+            url,
+            url + "/",
+            "/" + url,
+            url.replace("/lead/", "/LEAD/"),
+            url.replace("/lead/", "/lead/./"),
+            url.replace("/lead/", "/x/../lead/"),
+        ]
         for v in variants:
             for method in {m, "HEAD", "OPTIONS", "TRACE", "PATCH"}:
                 status, body, exc = raw_asgi(lead, method, v, [])
@@ -81,22 +112,61 @@ def test_a_session_cookie_for_a_logged_out_user_opens_nothing(lead):
 # ============================================================================================ structure-file route
 LEGIT = "/lead/api/data/structures/egfr.pdb"
 TRAVERSAL = [
-    "../../../../../etc/passwd", "structures/../../../../../etc/passwd", "structures/../../../backend/main.py", "structures/../targets/egfr.json",
-    "structures/../../loader.py", "structures/./../loader.py", "structures//egfr.pdb/", "structures/egfr.pdb/", "structures/egfr.pdb\x00.json",
-    "structures/egfr.pdb\x00", "structures\\..\\loader.py", "structures/..\\loader.py", "/etc/passwd", "//etc/passwd", "structures/.hidden.pdb",
-    "structures/.git/config", ".git/config", "structures/%2e%2e/loader.py", "structures/．．/loader.py", "structures/..%2floader.py",
-    "structures/egfr.py", "structures/egfr.pdb.py", "targets/egfr.json", "structures/", "structures", "", ".", "..", "structures/..",
-    "structures/egfr.pdb/../../loader.py", "structures/‮/egfr.pdb", "structures/egfr.pdb:stream", "structures/egfr.pdb%", "structures/ egfr.pdb",
-    "structures/egfr.pdb ", "structures/" + "a" * 190 + ".pdb", "structures/" + "../" * 60 + "etc/passwd",
+    "../../../../../etc/passwd",
+    "structures/../../../../../etc/passwd",
+    "structures/../../../backend/main.py",
+    "structures/../targets/egfr.json",
+    "structures/../../loader.py",
+    "structures/./../loader.py",
+    "structures//egfr.pdb/",
+    "structures/egfr.pdb/",
+    "structures/egfr.pdb\x00.json",
+    "structures/egfr.pdb\x00",
+    "structures\\..\\loader.py",
+    "structures/..\\loader.py",
+    "/etc/passwd",
+    "//etc/passwd",
+    "structures/.hidden.pdb",
+    "structures/.git/config",
+    ".git/config",
+    "structures/%2e%2e/loader.py",
+    "structures/．．/loader.py",
+    "structures/..%2floader.py",
+    "structures/egfr.py",
+    "structures/egfr.pdb.py",
+    "targets/egfr.json",
+    "structures/",
+    "structures",
+    "",
+    ".",
+    "..",
+    "structures/..",
+    "structures/egfr.pdb/../../loader.py",
+    "structures/‮/egfr.pdb",
+    "structures/egfr.pdb:stream",
+    "structures/egfr.pdb%",
+    "structures/ egfr.pdb",
+    "structures/egfr.pdb ",
+    "structures/" + "a" * 190 + ".pdb",
+    "structures/" + "../" * 60 + "etc/passwd",
 ]
 
 
 def test_the_structure_route_serves_the_bundled_structure_and_only_that_kind_of_file(lead):
     c = signed_in(lead)
     r = c.get(LEGIT)
-    assert r.status_code == 200 and r.text.startswith("REMARK") and r.headers["content-type"].startswith("text/plain")
-    assert c.get("/lead/api/data/egfr.pdb").status_code == 200       # the documented short form (the loader's structure_url has the prefix)
-    assert c.get("/lead/api/data/structures/egfr.pdb", headers={"Range": "bytes=0-9"}).status_code in (200, 206)
+    assert (
+        r.status_code == 200
+        and r.text.startswith("REMARK")
+        and r.headers["content-type"].startswith("text/plain")
+    )
+    assert (
+        c.get("/lead/api/data/egfr.pdb").status_code == 200
+    )  # the documented short form (the loader's structure_url has the prefix)
+    assert c.get("/lead/api/data/structures/egfr.pdb", headers={"Range": "bytes=0-9"}).status_code in (
+        200,
+        206,
+    )
 
 
 @pytest.mark.parametrize("rel", TRAVERSAL)
@@ -125,9 +195,31 @@ def test_resolve_data_path_refuses_symlinks_directories_and_hidden_files(tmp_pat
     (root / "meta.json").write_text("{}")
     monkeypatch.setenv("STUDIO_STRUCTURES_DIR", str(root))
     ok = lambda rel: stages.resolve_data_path(rel) is not None  # noqa: E731
-    assert ok("ok.pdb") and ok("structures/ok.pdb") and ok("sub/ok2.sdf") and ok("UP.PDB") and ok("link_inside.pdb") and ok("meta.json")
-    for bad in ("link_out.pdb", "linkdir/secret.pdb", "linkdir/secret.json", ".hid.pdb", "dir.pdb", "note.txt", "../outside/secret.pdb",
-                "sub/../../outside/secret.pdb", "ok.pdb\x00", "nope.pdb", "", "/ok.pdb", "sub\\ok2.sdf", "structures/.", "sub//ok2.sdf"):
+    assert (
+        ok("ok.pdb")
+        and ok("structures/ok.pdb")
+        and ok("sub/ok2.sdf")
+        and ok("UP.PDB")
+        and ok("link_inside.pdb")
+        and ok("meta.json")
+    )
+    for bad in (
+        "link_out.pdb",
+        "linkdir/secret.pdb",
+        "linkdir/secret.json",
+        ".hid.pdb",
+        "dir.pdb",
+        "note.txt",
+        "../outside/secret.pdb",
+        "sub/../../outside/secret.pdb",
+        "ok.pdb\x00",
+        "nope.pdb",
+        "",
+        "/ok.pdb",
+        "sub\\ok2.sdf",
+        "structures/.",
+        "sub//ok2.sdf",
+    ):
         assert not ok(bad), bad
 
 
@@ -137,20 +229,42 @@ def _ids(app, c):
     return rid, app.state.lead.mgr
 
 
-@pytest.mark.parametrize("value", [b"", b"abc", b"-1", b"0", b"7", b"99999999", b"123456789012345678901234567890", b" 5", b"5 ", b"1;2", b"1e3",
-                                   b"\x00", b"%s%s%s", b"../..", b"9" * 8000])
+@pytest.mark.parametrize(
+    "value",
+    [
+        b"",
+        b"abc",
+        b"-1",
+        b"0",
+        b"7",
+        b"99999999",
+        b"123456789012345678901234567890",
+        b" 5",
+        b"5 ",
+        b"1;2",
+        b"1e3",
+        b"\x00",
+        b"%s%s%s",
+        b"../..",
+        b"9" * 8000,
+    ],
+)
 def test_last_event_id_values_never_crash_the_stream_route(lead, value):
     c = signed_in(lead)
     rid, mgr = _ids(lead, c)
-    status, body, exc = raw_asgi(lead, "GET", f"/lead/api/runs/{rid}/events", [cookie_header(c), (b"last-event-id", value)])
+    status, body, exc = raw_asgi(
+        lead, "GET", f"/lead/api/runs/{rid}/events", [cookie_header(c), (b"last-event-id", value)]
+    )
     assert exc is None and status == 200 and body.startswith(b"retry: 3000")
-    assert mgr._streams == {}                                  # the slot of a finished stream is released
+    assert mgr._streams == {}  # the slot of a finished stream is released
 
 
 def test_a_malformed_last_event_id_neither_500s_nor_leaks_a_stream_slot(lead):
     c = signed_in(lead)
     rid, mgr = _ids(lead, c)
-    status, _body, _exc = raw_asgi(lead, "GET", f"/lead/api/runs/{rid}/events", [cookie_header(c), (b"last-event-id", b"\xb2")])
+    status, _body, _exc = raw_asgi(
+        lead, "GET", f"/lead/api/runs/{rid}/events", [cookie_header(c), (b"last-event-id", b"\xb2")]
+    )
     leaked = sum(mgr._streams.values())
     assert status != 500 and leaked == 0
 
@@ -161,10 +275,10 @@ def test_the_per_user_stream_cap_holds_and_slots_are_returned(lead):
     uid = c.uid
     assert [mgr.open_stream(uid) for _ in range(5)] == [True] * 4 + [False]
     other = uuid.uuid4()
-    assert mgr.open_stream(other)                            # another user is unaffected
+    assert mgr.open_stream(other)  # another user is unaffected
     for _ in range(4):
         mgr.close_stream(uid)
-    mgr.close_stream(uid)                                    # extra close never goes negative
+    mgr.close_stream(uid)  # extra close never goes negative
     assert mgr._streams.get(uid, 0) == 0 and mgr.open_stream(uid)
 
 
@@ -181,13 +295,35 @@ def test_control_characters_in_a_profile_name_are_a_422_not_a_500(lead):
 
 def test_profile_name_rules_that_hold(lead):
     c = signed_in(lead)
-    for nm, code in (("", 422), ("   ", 422), ("x" * 81, 422), ("ok name", 201), ("<img src=x onerror=1>", 201), ("a‮b", 201)):
+    for nm, code in (
+        ("", 422),
+        ("   ", 422),
+        ("x" * 81, 422),
+        ("ok name", 201),
+        ("<img src=x onerror=1>", 201),
+        ("a‮b", 201),
+    ):
         assert c.post("/lead/profiles", {"name": nm}).status_code == code, repr(nm)
-    raw = c.http.post("/lead/profiles", content=b'{"name":"x","objectives":{"qed":{"weight":NaN}}}', headers={**c.h(), "content-type": "application/json"})
+    raw = c.http.post(
+        "/lead/profiles",
+        content=b'{"name":"x","objectives":{"qed":{"weight":NaN}}}',
+        headers={**c.h(), "content-type": "application/json"},
+    )
     assert raw.status_code == 422 and "Traceback" not in raw.text
-    for body in ({"name": "x", "avoid_smarts": ["((("]}, {"name": "x", "avoid_smarts": ["C"] * 21}, {"name": "x", "avoid_smarts": ["C" * 201]},
-                 {"name": "x", "edit_allowlist": ["no_such_edit"]}, {"name": "x", "objectives": {"qed": {"weight": 11}}},
-                 {"name": "x", "objectives": {"k" * 41: {"weight": 1}}}, {"name": "x", "avoid_smarts": [""]}, {"name": "x", "avoid_smarts": [5]}, ["x"], "x", 5, None):
+    for body in (
+        {"name": "x", "avoid_smarts": ["((("]},
+        {"name": "x", "avoid_smarts": ["C"] * 21},
+        {"name": "x", "avoid_smarts": ["C" * 201]},
+        {"name": "x", "edit_allowlist": ["no_such_edit"]},
+        {"name": "x", "objectives": {"qed": {"weight": 11}}},
+        {"name": "x", "objectives": {"k" * 41: {"weight": 1}}},
+        {"name": "x", "avoid_smarts": [""]},
+        {"name": "x", "avoid_smarts": [5]},
+        ["x"],
+        "x",
+        5,
+        None,
+    ):
         r = c.post("/lead/profiles", body)
         assert r.status_code == 422, (body, r.status_code)
         assert "Traceback" not in r.text
@@ -195,7 +331,11 @@ def test_profile_name_rules_that_hold(lead):
 
 def _events(c, run_json_patch=None):
     rid = c.post("/lead/api/runs", {"seed_smiles": NITRO}).json()["run_id"]
-    evs = [json.loads(ln[6:]) for ln in c.get(f"/lead/api/runs/{rid}/events").text.splitlines() if ln.startswith("data: ")]
+    evs = [
+        json.loads(ln[6:])
+        for ln in c.get(f"/lead/api/runs/{rid}/events").text.splitlines()
+        if ln.startswith("data: ")
+    ]
     if run_json_patch:
         for e in evs:
             if e["type"] == "run_start":
@@ -214,9 +354,16 @@ def test_library_inputs_that_must_be_refused_are_refused(lead):
     c = signed_in(lead)
     evs = _events(c)
     assert c.post("/lead/library/runs", {"events": evs}).status_code == 201
-    for body in ({"events": []}, {"events": evs[:1] * 5001}, {"events": [{"type": "run_start", "run_id": "r", "seq": 0, "payload": {"config": 1}}]},
-                 {"events": evs, "stage": "manual"}, {"events": evs, "title": "t" * 121}, {"events": evs, "target_id": "a b"}, {"events": evs, "extra": 1},
-                 {"events": [{"type": "nope", "run_id": "r", "seq": 0, "payload": {}}]}):
+    for body in (
+        {"events": []},
+        {"events": evs[:1] * 5001},
+        {"events": [{"type": "run_start", "run_id": "r", "seq": 0, "payload": {"config": 1}}]},
+        {"events": evs, "stage": "manual"},
+        {"events": evs, "title": "t" * 121},
+        {"events": evs, "target_id": "a b"},
+        {"events": evs, "extra": 1},
+        {"events": [{"type": "nope", "run_id": "r", "seq": 0, "payload": {}}]},
+    ):
         r = c.post("/lead/library/runs", body)
         assert r.status_code in (413, 422), (list(body), r.status_code)
     title_ctl = c.post("/lead/library/runs", {"events": evs, "title": "a\x00b\nc"})
@@ -224,16 +371,29 @@ def test_library_inputs_that_must_be_refused_are_refused(lead):
     big = json.loads(json.dumps(evs))
     big[0]["payload"]["seed_molblock"] = "A" * 1_600_000
     assert c.post("/lead/library/runs", {"events": big}).status_code in (413, 422)
-    huge = c.http.post("/lead/library/runs", content=b'{"events":[' + b"0," * 1_100_000 + b"0]}",
-                       headers={**c.h(), "content-type": "application/json"})
-    assert huge.status_code == 413                             # the app-wide 2 MB body guard
-    for step in ({"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x y", "site": [0]}, {"parent_smiles": "CCO", "child_smiles": "(((", "edit_id": "x", "site": [0]},
-                 {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [-1]}, {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [10_001]},
-                 {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": list(range(65))},
-                 {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [0], "reward": 1e7}):
+    huge = c.http.post(
+        "/lead/library/runs",
+        content=b'{"events":[' + b"0," * 1_100_000 + b"0]}",
+        headers={**c.h(), "content-type": "application/json"},
+    )
+    assert huge.status_code == 413  # the app-wide 2 MB body guard
+    for step in (
+        {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x y", "site": [0]},
+        {"parent_smiles": "CCO", "child_smiles": "(((", "edit_id": "x", "site": [0]},
+        {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [-1]},
+        {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [10_001]},
+        {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": list(range(65))},
+        {"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [0], "reward": 1e7},
+    ):
         r = c.post("/lead/library/manual", {"steps": [step]})
         assert r.status_code == 422, (step, r.status_code)
-    assert c.post("/lead/library/manual", {"steps": [{"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [0]}] * 501}).status_code == 422
+    assert (
+        c.post(
+            "/lead/library/manual",
+            {"steps": [{"parent_smiles": "CCO", "child_smiles": "CCN", "edit_id": "x", "site": [0]}] * 501},
+        ).status_code
+        == 422
+    )
     assert c.post("/lead/library/manual", {"jsonl": "not json\n"}).status_code == 422
     assert c.post("/lead/library/manual", {"jsonl": "\n" * 10}).status_code == 422
     assert c.post("/lead/library/manual", {"steps": [], "jsonl": None}).status_code == 422
@@ -242,9 +402,24 @@ def test_library_inputs_that_must_be_refused_are_refused(lead):
 def test_molecule_inputs_that_are_hostile_are_refused_quickly(lead):
     c = signed_in(lead)
     t0 = time.monotonic()
-    cases = [{"smiles": "C" * 2000}, {"smiles": "c1ccccc1" * 250}, {"smiles": "C" * 2001}, {"smiles": "C\nC"}, {"smiles": "C C"}, {"smiles": "\x00"},
-             {"smiles": "[U+]" * 100}, {"smiles": "C%99" * 400}, {"molfile": "A" * 150_001}, {"molfile": "\n\n\n  0  0\nM  END\n"}, {"molfile": "x\x00M  END"},
-             {"smiles": ""}, {}, {"smiles": None, "molfile": None}, {"smiles": "[H][H]"}, {"smiles": "C" * 61}]
+    cases = [
+        {"smiles": "C" * 2000},
+        {"smiles": "c1ccccc1" * 250},
+        {"smiles": "C" * 2001},
+        {"smiles": "C\nC"},
+        {"smiles": "C C"},
+        {"smiles": "\x00"},
+        {"smiles": "[U+]" * 100},
+        {"smiles": "C%99" * 400},
+        {"molfile": "A" * 150_001},
+        {"molfile": "\n\n\n  0  0\nM  END\n"},
+        {"molfile": "x\x00M  END"},
+        {"smiles": ""},
+        {},
+        {"smiles": None, "molfile": None},
+        {"smiles": "[H][H]"},
+        {"smiles": "C" * 61},
+    ]
     for body in cases:
         r = c.post("/lead/api/molecules/validate", body)
         assert r.status_code in (200, 422), (list(body), r.status_code)
@@ -253,16 +428,31 @@ def test_molecule_inputs_that_are_hostile_are_refused_quickly(lead):
         assert "Traceback" not in r.text
     assert time.monotonic() - t0 < 20
     assert c.post("/lead/api/molecules/validate", {"smiles": NITRO}).json()["ok"] is True
-    raw = c.http.post("/lead/api/runs", content=b'{"seed_smiles":"CCO","policy_guidance":Infinity}', headers={**c.h(), "content-type": "application/json"})
+    raw = c.http.post(
+        "/lead/api/runs",
+        content=b'{"seed_smiles":"CCO","policy_guidance":Infinity}',
+        headers={**c.h(), "content-type": "application/json"},
+    )
     assert raw.status_code == 422
-    for body in ({"seed_smiles": NITRO, "locked_atoms": [10_000]}, {"seed_smiles": NITRO, "locked_atoms": [-1]}, {"seed_smiles": NITRO, "objectives": {"nope": {}}},
-                 {"seed_smiles": NITRO, "adapter_id": "a" * 16}, {"seed_smiles": NITRO, "stage": "manual"}, {"seed_smiles": NITRO, "stage": "binding", "target_id": "egfr"},
-                 {"seed_smiles": NITRO, "profile_id": "not-a-uuid"}, {"seed_smiles": NITRO, "profile_id": str(uuid.uuid4())}, {"seed_smiles": NITRO, "target_id": "../x"},
-                 {"seed_smiles": NITRO, "generations": 0}, {"seed_smiles": NITRO, "population_size": 10**9}):
+    for body in (
+        {"seed_smiles": NITRO, "locked_atoms": [10_000]},
+        {"seed_smiles": NITRO, "locked_atoms": [-1]},
+        {"seed_smiles": NITRO, "objectives": {"nope": {}}},
+        {"seed_smiles": NITRO, "adapter_id": "a" * 16},
+        {"seed_smiles": NITRO, "stage": "manual"},
+        {"seed_smiles": NITRO, "stage": "binding", "target_id": "egfr"},
+        {"seed_smiles": NITRO, "profile_id": "not-a-uuid"},
+        {"seed_smiles": NITRO, "profile_id": str(uuid.uuid4())},
+        {"seed_smiles": NITRO, "target_id": "../x"},
+        {"seed_smiles": NITRO, "generations": 0},
+        {"seed_smiles": NITRO, "population_size": 10**9},
+    ):
         r = c.post("/lead/api/runs", body)
         assert r.status_code in (404, 422, 503), (body, r.status_code)
     for tid in ("egfr\n", "index", "..", "%2e", "x" * 65, "a b"):
-        assert c.get("/lead/api/targets/" + __import__("urllib.parse").parse.quote(tid, safe="")).status_code in (404, 422), tid
+        assert c.get(
+            "/lead/api/targets/" + __import__("urllib.parse").parse.quote(tid, safe="")
+        ).status_code in (404, 422), tid
         assert c.post("/lead/api/poses", {"target_id": tid, "smiles": "CCO"}).status_code in (404, 422), tid
 
 
@@ -281,7 +471,9 @@ def test_the_per_user_profile_cap_holds_under_concurrent_requests(lead, su4):
         codes = list(ex.map(one, range(26)))
     assert codes.count(201) == 20 and set(codes) <= {201, 409, 429}, codes
     assert su4.execute("SELECT count(*) FROM lead_profile").fetchone()[0] == 20
-    assert c.get("/lead/profiles").status_code == 200 and len(c.get("/lead/profiles").json()["profiles"]) == 20
+    assert (
+        c.get("/lead/profiles").status_code == 200 and len(c.get("/lead/profiles").json()["profiles"]) == 20
+    )
 
 
 def test_pose_jobs_belong_to_their_owner(lead):
@@ -303,11 +495,20 @@ def test_adapt_jobs_and_library_sessions_belong_to_their_owner(lead, monkeypatch
 
     a, b = signed_in(lead, "a@example.org"), signed_in(lead, "b@example.org")
     st = lead.state.lead
-    st.engine = object()                                          # "live" for the route's source check
+    st.engine = object()  # "live" for the route's source check
     monkeypatch.setattr(routes.importlib.util, "find_spec", lambda name, *a_, **k: object())
     lead.state.lead_adapt = mgr = JobManager(lambda *a_, **k: {"ok": True})
-    mgr.jobs["jobA"] = {"job_id": "jobA", "owner": str(a.uid), "status": "done", "stage": "done", "progress": 1.0,
-                        "result": {"secret": 1}, "error": None, "payload": None, "created": 0}
+    mgr.jobs["jobA"] = {
+        "job_id": "jobA",
+        "owner": str(a.uid),
+        "status": "done",
+        "stage": "done",
+        "progress": 1.0,
+        "result": {"secret": 1},
+        "error": None,
+        "payload": None,
+        "created": 0,
+    }
     assert a.get("/lead/api/adapt/jobs/jobA").status_code == 200
     assert b.get("/lead/api/adapt/jobs/jobA").status_code == 404
     step = {"parent_smiles": NITRO, "child_smiles": ASPIRIN, "edit_id": "x", "site": [0]}
@@ -316,8 +517,8 @@ def test_adapt_jobs_and_library_sessions_belong_to_their_owner(lead, monkeypatch
     assert b.post("/lead/api/adapt/jobs", {"manual_session_id": str(uuid.uuid4())}).status_code == 404
     assert b.post("/lead/api/adapt/jobs", {"manual_session_id": sid, "transitions": []}).status_code == 422
     assert b.post("/lead/api/adapt/jobs", {}).status_code == 422
-    assert b.post("/lead/api/adapt/jobs", {"transitions": [{}] * 4}).status_code == 422          # below the minimum
-    assert b.post("/lead/api/adapt/jobs", {"transitions": [{}] * 2001}).status_code == 422       # above the cap
+    assert b.post("/lead/api/adapt/jobs", {"transitions": [{}] * 4}).status_code == 422  # below the minimum
+    assert b.post("/lead/api/adapt/jobs", {"transitions": [{}] * 2001}).status_code == 422  # above the cap
     assert b.post("/lead/api/adapt/jobs", {"transitions": [{}] * 5, "extra": 1}).status_code == 422
 
 
@@ -339,35 +540,70 @@ def test_no_structure_name_or_title_reaches_any_log_record(lead, caplog):
     c.post("/lead/api/molecules/validate", {"smiles": secret_smiles})
     c.post("/lead/api/molecules/validate", {"smiles": secret_smiles + "((("})
     rid = c.post("/lead/api/runs", {"seed_smiles": secret_smiles}).json()["run_id"]
-    evs = [json.loads(ln[6:]) for ln in c.get(f"/lead/api/runs/{rid}/events").text.splitlines() if ln.startswith("data: ")]
+    evs = [
+        json.loads(ln[6:])
+        for ln in c.get(f"/lead/api/runs/{rid}/events").text.splitlines()
+        if ln.startswith("data: ")
+    ]
     c.get("/lead/api/manual/applicable", params={"smiles": secret_smiles})
     c.post("/lead/api/manual/preview", {"smiles": secret_smiles, "edit_id": "nope", "site": [0]})
     sess = c.post("/lead/api/manual/sessions", {"seed_smiles": secret_smiles}).json()["session_id"]
-    c.post(f"/lead/api/manual/sessions/{sess}/steps", {"parent_smiles": secret_smiles, "child_smiles": ASPIRIN, "edit_id": "x", "site": [0]})
+    c.post(
+        f"/lead/api/manual/sessions/{sess}/steps",
+        {"parent_smiles": secret_smiles, "child_smiles": ASPIRIN, "edit_id": "x", "site": [0]},
+    )
     c.post("/lead/api/poses", {"target_id": "egfr", "smiles": secret_smiles})
     c.post("/lead/library/runs", {"events": evs, "title": title})
-    c.post("/lead/library/manual", {"steps": [{"parent_smiles": secret_smiles, "child_smiles": ASPIRIN, "edit_id": "x", "site": [0]}]})
+    c.post(
+        "/lead/library/manual",
+        {"steps": [{"parent_smiles": secret_smiles, "child_smiles": ASPIRIN, "edit_id": "x", "site": [0]}]},
+    )
     c.post("/lead/profiles", {"name": pname, "avoid_smarts": [marker]})
     c.post("/lead/profiles", {"name": pname, "avoid_smarts": ["(((" + marker]})
     c.post("/lead/profiles/check-smarts", {"patterns": [marker, "((("]})
     text = "\n".join(f"{r.name}|{r.getMessage()}|{r.exc_text or ''}" for r in caplog.records)
     for needle in (marker, secret_smiles, title, pname):
         assert needle not in text, needle
-    assert any(r.name.startswith("leadstudio") for r in caplog.records)      # the logger was live, so the absence above means something
+    assert any(
+        r.name.startswith("leadstudio") for r in caplog.records
+    )  # the logger was live, so the absence above means something
 
 
 def test_a_server_error_body_is_generic(lead):
     c = signed_in(lead)
-    r = c.post("/lead/profiles", {"name": "a\nb"})            # currently a 500 (F-141): whatever the status, the body must not explain
+    r = c.post(
+        "/lead/profiles", {"name": "a\nb"}
+    )  # currently a 500 (F-141): whatever the status, the body must not explain
     assert r.status_code in (201, 422, 500)
-    for needle in ("Traceback", "psycopg", "sqlalchemy", "/Users/", "CheckViolation", "lead_profile", "constraint", "SELECT", "INSERT"):
+    for needle in (
+        "Traceback",
+        "psycopg",
+        "sqlalchemy",
+        "/Users/",
+        "CheckViolation",
+        "lead_profile",
+        "constraint",
+        "SELECT",
+        "INSERT",
+    ):
         assert needle not in r.text
 
 
 def test_health_does_not_expose_paths_urls_or_secrets(lead):
     c = signed_in(lead)
     text = c.get("/lead/api/health").text
-    for needle in ("/Users/", "/home/", "/app/", "postgres", "METIS_", "STUDIO_", "http://", "https://", "password", "secret"):
+    for needle in (
+        "/Users/",
+        "/home/",
+        "/app/",
+        "postgres",
+        "METIS_",
+        "STUDIO_",
+        "http://",
+        "https://",
+        "password",
+        "secret",
+    ):
         assert needle not in text, needle
 
 
@@ -413,8 +649,11 @@ def test_account_deletion_clears_the_users_in_memory_lead_studio_state(lead):
     c.post("/lead/api/poses", {"target_id": "egfr", "smiles": "C#Cc1cccc(Nc2ncnc3cc(OCCOC)c(OCCOC)cc23)c1"})
     assert any(r.owner == uid for r in st.mgr.runs.values()) and st.poses.owners
     assert c.delete("/account/data", {"password": S.PW}).status_code == 200
-    left = (sum(r.owner == uid for r in st.mgr.runs.values()), sum(o == uid for o, _ in st.manual.sessions.items.values()),
-            sum(o == uid for o in st.poses.owners.values()))
+    left = (
+        sum(r.owner == uid for r in st.mgr.runs.values()),
+        sum(o == uid for o, _ in st.manual.sessions.items.values()),
+        sum(o == uid for o in st.poses.owners.values()),
+    )
     assert left == (0, 0, 0), left
 
 
@@ -437,7 +676,7 @@ def test_a_timed_out_run_frees_its_worker():
     class Hung:
         def run(self, run_id, config):
             yield {"type": "run_start", "payload": {}}
-            release.wait(30)                                       # an engine step that does not come back
+            release.wait(30)  # an engine step that does not come back
             yield {"type": "run_end", "payload": {}}
 
     mgr = RunManager(Settings(max_concurrent=1, run_timeout=0.3, per_user_active=5), Hung(), [])
@@ -449,10 +688,10 @@ def test_a_timed_out_run_frees_its_worker():
         deadline = time.monotonic() + 5
         while not r1.finished and time.monotonic() < deadline:
             time.sleep(0.05)
-        assert r1.finished                                         # the timeout fired
+        assert r1.finished  # the timeout fired
         r2 = mgr.submit(uuid.uuid4(), cfg, "r2")
         time.sleep(1.5)
-        assert r2.status != "queued"                               # a free worker would have started it
+        assert r2.status != "queued"  # a free worker would have started it
     finally:
         release.set()
         mgr.pool.shutdown(wait=True)
@@ -476,11 +715,11 @@ def test_the_run_timeout_and_active_run_limits_hold_for_well_behaved_engines():
     try:
         mgr.submit(u1, cfg, "a")
         with pytest.raises(Rejected) as e1:
-            mgr.submit(u1, cfg, "b")                              # per-user limit
+            mgr.submit(u1, cfg, "b")  # per-user limit
         assert e1.value.status_code == 429
         mgr.submit(u2, cfg, "c")
         with pytest.raises(Rejected) as e2:
-            mgr.submit(u3, cfg, "d")                              # process-wide queue limit
+            mgr.submit(u3, cfg, "d")  # process-wide queue limit
         assert e2.value.status_code == 429 and e2.value.headers["Retry-After"].isdigit()
     finally:
         release.set()
