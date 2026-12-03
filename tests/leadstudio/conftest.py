@@ -16,6 +16,7 @@ from sqlalchemy.engine import make_url
 
 os.environ.setdefault("METIS_SECRET_KEY", "test-only-secret-key-0123456789abcdefghij")
 os.environ["METIS_ENV"] = "test"
+os.environ["METIS_ENABLE_LEAD_STUDIO"] = "1"  # these tests exercise Lead Studio (off by default)
 
 from backend.core.db import make_engine, make_session_factory  # noqa: E402
 from backend.core.migrate import apply_migrations  # noqa: E402
