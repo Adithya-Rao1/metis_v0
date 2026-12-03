@@ -112,7 +112,7 @@ def raw_asgi(app, method: str, path: str, headers: list[tuple[bytes, bytes]], bo
                  "client": ("127.0.0.1", 50000), "server": ("testserver", 443)}
         try:
             await asyncio.wait_for(app(scope, receive, send), timeout=10)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             out["exc"] = "timeout"
         except Exception as exc:  # noqa: BLE001 - the point is to observe it
             out["exc"] = exc
