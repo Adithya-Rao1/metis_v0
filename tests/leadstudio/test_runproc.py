@@ -107,7 +107,7 @@ def test_the_child_gets_no_secrets_and_a_different_pid(fake, managers, monkeypat
     leaked = [k for k in payload["env"] if k.startswith("METIS_") or "SECRET" in k or "KEY" in k or "PASSWORD" in k or "DATABASE" in k]
     assert leaked == [], leaked
     assert set(payload["env"]) <= {"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
-                                   "STUDIO_TEST_FAKE", "SYSTEMROOT", "__CF_USER_TEXT_ENCODING", "LC_CTYPE", "XDG_CACHE_HOME",
+                                   "STUDIO_TEST_FAKE", "SYSTEMROOT", "__CF_USER_TEXT_ENCODING", "XDG_CACHE_HOME",
                                    "OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "HF_HOME", "HF_HUB_OFFLINE",
                                    "TRANSFORMERS_OFFLINE", "TORCH_HOME", "RDBASE"}  # RDBASE is set by RDKit itself
 
@@ -232,7 +232,7 @@ def test_many_stuck_runs_in_a_row_never_exhaust_the_service(fake, managers):
     mgr = managers(run_timeout=0.4, max_concurrent=1)
     for i in range(6):                                      # the old design refused new work after 4 stuck threads
         run = mgr.submit(uuid.uuid4(), CFG, f"k{i}")
-        assert wait(lambda: run.finished), i
+        assert wait(lambda run=run: run.finished), i
     assert wait(lambda: extra_children() == 0, 5)
 
 
