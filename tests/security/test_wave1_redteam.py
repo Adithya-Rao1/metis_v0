@@ -5,6 +5,7 @@ start failing (XPASS-strict) the day it is fixed, so the marker must then be rem
 protections that hold today and must keep holding. Full write-up: private/qa_wave1.md.
 Browser-based checks live in tests/security/web/ (they need the Playwright venv).
 """
+
 import hashlib
 import io
 import json
@@ -50,7 +51,9 @@ def _emit(buf, msg="x", *args, **kw):
 ASPIRIN = "CC(=O)Oc1ccccc1C(=O)O"
 
 
-@pytest.mark.parametrize("key", ["smiles", "SMILES", "Smiles", "molblock", "Email", "PASSWORD", "Authorization", "Cookie"])
+@pytest.mark.parametrize(
+    "key", ["smiles", "SMILES", "Smiles", "molblock", "Email", "PASSWORD", "Authorization", "Cookie"]
+)
 def test_log_key_redaction_is_case_insensitive_and_nested(logbuf, key):
     out = _emit(logbuf, "x", extra={"ctx": {"a": [{key: "hunter2-value"}]}})
     assert "hunter2-value" not in out
@@ -89,14 +92,18 @@ def test_log_long_and_pathological_inputs_are_fast(logbuf):
     assert time.time() - t < 5
 
 
-@pytest.mark.parametrize("smi", ["CC(=O)[O-].[Na+]", "O=C([O-])c1ccccc1.[K+]", "[Na+].[Cl-].c1ccccc1CCN(C)C", "[Se]c1ccccc1CCN"])
+@pytest.mark.parametrize(
+    "smi", ["CC(=O)[O-].[Na+]", "O=C([O-])c1ccccc1.[K+]", "[Na+].[Cl-].c1ccccc1CCN(C)C", "[Se]c1ccccc1CCN"]
+)
 def test_log_salt_and_heteroatom_smiles_redacted(logbuf, smi):
     out = _emit(logbuf, "submitted %s", smi)
     assert smi not in out and "c1ccccc1" not in out and "[O-]" not in out
 
 
 def test_log_smiles_with_identifier_prefix_redacted(logbuf):
-    out = _emit(logbuf, f"item mol_{ASPIRIN} done row{ASPIRIN} q={ASPIRIN}")  # pre-formatted message, not %-args
+    out = _emit(
+        logbuf, f"item mol_{ASPIRIN} done row{ASPIRIN} q={ASPIRIN}"
+    )  # pre-formatted message, not %-args
     assert "Oc1ccccc1" not in out
 
 
@@ -119,7 +126,14 @@ def test_log_credential_key_variants_redacted(logbuf, extra, msg):
     assert "s3cr3t" not in out
 
 
-@pytest.mark.parametrize("dsn", ["postgresql://u:hunter2@db:5432/x", "redis://:hunter2@redis:6379/0", "postgresql+psycopg://metis_app_login:hunter2@postgres/metis"])
+@pytest.mark.parametrize(
+    "dsn",
+    [
+        "postgresql://u:hunter2@db:5432/x",
+        "redis://:hunter2@redis:6379/0",
+        "postgresql+psycopg://metis_app_login:hunter2@postgres/metis",
+    ],
+)
 def test_log_dsn_passwords_redacted(logbuf, dsn):
     out = _emit(logbuf, "connecting to %s", dsn)
     assert "hunter2" not in out
@@ -231,7 +245,9 @@ def app_url(pg):
     with psycopg.connect(pg, autocommit=True) as c:
         c.execute("DROP ROLE IF EXISTS rt1_login")
         c.execute("CREATE ROLE rt1_login LOGIN PASSWORD 'rt-only' IN ROLE metis_app")
-    u = make_url(pg.replace("postgresql://", "postgresql+psycopg://", 1)).set(username="rt1_login", password="rt-only")
+    u = make_url(pg.replace("postgresql://", "postgresql+psycopg://", 1)).set(
+        username="rt1_login", password="rt-only"
+    )
     yield u.render_as_string(hide_password=False)
     with psycopg.connect(pg, autocommit=True) as c:
         c.execute("DROP ROLE IF EXISTS rt1_login")
@@ -335,7 +351,18 @@ def test_identity_isolated_across_concurrent_threads(factory):
 
 @pytest.mark.parametrize(
     "evil",
-    ["'; DROP TABLE app_user;--", "1' OR '1'='1", "00000000-0000-0000-0000-000000000000'; --", "not-a-uuid", "1", "", " ", "\x00", "../etc", "x" * 5000],
+    [
+        "'; DROP TABLE app_user;--",
+        "1' OR '1'='1",
+        "00000000-0000-0000-0000-000000000000'; --",
+        "not-a-uuid",
+        "1",
+        "",
+        " ",
+        "\x00",
+        "../etc",
+        "x" * 5000,
+    ],
 )
 def test_non_uuid_user_ids_rejected_before_db(factory, evil):
     from backend.core.db import request_session
@@ -486,7 +513,9 @@ CI = yaml.safe_load(CI_TEXT)
 
 def test_dockerfile_runs_non_root_with_no_embedded_secrets():
     assert re.search(r"^USER\s+\d+:\d+", DOCKERFILE, re.M)
-    assert not re.search(r"(?i)(password|secret|token|api_key)\s*=\s*\S+", DOCKERFILE.replace("METIS_ENV=production", ""))
+    assert not re.search(
+        r"(?i)(password|secret|token|api_key)\s*=\s*\S+", DOCKERFILE.replace("METIS_ENV=production", "")
+    )
     assert "COPY . " not in DOCKERFILE and "ADD " not in DOCKERFILE
 
 
@@ -495,7 +524,11 @@ def test_compose_publishes_only_localhost_and_hardens_app():
         for p in svc.get("ports", []):
             assert str(p).startswith("127.0.0.1:"), (name, p)
     app = COMPOSE["services"]["app"]
-    assert app["read_only"] is True and app["cap_drop"] == ["ALL"] and "no-new-privileges:true" in app["security_opt"]
+    assert (
+        app["read_only"] is True
+        and app["cap_drop"] == ["ALL"]
+        and "no-new-privileges:true" in app["security_opt"]
+    )
 
 
 def test_app_container_does_not_receive_owner_credentials():
@@ -506,14 +539,26 @@ def test_app_container_does_not_receive_owner_credentials():
     for f in files:
         path = ROOT / "deploy" / (f + ".example" if f == ".env" else f)
         for line in path.read_text().splitlines():
-            if line and not line.startswith("#") and line.split("=")[0] in ("POSTGRES_PASSWORD", "METIS_MIGRATION_URL"):
+            if (
+                line
+                and not line.startswith("#")
+                and line.split("=")[0] in ("POSTGRES_PASSWORD", "METIS_MIGRATION_URL")
+            ):
                 leaked.add(line.split("=")[0])
     assert not leaked
 
 
-@defect("F-17", "LOW", "compose expects a metis_app_login role created by 'deploy tooling' but no script/SQL in the repo creates it, so the documented stack cannot start")
+@defect(
+    "F-17",
+    "LOW",
+    "compose expects a metis_app_login role created by 'deploy tooling' but no script/SQL in the repo creates it, so the documented stack cannot start",
+)
 def test_something_creates_the_app_login_role():
-    hay = "".join(p.read_text() for p in list((ROOT / "deploy").rglob("*")) + list((ROOT / "scripts").rglob("*")) if p.is_file() and p.suffix in {".sql", ".sh", ".yml", ".py", ""} and p.name != ".env.example")
+    hay = "".join(
+        p.read_text()
+        for p in list((ROOT / "deploy").rglob("*")) + list((ROOT / "scripts").rglob("*"))
+        if p.is_file() and p.suffix in {".sql", ".sh", ".yml", ".py", ""} and p.name != ".env.example"
+    )
     assert "CREATE ROLE metis_app_login" in hay or "metis_app_login" in "".join(
         str(s.get("command", "")) + str(s.get("volumes", "")) for s in COMPOSE["services"].values()
     )
@@ -527,9 +572,15 @@ def test_dockerignore_excludes_secrets():
         assert needle in txt
 
 
-@defect("F-19", "LOW", "base/service images are tag-pinned, not digest-pinned (python, postgres, redis, minio); pip install has no --require-hashes")
+@defect(
+    "F-19",
+    "LOW",
+    "base/service images are tag-pinned, not digest-pinned (python, postgres, redis, minio); pip install has no --require-hashes",
+)
 def test_images_and_pip_are_immutable():
-    imgs = re.findall(r"^FROM\s+(\S+)", DOCKERFILE, re.M) + [s["image"] for s in COMPOSE["services"].values() if "image" in s]
+    imgs = re.findall(r"^FROM\s+(\S+)", DOCKERFILE, re.M) + [
+        s["image"] for s in COMPOSE["services"].values() if "image" in s
+    ]
     assert all("@sha256:" in i for i in imgs)
     assert "--require-hashes" in DOCKERFILE
 
@@ -590,7 +641,10 @@ def _freesolv(d):
     return next(r for r in d["datasets"] if r["id"] == "FreeSolv")
 
 
-@pytest.mark.parametrize("name", ["freesolv", "FREESOLV", "FreeSolv ", "Free​Solv", "FreeSolv.csv", "../FreeSolv", "free_solv", "SAMPL"])
+@pytest.mark.parametrize(
+    "name",
+    ["freesolv", "FREESOLV", "FreeSolv ", "Free​Solv", "FreeSolv.csv", "../FreeSolv", "free_solv", "SAMPL"],
+)
 def test_freesolv_name_variants_are_unknown_ids_and_refused(name):
     from ml.data import manifest
 
@@ -608,8 +662,16 @@ def test_freesolv_exact_id_is_cleared_cc_by_4_in_shipped_manifest():
 
 
 def _excluded_nc_manifest(tmp_path):
-    return _manifest_with(tmp_path, lambda d: _freesolv(d).update(
-        id="NC_Excluded", license_as_stated="CC BY-NC-SA", license_status="excluded", date_checked=None, confirmed_by=None))
+    return _manifest_with(
+        tmp_path,
+        lambda d: _freesolv(d).update(
+            id="NC_Excluded",
+            license_as_stated="CC BY-NC-SA",
+            license_status="excluded",
+            date_checked=None,
+            confirmed_by=None,
+        ),
+    )
 
 
 def test_excluded_dataset_refused_by_every_entry_point(tmp_path, monkeypatch):
@@ -659,7 +721,10 @@ def test_manifest_yaml_loader_is_safe(tmp_path):
     with pytest.raises(yaml.YAMLError):
         manifest.load_manifest(p)
     assert not (tmp_path / "pwned").exists()
-    assert not re.search(r"pickle|yaml\.load\(|eval\(|exec\(|os\.system|subprocess", "".join(p.read_text() for p in (ROOT / "ml").rglob("*.py")))
+    assert not re.search(
+        r"pickle|yaml\.load\(|eval\(|exec\(|os\.system|subprocess",
+        "".join(p.read_text() for p in (ROOT / "ml").rglob("*.py")),
+    )
 
 
 def test_cleared_requires_provenance_fields(tmp_path):
@@ -675,8 +740,13 @@ def test_nc_licensed_alias_cannot_be_cleared(tmp_path):
 
     def alias(d):
         r = dict(_freesolv(d))
-        r.update(id="SAMPL_hydration", license_as_stated="CC BY-NC-SA 4.0", license_status="cleared",
-                 date_checked="2026-01-01", confirmed_by="me")
+        r.update(
+            id="SAMPL_hydration",
+            license_as_stated="CC BY-NC-SA 4.0",
+            license_status="cleared",
+            date_checked="2026-01-01",
+            confirmed_by="me",
+        )
         d["datasets"].append(r)
 
     p = _manifest_with(tmp_path, alias)
@@ -684,7 +754,13 @@ def test_nc_licensed_alias_cannot_be_cleared(tmp_path):
         manifest.assert_trainable("SAMPL_hydration", p)
 
 
-@pytest.mark.parametrize("upd", [{"date_checked": "not a date", "confirmed_by": "x"}, {"date_checked": "2026-01-01", "license_as_stated": "CC BY-NC-SA 4.0", "confirmed_by": "me"}])
+@pytest.mark.parametrize(
+    "upd",
+    [
+        {"date_checked": "not a date", "confirmed_by": "x"},
+        {"date_checked": "2026-01-01", "license_as_stated": "CC BY-NC-SA 4.0", "confirmed_by": "me"},
+    ],
+)
 def test_cleared_validates_provenance_and_licence_text(tmp_path, upd):
     from ml.data import manifest
 
@@ -718,10 +794,20 @@ def test_cleaning_salts_charges_stereo_and_duplicates():
     assert standardize("[NH3+]CC(=O)[O-]")[0] == "NCC(=O)O"
     assert standardize("C[N+](C)(C)C")[0] == "C[N+](C)(C)C"  # permanent charge kept
     a, b = standardize("N[C@@H](C)C(=O)O"), standardize("N[C@H](C)C(=O)O")
-    assert a[1] != b[1] and standardize("N[C@@H](C)C(=O)O", keep_stereo=False)[1] == standardize("N[C@H](C)C(=O)O", keep_stereo=False)[1]
-    out, rep = clean_dataset([("CCO", 0), ("OCC", 0), ("CCN", 1), ("CCN", 0), ("bad", 1), ("", 1), (None, 1)], "classification")
-    assert [o["smiles"] for o in out] == ["CCO"] and rep.n_unparseable == 3 and rep.n_contradictory_dropped == 1
-    out, _ = clean_dataset([("CCO", 1.0), ("OCC", 1.4), ("CCN", 1.0), ("NCC", 2.0)], "regression", tolerance=0.5)
+    assert (
+        a[1] != b[1]
+        and standardize("N[C@@H](C)C(=O)O", keep_stereo=False)[1]
+        == standardize("N[C@H](C)C(=O)O", keep_stereo=False)[1]
+    )
+    out, rep = clean_dataset(
+        [("CCO", 0), ("OCC", 0), ("CCN", 1), ("CCN", 0), ("bad", 1), ("", 1), (None, 1)], "classification"
+    )
+    assert (
+        [o["smiles"] for o in out] == ["CCO"] and rep.n_unparseable == 3 and rep.n_contradictory_dropped == 1
+    )
+    out, _ = clean_dataset(
+        [("CCO", 1.0), ("OCC", 1.4), ("CCN", 1.0), ("NCC", 2.0)], "regression", tolerance=0.5
+    )
     assert len(out) == 1 and out[0]["label"] == pytest.approx(1.2)
 
 
@@ -758,7 +844,14 @@ def test_cleaning_report_accounts_for_every_input_record():
     out, r = clean_dataset(recs, "classification")
     dropped_records = 2  # the two contradictory CCO rows
     assert r.reconciles()
-    assert r.n_input == r.n_unparseable + r.n_empty_after_standardize + r.n_contradictory_records + r.n_merged_duplicates + r.n_output
+    assert (
+        r.n_input
+        == r.n_unparseable
+        + r.n_empty_after_standardize
+        + r.n_contradictory_records
+        + r.n_merged_duplicates
+        + r.n_output
+    )
     assert r.n_contradictory_records == dropped_records
 
 
@@ -776,11 +869,20 @@ def test_info_equal_size_mixtures_silently_pick_one_component():
 def test_splits_are_group_disjoint_deterministic_and_never_random():
     from ml.data import splits
 
-    smi = ["c1ccccc1C" * 1 + "C" * i for i in range(30)] + ["C1CCCCC1" + "C" * i for i in range(30)] + ["c1ccncc1" + "C" * i for i in range(30)]
+    smi = (
+        ["c1ccccc1C" * 1 + "C" * i for i in range(30)]
+        + ["C1CCCCC1" + "C" * i for i in range(30)]
+        + ["c1ccncc1" + "C" * i for i in range(30)]
+    )
     a = splits.scaffold_split(smi, seed=3)
     assert a == splits.scaffold_split(smi, seed=3)
     parts = [set(p) for p in a]
-    assert not (parts[0] & parts[1]) and not (parts[0] & parts[2]) and not (parts[1] & parts[2]) and sum(map(len, parts)) == len(smi)
+    assert (
+        not (parts[0] & parts[1])
+        and not (parts[0] & parts[2])
+        and not (parts[1] & parts[2])
+        and sum(map(len, parts)) == len(smi)
+    )
     with pytest.raises(ValueError):
         splits.split("random", smi)
     with pytest.raises(ValueError):
@@ -793,13 +895,23 @@ def test_scaffold_split_keeps_enantiomers_together():
     smi = ["N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O"] * 5 + ["c1ccccc1C", "C1CCCCC1C"] * 5
     tr, ca, te = splits.scaffold_split(smi)
     for i in range(0, 10, 2):
-        assert len({"tr" if i in tr else "ca" if i in ca else "te", "tr" if i + 1 in tr else "ca" if i + 1 in ca else "te"}) == 1
+        assert (
+            len(
+                {
+                    "tr" if i in tr else "ca" if i in ca else "te",
+                    "tr" if i + 1 in tr else "ca" if i + 1 in ca else "te",
+                }
+            )
+            == 1
+        )
 
 
 def test_dominant_scaffold_group_does_not_empty_train():
     from ml.data import splits
 
-    tr, ca, te = splits.scaffold_split(["C" * n for n in range(2, 12)])  # ten acyclic molecules share scaffold ''
+    tr, ca, te = splits.scaffold_split(
+        ["C" * n for n in range(2, 12)]
+    )  # ten acyclic molecules share scaffold ''
     assert len(tr) > 0
 
 
@@ -836,7 +948,18 @@ def test_time_split_does_not_leak_duplicates_across_partitions():
 
     from ml.data import splits
 
-    smi = ["CCO", "c1ccccc1C", "CCN", "CCC", "CCCC", "CCCCC", "CCCCCC", "CCCCCCC", "N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O"]
+    smi = [
+        "CCO",
+        "c1ccccc1C",
+        "CCN",
+        "CCC",
+        "CCCC",
+        "CCCCC",
+        "CCCCCC",
+        "CCCCCCC",
+        "N[C@@H](C)C(=O)O",
+        "N[C@H](C)C(=O)O",
+    ]
     tr, ca, te = splits.split("time", smi, dates=list(range(10)))
     key = lambda i: inchi.MolToInchiKey(Chem.MolFromSmiles(smi[i]))[:14]  # noqa: E731  connectivity layer
     assert not ({key(i) for i in tr + ca} & {key(i) for i in te})
@@ -856,7 +979,9 @@ def test_gse_and_crippen_baselines_are_consistent():
     from ml.data import baselines
 
     logp = baselines.crippen_logp("CCCCCC")
-    assert baselines.gse_logs("CCCCCC")[0] == pytest.approx(0.5 - logp) and baselines.gse_logs("CCCCCC", 125.0) == (pytest.approx(0.5 - 1.0 - logp), True)
+    assert baselines.gse_logs("CCCCCC")[0] == pytest.approx(0.5 - logp) and baselines.gse_logs(
+        "CCCCCC", 125.0
+    ) == (pytest.approx(0.5 - 1.0 - logp), True)
 
 
 def test_data_card_flags_pending_and_excluded_status():
@@ -865,7 +990,10 @@ def test_data_card_flags_pending_and_excluded_status():
     assert "NOT cleared" in render_card("hERG", None, None)
     assert "EXCLUDED" not in render_card("FreeSolv", None, None)  # FreeSolv is cleared now
     assert "NOT cleared" in render_card("OADMET_CYP3A4", None, None)  # pending
-    assert "random" not in render_card("hERG", 5, "scaffold", (4, 0, 1)).lower().split("split:")[1].split("\n")[0]
+    assert (
+        "random"
+        not in render_card("hERG", 5, "scaffold", (4, 0, 1)).lower().split("split:")[1].split("\n")[0]
+    )
 
 
 def test_info_manifest_units_agree_with_web_fixture_units(synth_registry):
@@ -883,7 +1011,9 @@ def test_info_manifest_units_agree_with_web_fixture_units(synth_registry):
         want = next(e for e in entries if e["id"] == ds)["units"]
         assert reg.model_card(ep).units == want, ep
     # no unit string for a real endpoint is hard-coded in the pages (a second copy could drift from the manifest again)
-    units = {e.units for e in manifest.load_manifest().values() if e.units and re.search(r"[/%0-9^]", e.units)}
+    units = {
+        e.units for e in manifest.load_manifest().values() if e.units and re.search(r"[/%0-9^]", e.units)
+    }
     js = "".join(f.read_text() for f in sorted((ROOT / "web/js").glob("*.js")) if f.name != "legal_text.js")
     assert not [u for u in units if u in js], [u for u in units if u in js]
 
@@ -897,7 +1027,9 @@ JS = sorted((WEB / "js").glob("*.js"))
 
 
 def test_web_js_has_no_dom_injection_sinks():
-    banned = re.compile(r"\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|postMessage|setTimeout\(\s*[\"'`]|\.srcdoc|createContextualFragment|location\s*=|location\.(href|assign|replace)\s*=")
+    banned = re.compile(
+        r"\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|postMessage|setTimeout\(\s*[\"'`]|\.srcdoc|createContextualFragment|location\s*=|location\.(href|assign|replace)\s*="
+    )
     for f in JS:
         assert not banned.search(f.read_text()), f.name
 
@@ -915,13 +1047,21 @@ def test_web_html_has_no_inline_script_or_event_handlers_and_safe_blank_links():
 def test_web_loads_nothing_from_third_party_origins():
     for f in HTML + sorted((WEB / "css").glob("*.css")) + JS:
         t = f.read_text()
-        for _url in re.findall(r"(?:src|href)=\"(https?:)?//[^\"]+\"|url\(\s*['\"]?https?://|import\s+.*from\s+['\"]https?://|fetch\(\s*['\"`]https?://", t):
+        for _url in re.findall(
+            r"(?:src|href)=\"(https?:)?//[^\"]+\"|url\(\s*['\"]?https?://|import\s+.*from\s+['\"]https?://|fetch\(\s*['\"`]https?://",
+            t,
+        ):
             raise AssertionError(f"{f.name}: external reference")
 
 
 def test_vendored_files_match_recorded_hashes():
     v = (WEB / "vendor/VERSIONS.txt").read_text()
-    for rel in ("vendor/3Dmol-min.js", "fonts/plex-sans-400.woff2", "fonts/plex-sans-500.woff2", "fonts/plex-sans-600.woff2"):
+    for rel in (
+        "vendor/3Dmol-min.js",
+        "fonts/plex-sans-400.woff2",
+        "fonts/plex-sans-500.woff2",
+        "fonts/plex-sans-600.woff2",
+    ):
         digest = hashlib.sha256((WEB / rel).read_bytes()).hexdigest()
         assert digest in v, rel
 
@@ -929,21 +1069,34 @@ def test_vendored_files_match_recorded_hashes():
 def test_fixture_svgs_are_inert():
     for f in list((WEB / "fixtures/svg").glob("*.svg")) + list((WEB / "assets").glob("*.svg")):
         t = f.read_text()
-        assert not re.search(r"<script|\son[a-z]+\s*=|javascript:|foreignObject|<iframe|xlink:href=\"https?:|<image|<use[^>]+href=\"https?:", t, re.I), f.name
+        assert not re.search(
+            r"<script|\son[a-z]+\s*=|javascript:|foreignObject|<iframe|xlink:href=\"https?:|<image|<use[^>]+href=\"https?:",
+            t,
+            re.I,
+        ), f.name
 
 
 def test_localstorage_holds_only_fixture_consent_flags():
     keys = set()
     for f in JS:
-        keys |= set(re.findall(r"(?:localStorage|store\??)\.(?:get|set)Item\(\s*[\"']([^\"']+)", f.read_text()))
+        keys |= set(
+            re.findall(r"(?:localStorage|store\??)\.(?:get|set)Item\(\s*[\"']([^\"']+)", f.read_text())
+        )
     assert keys <= {"metis.fixture.consent."}, keys
-    assert "sessionStorage" not in "".join(f.read_text() for f in JS) and "indexedDB" not in "".join(f.read_text() for f in JS)
+    assert "sessionStorage" not in "".join(f.read_text() for f in JS) and "indexedDB" not in "".join(
+        f.read_text() for f in JS
+    )
 
 
 def test_no_verdict_or_traffic_light_language_on_built_screens():
-    pat = re.compile(r"\b(safe|unsafe|toxic|non-toxic|good|bad|recommended?|promising|avoid|go/no-go|traffic|likely to|unlikely|low risk|high risk|drug-like|druglike|pass(ed)? the)\b", re.I)
+    pat = re.compile(
+        r"\b(safe|unsafe|toxic|non-toxic|good|bad|recommended?|promising|avoid|go/no-go|traffic|likely to|unlikely|low risk|high risk|drug-like|druglike|pass(ed)? the)\b",
+        re.I,
+    )
     text = "".join(f.read_text() for f in HTML + JS if f.name != "legal_text.js")
-    text += "".join(p.read_text() for p in (WEB / "fixtures").glob("*.json") if p.name != "training.json").replace("molblock", "")
+    text += "".join(
+        p.read_text() for p in (WEB / "fixtures").glob("*.json") if p.name != "training.json"
+    ).replace("molblock", "")
     hits = {m.group(0).lower() for m in pat.finditer(re.sub(r'"[^"]{200,}"', "", text))}
     assert not hits, hits
 
@@ -974,7 +1127,10 @@ def test_fixture_fragment_atom_indices_match_smarts_in_the_conformer(synth_regis
         for ep in ("synreg", "syncls"):
             for f in reg.predict(ep, can, 5).fragments:
                 idx = list(f.atom_indices)
-                assert idx and len(set(idx)) == len(idx) and all(0 <= i < mol.GetNumAtoms() for i in idx), (smi, idx)
+                assert idx and len(set(idx)) == len(idx) and all(0 <= i < mol.GetNumAtoms() for i in idx), (
+                    smi,
+                    idx,
+                )
                 sub = Chem.PathToSubmol  # noqa: F841 - connectivity: the fragment must be one connected piece of the molecule
                 frag = Chem.RWMol(mol)
                 keep = set(idx)
@@ -986,11 +1142,20 @@ def test_fixture_fragment_atom_indices_match_smarts_in_the_conformer(synth_regis
 
 
 def test_web_is_compatible_with_strict_style_csp():
-    hits = [f.name for f in HTML + JS if re.search(r"\bstyle\s*[:=]\s*[\"'`]|setAttribute\(\s*[\"']style", f.read_text()) or re.search(r'style="', f.read_text())]
+    hits = [
+        f.name
+        for f in HTML + JS
+        if re.search(r"\bstyle\s*[:=]\s*[\"'`]|setAttribute\(\s*[\"']style", f.read_text())
+        or re.search(r'style="', f.read_text())
+    ]
     assert not hits, hits
 
 
-@defect("F-38", "LOW", "no Content-Security-Policy anywhere (no <meta http-equiv>, and the static server guidance is undocumented); 3Dmol.js additionally needs worker blob: and eval, so the policy must be designed")
+@defect(
+    "F-38",
+    "LOW",
+    "no Content-Security-Policy anywhere (no <meta http-equiv>, and the static server guidance is undocumented); 3Dmol.js additionally needs worker blob: and eval, so the policy must be designed",
+)
 def test_web_ships_csp_guidance():
     assert any("Content-Security-Policy" in f.read_text() for f in HTML) or (ROOT / "docs/CSP.md").exists()
 
@@ -1012,13 +1177,22 @@ def test_uncertainty_panel_offers_all_ensemble_sizes(synth_registry):
     from backend.schemas.contracts import ENSEMBLE_SIZES
 
     js = (WEB / "js/compound.js").read_text()
-    assert [int(x) for x in re.search(r"ENSEMBLE_SIZES = \[([\d, ]+)\]", js).group(1).split(",")] == [3, 5, 10, 20]
+    assert [int(x) for x in re.search(r"ENSEMBLE_SIZES = \[([\d, ]+)\]", js).group(1).split(",")] == [
+        3,
+        5,
+        10,
+        20,
+    ]
     assert tuple(ENSEMBLE_SIZES) == (3, 5, 10, 20)
     reg, _ = synth_registry
     for card in reg.list_models():
         assert set(card.coverage_by_n) == {"3", "5", "10", "20"}, card.endpoint
 
 
-@defect("G-06", "LOW", "add-compounds page states no maximum file size/type limit for CSV/SDF upload (spec 10: size and type limits)")
+@defect(
+    "G-06",
+    "LOW",
+    "add-compounds page states no maximum file size/type limit for CSV/SDF upload (spec 10: size and type limits)",
+)
 def test_add_page_states_upload_limit():
     assert re.search(r"\b\d+\s?(KB|MB)\b|max(imum)? (file )?size", (WEB / "add.html").read_text(), re.I)
