@@ -13,7 +13,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .limits import RETENTION_DAYS
+from .limits import RETENTION_DAYS, STALE_AFTER_S
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -78,17 +78,79 @@ def count_active(owner: str) -> int:
     )
 
 
-def purge_old(now: float | None = None) -> int:
-    """Delete finished job folders older than the retention period; returns how many were removed."""
-    cutoff = (now or time.time()) - RETENTION_DAYS * 86400
+def _is_real_dir(p: Path) -> bool:
+    return p.is_dir() and not p.is_symlink()
+
+
+def _simulation_alive(d: Path) -> bool:
+    """True while a simulation started from this folder is still running (its job meta can already say done)."""
+    from . import simulation
+
+    try:
+        return simulation._running(d)
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def reap_stale(now: float | None = None) -> int:
+    """Mark queued/running jobs that outlived every timeout as failed (their worker is gone: the API was restarted
+    or crashed), so the retention purge can remove them. Same safety rules as purge_old. Returns how many."""
+    cutoff = (now if now is not None else time.time()) - STALE_AFTER_S
     n = 0
-    for od in root().iterdir():
-        for d in od.iterdir() if od.is_dir() else ():
-            if (
-                (d / "meta.json").is_file()
-                and read_meta(d)["state"] in ("done", "failed")
-                and read_meta(d)["created"] < cutoff
-            ):
-                shutil.rmtree(d, ignore_errors=True)
+    for d in _job_dirs():
+        try:
+            meta = read_meta(d)
+            if meta["state"] in ("queued", "running") and float(meta["created"]) < cutoff:
+                update_meta(
+                    d, state="failed", error_code="stale", error="The job was interrupted and did not finish."
+                )
                 n += 1
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return n
+
+
+def _job_dirs() -> list[Path]:
+    """Real <root>/<owner>/<job> directories with generated names and a real meta.json (symlinks never followed)."""
+    base = Path(os.environ.get("METIS_MD_ROOT") or Path(tempfile.gettempdir()) / "metis_md")
+    if not _is_real_dir(base):
+        return []
+    out: list[Path] = []
+    try:
+        owners = [od for od in base.iterdir() if _ID.match(od.name) and _is_real_dir(od)]
+    except OSError:
+        return []
+    for od in owners:
+        try:
+            jobs = [d for d in od.iterdir() if _ID.match(d.name) and _is_real_dir(d)]
+        except OSError:
+            continue
+        out += [d for d in jobs if (d / "meta.json").is_file() and not (d / "meta.json").is_symlink()]
+    return out
+
+
+def purge_old(now: float | None = None) -> int:
+    """Delete finished job folders older than the retention period; returns how many were removed.
+    First marks jobs whose worker is gone (queued/running past STALE_AFTER_S) as failed so they expire too, and
+    never removes a folder whose simulation is still running.
+
+    Safe for a scheduled run: it never creates the root (a missing root is 0), only looks at real directories two
+    levels down (<root>/<owner>/<job>; symlinks at either level are skipped, never followed or removed), only removes
+    folders whose names are a generated id and whose meta.json says done/failed and old enough, and skips any
+    folder it cannot read."""
+    reap_stale(now)
+    cutoff = (now if now is not None else time.time()) - RETENTION_DAYS * 86400
+    n = 0
+    for d in _job_dirs():
+        try:
+            meta = read_meta(d)
+            if (
+                meta["state"] in ("done", "failed")
+                and float(meta["created"]) < cutoff
+                and not _simulation_alive(d)
+            ):
+                shutil.rmtree(d)
+                n += 1
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
     return n
