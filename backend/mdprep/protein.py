@@ -1,4 +1,5 @@
 """Protein side of preparation: extract chains, protonate with PDB2PQR/PROPKA, cap truncated ends and chain breaks."""
+
 from __future__ import annotations
 
 import copy
@@ -28,7 +29,11 @@ def extract_protein(st: gemmi.Structure, chains: list[str] | None, out: Path, lo
         for r in poly:
             r = copy.deepcopy(r)
             if r.name in SELENO:
-                log.add("Protein", "Selenomethionine", [("Residue", f"{r.name} {r.seqid.num}"), ("Chain", ch.name), ("Converted to", "MET")])
+                log.add(
+                    "Protein",
+                    "Selenomethionine",
+                    [("Residue", f"{r.name} {r.seqid.num}"), ("Chain", ch.name), ("Converted to", "MET")],
+                )
                 r.name, r.het_flag = SELENO[r.name], "A"
                 for a in r:
                     if a.name == "SE":
@@ -40,8 +45,15 @@ def extract_protein(st: gemmi.Structure, chains: list[str] | None, out: Path, lo
     new.setup_entities()
     new.write_pdb(str(out))
     removed = sum(1 for ch in st[0] for r in ch if r.het_flag == "H")
-    log.add("Protein", "Chain selection", [("Chains kept", ", ".join(kept)), ("Hetero residues removed", f"{removed} (waters, ligands, ions, additives)"),
-                                           ("Ligand", "re-added separately")])
+    log.add(
+        "Protein",
+        "Chain selection",
+        [
+            ("Chains kept", ", ".join(kept)),
+            ("Hetero residues removed", f"{removed} (waters, ligands, ions, additives)"),
+            ("Ligand", "re-added separately"),
+        ],
+    )
     return kept
 
 
@@ -49,8 +61,22 @@ def protonate(inp: Path, out_pdb: Path, ph: float, log: ChangeLog) -> None:
     exe = shutil.which("pdb2pqr")
     if exe is None:
         raise RuntimeError("pdb2pqr is not installed; it is required for protonation (pip install pdb2pqr).")
-    cmd = [exe, "--ff", "AMBER", "--ffout", "AMBER", "--with-ph", str(ph), "--titration-state-method", "propka",
-           "--keep-chain", "--pdb-output", str(out_pdb), str(inp), str(out_pdb.with_suffix(".pqr"))]
+    cmd = [
+        exe,
+        "--ff",
+        "AMBER",
+        "--ffout",
+        "AMBER",
+        "--with-ph",
+        str(ph),
+        "--titration-state-method",
+        "propka",
+        "--keep-chain",
+        "--pdb-output",
+        str(out_pdb),
+        str(inp),
+        str(out_pdb.with_suffix(".pqr")),
+    ]
     r = subprocess.run(cmd, capture_output=True, text=True)
     (out_pdb.parent / "pdb2pqr.log").write_text(r.stdout + r.stderr)
     if r.returncode != 0 or not out_pdb.exists():
@@ -60,8 +86,16 @@ def protonate(inp: Path, out_pdb: Path, ph: float, log: ChangeLog) -> None:
         if ln.startswith("ATOM") and ln[12:16].strip() in ("CA",):
             names[ln[17:20]] = names.get(ln[17:20], 0) + 1
     states = {k: v for k, v in names.items() if k in ("HID", "HIE", "HIP", "ASH", "GLH", "LYN", "CYX", "CYM")}
-    log.add("Protein", "Protonation", [("Method", "PROPKA via PDB2PQR"), ("Residue naming", "AMBER"), ("pH", ph),
-                                       ("Non-default states", ", ".join(f"{k} \u00d7{v}" for k, v in states.items()) or "none")])
+    log.add(
+        "Protein",
+        "Protonation",
+        [
+            ("Method", "PROPKA via PDB2PQR"),
+            ("Residue naming", "AMBER"),
+            ("pH", ph),
+            ("Non-default states", ", ".join(f"{k} \u00d7{v}" for k, v in states.items()) or "none"),
+        ],
+    )
 
 
 def _unit(v):
@@ -74,7 +108,9 @@ def _place(a, b, c, bond, angle, dihedral):
     bc = _unit(c - b)
     n = _unit(np.cross(b - a, bc))
     m = np.cross(n, bc)
-    d2 = np.array([-bond * math.cos(ang), bond * math.sin(ang) * math.cos(dih), bond * math.sin(ang) * math.sin(dih)])
+    d2 = np.array(
+        [-bond * math.cos(ang), bond * math.sin(ang) * math.cos(dih), bond * math.sin(ang) * math.sin(dih)]
+    )
     return c + d2[0] * bc + d2[1] * m + d2[2] * n
 
 
@@ -119,9 +155,16 @@ def cap_and_split(prot_h: Path, report: Report, out: Path, log: ChangeLog) -> No
             if cap_n:
                 N, CA, C = (atom(first, x) for x in ("N", "CA", "C"))
                 cc = _place(C, CA, N, 1.335, 121.7, -120.0)
-                out_lines.append(_fmt(serial, "CH3", "ACE", ch, first - 1, _place(CA, N, cc, 1.521, 116.2, 180.0), "C")); serial += 1
-                out_lines.append(_fmt(serial, "C", "ACE", ch, first - 1, cc, "C")); serial += 1
-                out_lines.append(_fmt(serial, "O", "ACE", ch, first - 1, _place(CA, N, cc, 1.229, 122.5, 0.0), "O")); serial += 1
+                out_lines.append(
+                    _fmt(serial, "CH3", "ACE", ch, first - 1, _place(CA, N, cc, 1.521, 116.2, 180.0), "C")
+                )
+                serial += 1
+                out_lines.append(_fmt(serial, "C", "ACE", ch, first - 1, cc, "C"))
+                serial += 1
+                out_lines.append(
+                    _fmt(serial, "O", "ACE", ch, first - 1, _place(CA, N, cc, 1.229, 122.5, 0.0), "O")
+                )
+                serial += 1
             for rid in fr:
                 for ln in by_res[rid]:
                     nm = ln[12:16].strip()
@@ -129,16 +172,25 @@ def cap_and_split(prot_h: Path, report: Report, out: Path, log: ChangeLog) -> No
                         continue
                     if cap_c and rid == last and nm == "OXT":
                         continue
-                    out_lines.append(ln[:6] + f"{serial:5d}" + ln[11:]); serial += 1
+                    out_lines.append(ln[:6] + f"{serial:5d}" + ln[11:])
+                    serial += 1
             if cap_c:
                 N2, CA2, C2 = (atom(last, x) for x in ("N", "CA", "C"))
                 nn = _place(N2, CA2, C2, 1.335, 116.2, 140.0)
-                out_lines.append(_fmt(serial, "N", "NME", ch, last + 1, nn, "N")); serial += 1
-                out_lines.append(_fmt(serial, "C", "NME", ch, last + 1, _place(CA2, C2, nn, 1.449, 121.9, 180.0), "C")); serial += 1
+                out_lines.append(_fmt(serial, "N", "NME", ch, last + 1, nn, "N"))
+                serial += 1
+                out_lines.append(
+                    _fmt(serial, "C", "NME", ch, last + 1, _place(CA2, C2, nn, 1.449, 121.9, 180.0), "C")
+                )
+                serial += 1
             out_lines.append("TER")
         n_break = len(frags) - 1
-        items = [("Residues", len(resids)), ("Internal breaks", n_break),
-                 ("N-terminus", "ACE cap" if trunc_n else "native, charged"), ("C-terminus", "NME cap" if trunc_c else "native, charged")]
+        items = [
+            ("Residues", len(resids)),
+            ("Internal breaks", n_break),
+            ("N-terminus", "ACE cap" if trunc_n else "native, charged"),
+            ("C-terminus", "NME cap" if trunc_c else "native, charged"),
+        ]
         if n_break:
             items += [("Break caps", "NME / ACE"), ("Missing residues", "not modeled")]
             log.warn("Protein", f"Chain {ch}", items)
