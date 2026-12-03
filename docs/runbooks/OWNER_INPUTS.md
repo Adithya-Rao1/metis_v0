@@ -46,7 +46,7 @@ Nothing in the repository is bound to a domain, a mail provider or a host provid
 | `METIS_ACCOUNTS_TRUST_PROXY` | `true` for the bundled Caddy (default in the example) | see DEPLOY.md section 4.2 |
 | `METIS_BACKUP_AGE_RECIPIENT` | the age **public** key (or the gpg public key file, see D) | section D |
 | `METIS_BACKUP_KEEP_DAILY`, `METIS_BACKUP_KEEP_WEEKLY`, `METIS_BACKUP_MD_MODE` | retention; defaults 7, 4 (every backup younger than 28 days: inside the 30-day deletion promise), `meta` | |
-| `METIS_ALERT_WEBHOOK_URL` and/or `METIS_ALERT_SMTP_HOST/_PORT/_USER/_PASSWORD`, `METIS_ALERT_FROM`, `METIS_ALERT_TO` | the alert channel from A | |
+| `METIS_ALERT_WEBHOOK_URL` and/or `METIS_ALERT_SMTP_HOST`, `METIS_ALERT_SMTP_PORT`, `METIS_ALERT_SMTP_USER`, `METIS_ALERT_SMTP_PASSWORD`, `METIS_ALERT_FROM`, `METIS_ALERT_TO` | the alert channel from A | |
 | `METIS_PROBE_EXTERNAL_URL` | `https://<METIS_DOMAIN>/api/health/ready` once DNS works | |
 | `METIS_MONITOR_DISK_WARN_PCT`, `METIS_MONITOR_DISK_CRIT_PCT`, `METIS_MONITOR_BACKUP_MAX_AGE_H` | thresholds if you disagree with 80, 90, 36 | |
 | Mail relay values | **host, port, user, password, sender address, TLS mode** from the mail provider. The exact variable names are defined by the mailer implementation (another work item) and will be listed in `docs/OPERATIONS.md` section 1 and added to the compose allow-list there; until then the app cannot send verification mail. | |
