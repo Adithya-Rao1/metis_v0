@@ -50,7 +50,10 @@ def factory(pg):
 @pytest.fixture
 def su(pg):
     with psycopg.connect(pg, autocommit=True) as c:
-        c.execute("INSERT INTO model_version (id, endpoint, version) VALUES (%s, 'test', 'test-0') ON CONFLICT DO NOTHING", (MODEL_VERSION,))
+        c.execute(
+            "INSERT INTO model_version (id, endpoint, version) VALUES (%s, 'test', 'test-0') ON CONFLICT DO NOTHING",
+            (MODEL_VERSION,),
+        )
         yield c
         c.execute("TRUNCATE app_user, model_version CASCADE")
 
@@ -65,7 +68,11 @@ def _mk_user(su, email: str, tier: str = "free") -> UserCtx:
 
 @pytest.fixture
 def users(su):
-    return {"a": _mk_user(su, "a@example.org"), "b": _mk_user(su, "b@example.org"), "edu": _mk_user(su, "e@example.edu", "edu")}
+    return {
+        "a": _mk_user(su, "a@example.org"),
+        "b": _mk_user(su, "b@example.org"),
+        "edu": _mk_user(su, "e@example.edu", "edu"),
+    }
 
 
 @pytest.fixture
@@ -95,7 +102,6 @@ def client(app):
     return TestClient(app)
 
 
-
 @pytest.fixture
 def project(client):
     r = client.post("/projects", json={"name": "P1"}, headers=H("a"))
@@ -105,6 +111,10 @@ def project(client):
 
 @pytest.fixture
 def loaded(client, project):
-    r = client.post(f"/projects/{project}/compounds", json={"format": "smiles", "smiles": ["CCO", "c1ccccc1O", "CC(=O)Nc1ccc(O)cc1"]}, headers=H("a"))
+    r = client.post(
+        f"/projects/{project}/compounds",
+        json={"format": "smiles", "smiles": ["CCO", "c1ccccc1O", "CC(=O)Nc1ccc(O)cc1"]},
+        headers=H("a"),
+    )
     assert r.status_code == 201, r.text
     return project, r.json()["compounds"]
