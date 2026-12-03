@@ -23,7 +23,7 @@ def _client_cls(client):
 
 
 def _bump_terms(app, version="2026-02"):
-    app.state.accounts_config = AccountsConfig(bcrypt_cost=4, terms_version=version, cookie_secure=True)
+    app.state.accounts_config = AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=version, cookie_secure=True)
 
 
 # ------------------------------------------------------------------ change password
@@ -78,7 +78,7 @@ def test_change_password_needs_auth_and_csrf(client, app):
 
 def test_change_password_is_audited_and_rate_limited(client, su, app):
     app.state.accounts_config = AccountsConfig(
-        bcrypt_cost=4, terms_version=TERMS, cookie_secure=True, rl_change_password_user=(2, 900)
+        signup_mode="open", bcrypt_cost=4, terms_version=TERMS, cookie_secure=True, rl_change_password_user=(2, 900)
     )
     client.signup_login()
     codes = [
