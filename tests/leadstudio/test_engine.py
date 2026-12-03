@@ -108,7 +108,7 @@ def test_story_card_edit_path_and_headline():
         assert cands[story.edit_path[-1]].smiles == story.final_smiles
         # path is a connected chain starting at the seed
         assert cands[story.edit_path[0]].parent_smiles == story.seed_smiles
-        for prev, nxt in zip(story.edit_path, story.edit_path[1:]):
+        for prev, nxt in zip(story.edit_path, story.edit_path[1:], strict=False):  # consecutive pairs
             assert cands[nxt].parent_smiles == cands[prev].smiles
         assert f"in {len(story.edit_path)} edit" in story.headline
     s, f = story.descriptor_table["qed"]
@@ -176,7 +176,8 @@ def test_lock_violation_is_rejected_when_registry_ignores_locks():
 
     def ops_with(lock_atoms):
         return Operators(OnlyN(), FakePolicy(), cfg(seed_smiles=canon, policy_guidance=0.0, use_crossover=False),
-                         random.Random(0), Locks(canon, lock_atoms, geometry.atom_map))
+                         random.Random(0),  # noqa: S311 - seeded test fixture, not security-relevant
+                         Locks(canon, lock_atoms, geometry.atom_map))
 
     assert all(ops_with(locked).mutate(Individual(smiles=canon, locked=locked)) is None for _ in range(20))
     # control: the same edit is accepted when nothing is locked, so the rejection above is the lock check
@@ -232,10 +233,11 @@ def engine_parent_qed(events, cand):
 def test_crossover_produces_valid_molecules():
     a = Individual(smiles=Chem.CanonSmiles("CCOC(=O)c1ccc(cc1)C#N"))
     b = Individual(smiles=Chem.CanonSmiles("CCNC(=O)c1ccc(F)cc1OC"))
-    ops = Operators(FakeRegistry(), FakePolicy(), cfg(), random.Random(0), Locks(a.smiles, [], geometry.atom_map))
+    ops = Operators(FakeRegistry(), FakePolicy(), cfg(), random.Random(0),  # noqa: S311 - seeded fixture
+                    Locks(a.smiles, [], geometry.atom_map))
     made = set()
     for i in range(30):
-        ops.rng = random.Random(i)
+        ops.rng = random.Random(i)  # noqa: S311 - seeded test fixture, not security-relevant
         p = ops.crossover(a, b)
         if p is not None:
             m = Chem.MolFromSmiles(p.smiles)
