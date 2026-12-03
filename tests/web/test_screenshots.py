@@ -20,11 +20,18 @@ SHOTS = [
 ]
 
 
+# The live format check (#check .tag) only renders a tag per entered line; add.html starts with an empty box, so the shot types some first.
+PREFILL = {"03_add_compounds": ("#smi", "CCO ethanol\nc1ccccc1O phenol\nC1CC")}
+
+
 @pytest.mark.parametrize("name,url,w,h,ready", SHOTS)
 def test_screenshot(make_page, name, url, w, h, ready):
     OUT.mkdir(parents=True, exist_ok=True)
     pg = make_page(w, h, color_scheme="dark")
     pg.goto(pg.base + "/" + url)
+    if name in PREFILL:
+        sel, text = PREFILL[name]
+        pg.fill(sel, text)
     pg.wait_for_selector(ready)
     pg.wait_for_timeout(1500)
     path = OUT / f"{name}.png"
