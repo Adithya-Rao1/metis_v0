@@ -58,7 +58,8 @@ def prediction(ep: str, i: int, n: int = 5) -> dict:
 
 
 class MockApi:
-    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True):
+    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True, lead_studio=False):
+        self.lead_studio = lead_studio               # what GET /config reports (the server flag; Lead tests switch it on)
         self.models, self.projects, self.predicted, self.signed_in = models, projects, predicted, signed_in
         self.project_name = "Series A (mock)"
         self.deleted_compounds: set[str] = set()
@@ -120,6 +121,8 @@ class MockApi:
         route.fulfill(status=status, body=json.dumps(payload) if payload is not None else "", headers=h)
 
     def dispatch(self, method, path, body):
+        if path == "/config":
+            return 200, {"lead_studio": self.lead_studio}, {}
         if path == "/auth/csrf":
             return 200, {"csrf_token": "x"}, {"set-cookie": "metis_csrf=testtoken; Path=/"}
         if path == "/auth/terms":
