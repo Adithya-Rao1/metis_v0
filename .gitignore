@@ -44,3 +44,4 @@ id_ed25519*
 .pypirc
 .envrc
 .aws/
+build/
