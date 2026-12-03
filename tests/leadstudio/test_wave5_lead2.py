@@ -139,12 +139,12 @@ def test_every_torch_load_of_an_adapter_is_weights_only():
     calls = 0
     for path in Path(store.__file__).parents[1].rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "load":
-                if isinstance(node.func.value, ast.Name) and node.func.value.id == "torch":
-                    calls += 1
-                    kw = {k.arg: k.value for k in node.keywords}
-                    ok = isinstance(kw.get("weights_only"), ast.Constant) and kw["weights_only"].value is True
-                    assert ok, f"{path.name}:{node.lineno} torch.load without weights_only=True"
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "load"
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "torch"):
+                calls += 1
+                kw = {k.arg: k.value for k in node.keywords}
+                ok = isinstance(kw.get("weights_only"), ast.Constant) and kw["weights_only"].value is True
+                assert ok, f"{path.name}:{node.lineno} torch.load without weights_only=True"
     assert calls >= 2
 
 
@@ -322,7 +322,7 @@ def make_block(smiles=NITRO, shuffle=False, flat=False, shift=0.0):
             conf.SetAtomPosition(i, (p.x + shift, p.y, p.z))
     if shuffle:
         order = list(range(m3.GetNumAtoms()))
-        random.Random(1).shuffle(order)
+        random.Random(1).shuffle(order)  # noqa: S311 - seeded test fixture, not security-relevant
         m3 = Chem.RenumberAtoms(m3, order)
     return Chem.MolToMolBlock(m3)
 
