@@ -1,5 +1,6 @@
 """Wave 4: Lead Studio internals that need no HTTP stack. SSRF through the docking URL, unsafe deserialisation / dynamic code in the copied
 code (static AST scan plus the SHA-256 pin on the one pickle), SMARTS cost, and the unbounded-match stall in profile scoring."""
+
 from __future__ import annotations
 
 import ast
@@ -25,16 +26,60 @@ LEAD = ROOT / "leadstudio"
 
 
 # ================================================================================================== SSRF
-LOOPBACK_OK = ["http://127.0.0.1:8100", "http://localhost:8100", "http://[::1]:8100", "http://127.0.0.1", "https://127.0.0.1:8443/", "http://127.0.0.2:1",
-               "HTTP://LOCALHOST:8100", None, ""]
+LOOPBACK_OK = [
+    "http://127.0.0.1:8100",
+    "http://localhost:8100",
+    "http://[::1]:8100",
+    "http://127.0.0.1",
+    "https://127.0.0.1:8443/",
+    "http://127.0.0.2:1",
+    "HTTP://LOCALHOST:8100",
+    None,
+    "",
+]
 REFUSED = [
-    "http://169.254.169.254", "http://169.254.169.254:80/latest/meta-data/", "http://[fd00:ec2::254]", "http://10.0.0.5:8100", "http://192.168.1.10:8100",
-    "http://172.16.0.1", "http://metadata.google.internal", "http://localhost.evil.example", "http://127.0.0.1.evil.example", "http://evil.example/@127.0.0.1",
-    "http://127.0.0.1@evil.example", "http://user:pw@127.0.0.1:8100", "http://:pw@127.0.0.1:8100", "http://0.0.0.0:8100", "http://0x7f.0.0.1", "http://2130706433",
-    "http://017700000001", "http://127.1", "http://[::]:8100", "ftp://127.0.0.1", "file:///etc/passwd", "gopher://127.0.0.1:70", "ws://127.0.0.1", "javascript:1",
-    "http://127.0.0.1:8100/x", "http://127.0.0.1:8100/..", "http://127.0.0.1:8100?x=1", "http://127.0.0.1:8100#f", "http://", "http:///", "127.0.0.1:8100", "//127.0.0.1",
-    "http://127.0.0.1:99999", "http://127.0.0.1:-1", "http://127.0.0.1:abc", "http://127.0.0.1\n.evil.example", "http://evil.example\\@127.0.0.1", "http://[::ffff:10.0.0.1]",
-    "http://8.8.8.8", "https://dock.example", "http://dock.example:8100", "   http://evil.example",
+    "http://169.254.169.254",
+    "http://169.254.169.254:80/latest/meta-data/",
+    "http://[fd00:ec2::254]",
+    "http://10.0.0.5:8100",
+    "http://192.168.1.10:8100",
+    "http://172.16.0.1",
+    "http://metadata.google.internal",
+    "http://localhost.evil.example",
+    "http://127.0.0.1.evil.example",
+    "http://evil.example/@127.0.0.1",
+    "http://127.0.0.1@evil.example",
+    "http://user:pw@127.0.0.1:8100",
+    "http://:pw@127.0.0.1:8100",
+    "http://0.0.0.0:8100",
+    "http://0x7f.0.0.1",
+    "http://2130706433",
+    "http://017700000001",
+    "http://127.1",
+    "http://[::]:8100",
+    "ftp://127.0.0.1",
+    "file:///etc/passwd",
+    "gopher://127.0.0.1:70",
+    "ws://127.0.0.1",
+    "javascript:1",
+    "http://127.0.0.1:8100/x",
+    "http://127.0.0.1:8100/..",
+    "http://127.0.0.1:8100?x=1",
+    "http://127.0.0.1:8100#f",
+    "http://",
+    "http:///",
+    "127.0.0.1:8100",
+    "//127.0.0.1",
+    "http://127.0.0.1:99999",
+    "http://127.0.0.1:-1",
+    "http://127.0.0.1:abc",
+    "http://127.0.0.1\n.evil.example",
+    "http://evil.example\\@127.0.0.1",
+    "http://[::ffff:10.0.0.1]",
+    "http://8.8.8.8",
+    "https://dock.example",
+    "http://dock.example:8100",
+    "   http://evil.example",
 ]
 
 
@@ -53,26 +98,51 @@ def test_the_allow_list_matches_one_exact_origin_and_nothing_near_it():
     allowed = "https://dock.example:8443"
     assert validate_dock_url("https://dock.example:8443", allowed) == "https://dock.example:8443"
     assert validate_dock_url("HTTPS://Dock.Example:8443/", allowed) == "HTTPS://Dock.Example:8443"
-    for url in ("http://dock.example:8443", "https://dock.example", "https://dock.example:8444", "https://dock.example.evil.example:8443",
-                "https://evildock.example:8443", "https://dock.example:8443/x", "https://u:p@dock.example:8443", "https://dock.example:8443?x", "http://169.254.169.254"):
+    for url in (
+        "http://dock.example:8443",
+        "https://dock.example",
+        "https://dock.example:8444",
+        "https://dock.example.evil.example:8443",
+        "https://evildock.example:8443",
+        "https://dock.example:8443/x",
+        "https://u:p@dock.example:8443",
+        "https://dock.example:8443?x",
+        "http://169.254.169.254",
+    ):
         with pytest.raises(PoseServiceError):
             validate_dock_url(url, allowed)
-    for bad_allowed in (None, "", "dock.example", "https://u:p@dock.example:8443", "https://dock.example:8443/path", "ftp://dock.example:8443", "https://"):
+    for bad_allowed in (
+        None,
+        "",
+        "dock.example",
+        "https://u:p@dock.example:8443",
+        "https://dock.example:8443/path",
+        "ftp://dock.example:8443",
+        "https://",
+    ):
         with pytest.raises(PoseServiceError):
             validate_dock_url("https://dock.example:8443", bad_allowed)
-    assert validate_dock_url("http://127.0.0.1:8100", "https://dock.example:8443")        # loopback stays valid whatever the allow-list is
+    assert validate_dock_url(
+        "http://127.0.0.1:8100", "https://dock.example:8443"
+    )  # loopback stays valid whatever the allow-list is
 
 
 def test_the_pose_client_is_built_from_settings_only(monkeypatch):
     """Nothing in a request can reach the URL: the routes never pass one, and the only env switch is the operator's."""
     src = (LEAD / "server" / "routes.py").read_text()
-    assert "HttpDynamicBind" not in src and "dock_url" not in src.replace("lead_dock_url", "") and "validate_dock_url" not in src
+    assert (
+        "HttpDynamicBind" not in src
+        and "dock_url" not in src.replace("lead_dock_url", "")
+        and "validate_dock_url" not in src
+    )
     monkeypatch.setenv("STUDIO_DYNAMICBIND_URL", "http://169.254.169.254")
     with pytest.raises(PoseServiceError):
         HttpDynamicBind()
     monkeypatch.setenv("STUDIO_DYNAMICBIND_URL", "http://169.254.169.254")
     pm = poses.PoseManager(svc=None)
-    assert pm.client() is None and pm._config_error                            # refused at configuration time, the service is "unavailable"
+    assert (
+        pm.client() is None and pm._config_error
+    )  # refused at configuration time, the service is "unavailable"
 
 
 class _Quiet(http.server.BaseHTTPRequestHandler):
@@ -143,7 +213,20 @@ def test_hostile_service_answers_are_contained():
             answers["body"] = raw
             with pytest.raises(PoseServiceError):
                 c.ping()
-        for jid in ("../../etc/passwd", "a/b", "a b", "a?x=1", "a#b", "x" * 65, "", "a\rb", "a%2f", "١٢", ["a"], {"a": 1}):
+        for jid in (
+            "../../etc/passwd",
+            "a/b",
+            "a b",
+            "a?x=1",
+            "a#b",
+            "x" * 65,
+            "",
+            "a\rb",
+            "a%2f",
+            "١٢",
+            ["a"],
+            {"a": 1},
+        ):
             answers["body"] = ('{"job_id": ' + __import__("json").dumps(jid) + "}").encode()
             with pytest.raises(PoseServiceError):
                 c.dock("egfr", "CCO")
@@ -205,10 +288,38 @@ def _dotted(node) -> str:
 
 
 def test_no_dynamic_code_execution_or_unsafe_loaders_in_the_copied_code():
-    bad_calls = {"eval", "exec", "compile", "__import__", "pickle.load", "pickle.loads", "cPickle.load", "dill.load", "dill.loads", "marshal.load", "marshal.loads",
-                 "shelve.open", "joblib.load", "yaml.load", "yaml.unsafe_load", "yaml.full_load", "os.system", "os.popen", "os.execv", "os.execvp", "subprocess.run",
-                 "subprocess.Popen", "subprocess.call", "subprocess.check_output", "subprocess.check_call", "numpy.load", "np.load", "torch.jit.load", "importlib.__import__"}
-    allowed = {("leadstudio/sa/sa_score.py", "pickle.load")}       # SHA-256 pinned, see test below
+    bad_calls = {
+        "eval",
+        "exec",
+        "compile",
+        "__import__",
+        "pickle.load",
+        "pickle.loads",
+        "cPickle.load",
+        "dill.load",
+        "dill.loads",
+        "marshal.load",
+        "marshal.loads",
+        "shelve.open",
+        "joblib.load",
+        "yaml.load",
+        "yaml.unsafe_load",
+        "yaml.full_load",
+        "os.system",
+        "os.popen",
+        "os.execv",
+        "os.execvp",
+        "subprocess.run",
+        "subprocess.Popen",
+        "subprocess.call",
+        "subprocess.check_output",
+        "subprocess.check_call",
+        "numpy.load",
+        "np.load",
+        "torch.jit.load",
+        "importlib.__import__",
+    }
+    allowed = {("leadstudio/sa/sa_score.py", "pickle.load")}  # SHA-256 pinned, see test below
     found = []
     for p in _py_files():
         rel = str(p.relative_to(ROOT))
@@ -217,11 +328,18 @@ def test_no_dynamic_code_execution_or_unsafe_loaders_in_the_copied_code():
             name = _dotted(call.func)
             if name in bad_calls and (rel, name) not in allowed:
                 found.append((rel, name, call.lineno))
-            if name in ("torch.load",) and not any(k.arg == "weights_only" and isinstance(k.value, ast.Constant) and k.value.value is True for k in call.keywords):
+            if name in ("torch.load",) and not any(
+                k.arg == "weights_only" and isinstance(k.value, ast.Constant) and k.value.value is True
+                for k in call.keywords
+            ):
                 found.append((rel, "torch.load without weights_only=True", call.lineno))
             if name.endswith("from_pretrained") and not any(k.arg == "revision" for k in call.keywords):
                 found.append((rel, "from_pretrained without a pinned revision", call.lineno))
-            if any(k.arg in ("trust_remote_code", "allow_pickle") and not (isinstance(k.value, ast.Constant) and k.value.value is False) for k in call.keywords):
+            if any(
+                k.arg in ("trust_remote_code", "allow_pickle")
+                and not (isinstance(k.value, ast.Constant) and k.value.value is False)
+                for k in call.keywords
+            ):
                 found.append((rel, "trust_remote_code/allow_pickle", call.lineno))
             if name == "importlib.import_module" and call.args and not isinstance(call.args[0], ast.Constant):
                 found.append((rel, "import_module with a non-constant name", call.lineno))
@@ -229,7 +347,13 @@ def test_no_dynamic_code_execution_or_unsafe_loaders_in_the_copied_code():
 
 
 def test_the_only_pickle_is_the_sha256_pinned_sa_table():
-    users = [str(p.relative_to(ROOT)) for p in _py_files() if re.search(r"^\s*(import|from)\s+(pickle|cPickle|dill|marshal|shelve|joblib)\b", p.read_text(), re.M)]
+    users = [
+        str(p.relative_to(ROOT))
+        for p in _py_files()
+        if re.search(
+            r"^\s*(import|from)\s+(pickle|cPickle|dill|marshal|shelve|joblib)\b", p.read_text(), re.M
+        )
+    ]
     assert users == ["leadstudio/sa/sa_score.py"]
     from leadstudio.sa import sa_score as m
 
@@ -284,14 +408,29 @@ def test_the_smarts_check_route_helpers_are_cheap_even_for_hostile_patterns():
     nest = "C"
     while len("[$(" + nest + ")]") <= MAX_SMARTS_LEN:
         nest = "[$(" + nest + ")]"
-    pats = [nest, "[" + ",".join(["#6"] * 60) + "]", "[#6;" + "!".join(["R"] * 80) + "]", "*" * MAX_SMARTS_LEN, "C" + "(C)" * 60, "C" * (MAX_SMARTS_LEN + 1),
-            "\x00", "[", "[$(", "C%99", "[#6]~" * 40]
+    pats = [
+        nest,
+        "[" + ",".join(["#6"] * 60) + "]",
+        "[#6;" + "!".join(["R"] * 80) + "]",
+        "*" * MAX_SMARTS_LEN,
+        "C" + "(C)" * 60,
+        "C" * (MAX_SMARTS_LEN + 1),
+        "\x00",
+        "[",
+        "[$(",
+        "C%99",
+        "[#6]~" * 40,
+    ]
     t0 = time.monotonic()
     for _ in range(MAX_SMARTS // len(pats) + 20):
         for p in pats:
-            check_smarts(p[:MAX_SMARTS_LEN + 5])
+            check_smarts(p[: MAX_SMARTS_LEN + 5])
     assert time.monotonic() - t0 < 3.0
-    assert check_smarts("C" * (MAX_SMARTS_LEN + 1)) is not None and check_smarts("") is not None and check_smarts("((") is not None
+    assert (
+        check_smarts("C" * (MAX_SMARTS_LEN + 1)) is not None
+        and check_smarts("") is not None
+        and check_smarts("((") is not None
+    )
 
 
 GRID_CODE = textwrap.dedent("""
@@ -320,8 +459,13 @@ GRID_CODE = textwrap.dedent("""
 
 def _score_in_subprocess(smarts: str, timeout: float):
     return subprocess.run(  # noqa: S603 - fixed argv (this interpreter, isolated mode, in-repo code), no shell
-        [sys.executable, "-I", "-c", GRID_CODE, smarts, str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=timeout)
+        [sys.executable, "-I", "-c", GRID_CODE, smarts, str(ROOT)],
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
 
 
 def test_ordinary_avoid_patterns_score_a_large_seed_quickly():
@@ -342,10 +486,16 @@ def test_a_valid_avoid_pattern_cannot_stall_scoring():
 # ================================================================================================ rate limits
 def test_every_mutating_or_cpu_heavy_lead_route_calls_the_shared_limiter():
     tree = ast.parse((LEAD / "server" / "routes.py").read_text())
-    heavy_get = {"applicable"}                        # GET but runs the registry over a user molecule
+    heavy_get = {"applicable"}  # GET but runs the registry over a user molecule
     missing, seen = [], 0
     for fn in [n for n in tree.body if isinstance(n, ast.FunctionDef)]:
-        verbs = {d.func.attr for d in fn.decorator_list if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and _dotted(d.func.value) in ("api", "library", "profiles")}
+        verbs = {
+            d.func.attr
+            for d in fn.decorator_list
+            if isinstance(d, ast.Call)
+            and isinstance(d.func, ast.Attribute)
+            and _dotted(d.func.value) in ("api", "library", "profiles")
+        }
         if not verbs:
             continue
         seen += 1
@@ -379,7 +529,13 @@ EMBED_CODE = textwrap.dedent("""
 def test_embedding_a_small_accepted_molecule_is_time_bounded():
     try:
         out = subprocess.run(  # noqa: S603 - fixed argv (this interpreter, isolated mode, in-repo code), no shell
-            [sys.executable, "-I", "-c", EMBED_CODE, "x", str(ROOT)], cwd=ROOT, env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=5)
+            [sys.executable, "-I", "-c", EMBED_CODE, "x", str(ROOT)],
+            cwd=ROOT,
+            env={"PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
     except subprocess.TimeoutExpired:
         pytest.fail("embedding a 30-atom molecule took more than 5 s")
     assert out.returncode == 0
