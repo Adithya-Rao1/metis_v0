@@ -1,5 +1,6 @@
 import pytest
-from ml.data.manifest import load_manifest, assert_trainable, assert_loadable, LicenseError
+
+from ml.data.manifest import LicenseError, assert_loadable, assert_trainable, load_manifest
 
 EXPECTED = {"hERG","hERG_Karim","AMES","LD50_Zhu","DILI","Solubility_AqSolDB","Caco2_Wang","PAMPA_NCATS",
             "Half_Life_Obach","Clearance_Microsome_AZ","Clearance_Hepatocyte_AZ","Lipophilicity_AstraZeneca",
@@ -36,10 +37,24 @@ def test_only_the_confirmed_datasets_are_trainable():
         assert m[id_].license_status == "pending"
 
 
-def test_freesolv_never_loadable():
-    with pytest.raises(LicenseError):
-        assert_loadable("FreeSolv")
+def test_freesolv_cleared_and_loadable_while_pending_loadable_but_not_trainable(tmp_path):
+    # FreeSolv: CC-BY-4.0, owner-verified 2026-11-05 (commit 9c9de74)
+    assert assert_loadable("FreeSolv").id == "FreeSolv"
+    assert assert_trainable("FreeSolv").license_status == "cleared"
     assert assert_loadable("AMES").id == "AMES"
+    # pending (OpenADMET CYP): loadable for inspection, never trainable
+    assert assert_loadable("OADMET_CYP3A4").id == "OADMET_CYP3A4"
+    with pytest.raises(LicenseError):
+        assert_trainable("OADMET_CYP3A4")
+
+
+def test_excluded_dataset_never_loadable_or_trainable(tmp_path):
+    p = tmp_path / "m.yaml"
+    p.write_text("datasets:\n  - {id: NC_Excluded, name: N, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: CC BY-NC-SA, license_status: excluded, date_checked: null, confirmed_by: null, notes: n}\n")
+    with pytest.raises(LicenseError):
+        assert_loadable("NC_Excluded", p)
+    with pytest.raises(LicenseError):
+        assert_trainable("NC_Excluded", p)
 
 
 def test_cleared_requires_confirmation_and_trainable(tmp_path):
@@ -51,7 +66,7 @@ def test_cleared_requires_confirmation_and_trainable(tmp_path):
     assert assert_trainable("X", base).id == "X"
 
 
-def test_freesolv_refused_even_if_marked_cleared(tmp_path):
+def test_cleared_with_unallowed_licence_refused_even_for_freesolv_id(tmp_path):
     p = tmp_path / "m.yaml"
     p.write_text("datasets:\n  - {id: FreeSolv, name: F, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: s, license_status: cleared, date_checked: 2026-01-01, confirmed_by: x, notes: n}\n")
     with pytest.raises(LicenseError):
@@ -78,14 +93,12 @@ def test_valid_cleared_entry_loads(tmp_path):
 
 
 @pytest.mark.parametrize("kw", [
-    {"id": "SAMPL_hydration", "source_url": "https://github.com/MobleyLab/FreeSolv"},
-    {"id": "FreeSolv2"},
     {"license_as_stated": "CC BY-NC-SA 4.0"},
     {"license_as_stated": "CC BY-ND 4.0"},
     {"license_as_stated": "Non-commercial research only"},
     {"license_as_stated": "unchecked"},
 ])
-def test_f25_f26_cleared_rejects_freesolv_alias_and_nc(tmp_path, kw):
+def test_f25_f26_cleared_rejects_nc_nd_and_unverified_licences(tmp_path, kw):
     with pytest.raises(ValueError):
         _load(tmp_path, **kw)
 
