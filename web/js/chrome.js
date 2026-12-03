@@ -1,11 +1,18 @@
 // Shared page chrome: app bar, disclaimer footer, loading/empty/error states. Builds DOM with textContent only:
 // server data never goes through innerHTML (tests/web/test_static.py enforces it).
 import { DISCLAIMER } from "./legal_text.js";
+import { BETA_NOTICE, PREDICTION_NOTICE } from "./notices.js";
 import { api, describeError } from "./api.js";
 
 const NAV = [
   ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Docking prep"], ["mdprep.html", "MD prep"], ["lead/index.html", "Lead Studio (Beta)"], ["account.html", "Account"],
 ];
+const LEAD_HREF = "lead/index.html"; // shown only when the server reports Lead Studio as enabled (GET /api/config)
+
+// Ask the server which optional features are on. Any failure means "off", the conservative default for the preview.
+export async function leadStudioEnabled() {
+  try { return (await api("GET", "/config")).lead_studio === true; } catch (e) { return false; }
+}
 
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -23,7 +30,7 @@ export function el(tag, attrs = {}, ...kids) {
 export function renderChrome({ current, crumb, user = null }) {
   const skip = el("a", { class: "skip", href: "#main", text: "Skip to content" });
   const nav = el("nav", { class: "nav", "aria-label": "Main" },
-    NAV.map(([href, label]) => el("a", { href, text: label, ...(href === current ? { "aria-current": "page" } : {}) })));
+    NAV.filter(([href]) => href !== LEAD_HREF).map(([href, label]) => el("a", { href, text: label, ...(href === current ? { "aria-current": "page" } : {}) })));
   const bar = el("header", { class: "appbar" },
     el("a", { class: "brand", href: "index.html", text: "Metis" }),
     el("span", { class: "crumb", text: crumb || "" }), el("span", { class: "sp" }), nav);
@@ -34,7 +41,15 @@ export function renderChrome({ current, crumb, user = null }) {
         location.replace("auth.html");
       } }));
   }
-  document.body.prepend(skip, bar);
+  const beta = el("div", { class: "beta-notice", role: "note", "data-testid": "beta-notice", text: BETA_NOTICE });
+  document.body.prepend(skip, beta, bar);
+  leadStudioEnabled().then((on) => {
+    if (!on) return;
+    const [href, label] = NAV.find(([h]) => h === LEAD_HREF);
+    const link = el("a", { href, text: label });
+    const account = nav.querySelector('a[href="account.html"]');
+    if (account) account.before(link); else nav.append(link);
+  });
   const foot = el("footer", { class: "site-foot" },
     el("p", { class: "disclaimer", "data-testid": "disclaimer", text: DISCLAIMER }),
     el("span", {}, "Predictions are model estimates, not measurements. ",
@@ -42,6 +57,10 @@ export function renderChrome({ current, crumb, user = null }) {
       el("a", { href: "legal/terms.html", text: "Terms (draft)" }), " | ",
       el("a", { href: "legal/privacy.html", text: "Privacy (draft)" })));
   document.body.append(foot);
+  if (document.body.dataset.predictions !== undefined) {
+    const host = document.querySelector("main") || document.body;
+    host.append(el("p", { class: "disclaimer prediction-notice", "data-testid": "prediction-notice", text: PREDICTION_NOTICE }));
+  }
   const main = document.querySelector("main");
   if (main) main.id = "main";
 }
