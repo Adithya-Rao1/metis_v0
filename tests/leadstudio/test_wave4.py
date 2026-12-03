@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+import threading
 import time
 
 import pytest
@@ -101,7 +102,20 @@ def test_stream_slot_is_released_when_the_response_ends_and_when_it_never_starte
         with pytest.raises(OSError):
             await resp({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
 
-    asyncio.run(go())
+    # in its own thread: a browser (Playwright) test that ran earlier can leave an event loop running in this one,
+    # and asyncio.run() refuses to start inside a running loop
+    errors: list[BaseException] = []
+
+    def _run() -> None:
+        try:
+            asyncio.run(go())
+        except BaseException as exc:  # noqa: BLE001 - handed back to the test thread below
+            errors.append(exc)
+
+    t = threading.Thread(target=_run)
+    t.start()
+    t.join(30)
+    assert not t.is_alive() and not errors, errors
     assert released == [1]
 
 
