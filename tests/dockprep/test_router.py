@@ -15,6 +15,7 @@ from _fixtures import build_1m17_like
 from backend.dockprep.auth import current_user
 from backend.dockprep.fetch import MockFetcher, RcsbFetcher
 from backend.dockprep.limits import MAX_BODY_BYTES
+from backend.dockprep.ratelimit import dockprep_limit
 from backend.schemas.interfaces import UserCtx
 
 USER = UserCtx(id=uuid4(), tier="free", email_verified=True)
@@ -27,6 +28,9 @@ def _app(fetcher=None, authed=True):
     app.include_router(router)
     if authed:
         app.dependency_overrides[current_user] = lambda: USER
+        app.dependency_overrides[dockprep_limit] = lambda: (
+            None
+        )  # the limiter needs Postgres; see test_dockprep_ratelimit.py
     if fetcher is not None:
         app.dependency_overrides[router_mod.fetcher_provider] = lambda: lambda: fetcher
     return app
