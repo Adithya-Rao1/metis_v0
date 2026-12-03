@@ -33,9 +33,10 @@ Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not co
 | `METIS_ACCOUNTS_SESSION_TTL_S` | `3600` | Session lifetime in seconds (minimum 60). There is no sliding refresh. |
 | `METIS_ACCOUNTS_BCRYPT_COST` | `12` | 4 to 16. |
 | `METIS_ACCOUNTS_VERIFY_TTL_HOURS`, `METIS_ACCOUNTS_RESET_TTL_S` | `24`, `3600` | Token lifetimes. |
-| `METIS_ACCOUNTS_RL_<ROUTE>_<SCOPE>` | see `backend/accounts/config.py` | Rate limits as `(limit, window_seconds)`; includes `RL_CHANGE_PASSWORD_USER` and `RL_TERMS_ACCEPT_USER`. **The window must be 1 to 7200 seconds** (and the limit at least 1): `rate_limit_purge()` deletes buckets older than 2 hours, so a longer window would silently reset. Startup refuses a configuration outside that range. |
+| `METIS_ACCOUNTS_RL_<ROUTE>_<SCOPE>` | see `backend/accounts/config.py` | Rate limits as `(limit, window_seconds)`; includes `RL_CHANGE_PASSWORD_USER`, `RL_TERMS_ACCEPT_USER` and `RL_DOCKPREP_USER` (default 30 per 900 s per user, shared by `POST /dockprep/ligands`, `/proteins` and `/sites`; over the limit: 429 `rate_limited` with `Retry-After`; `/dockprep/depiction` is exempt). **The window must be 1 to 7200 seconds** (and the limit at least 1): `rate_limit_purge()` deletes buckets older than 2 hours, so a longer window would silently reset. Startup refuses a configuration outside that range. |
 | `METIS_LOG_LEVEL`, `METIS_DB_POOL_SIZE`, `METIS_DB_STATEMENT_TIMEOUT_MS` | `INFO`, `5`, `30000` | |
 | `METIS_OBJECT_STORE_BUCKET` | `metis` | |
+| `METIS_MD_ROOT` | `<tmp>/metis_md` (compose: `/var/lib/metis/md`) | Folder for MD prep job folders (`<root>/<owner>/<job>`). The API and the maintenance service must mount the same volume (compose volume `mdjobs`), or expired jobs are never purged and jobs are lost on restart. |
 | `METIS_DOCKPREP_FETCH`, `METIS_PDB2PQR`, `METIS_FPOCKET` | unset | Docking-prep feature switches and tool paths (not owned by this runbook). |
 
 Never given to the app container: `METIS_MIGRATION_URL` (schema owner), `POSTGRES_PASSWORD`,
@@ -101,23 +102,23 @@ in this repository.
 
 ## 4. Maintenance runner
 
-`python -m backend.maintenance` calls three database functions (migration 0004) and logs counts only:
+`python -m backend.maintenance` calls three database functions (migration 0004), then purges expired MD prep job folders, and logs counts only:
 
 | Step | Function | Effect |
 | --- | --- | --- |
 | `rate_limit_buckets` | `rate_limit_purge()` | Deletes buckets older than 2 hours (floor enforced inside the function). |
 | `session_revocations` | `session_purge_expired()` | Deletes revocation rows whose token has expired anyway. |
 | `unverified_accounts` | `auth_purge_unverified('7 days')` | Deletes never-verified sign-ups older than 7 days (the function floors the age at 1 day); each deletion is audited. |
+| `mdprep_jobs` | `backend.mdprep.store.purge_old()` | Not a database step. Deletes job folders under `METIS_MD_ROOT/<owner>/<job>` whose `meta.json` says `done` or `failed` and whose `created` time is more than 14 days old (`RETENTION_DAYS`). A queued/running job older than 6 hours (`STALE_AFTER_S`, twice the longest job timeout) has lost its worker (restart or crash): it is first marked `failed` with error code `stale` and then expires like any failed job after the retention period. A folder whose simulation is still running is never removed. Only real directories with generated hex names two levels below the root are considered; symlinks are skipped, never followed. A missing root is fine (0). The runner must see the same `METIS_MD_ROOT` as the API (same volume, with write permission). A failure here is logged by class name and gives exit 1; the database steps still run. |
 
 - One-shot: exit 0 on success, 1 if any step failed (the other steps still run), 2 if it cannot start.
 - Loop mode: `python -m backend.maintenance --loop 3600` (interval at least 60 s); a SIGTERM stops it cleanly.
 - Needs only `METIS_DATABASE_URL` (and optionally `METIS_ENV`, `METIS_DB_*`): it loads `DbSettings`, not the full settings, so the secret key, Redis URL and object-store variables are **not** required. In production the same URL rule applies as for the app (never the owner or `postgres`). It needs no
-  extra database privilege: the app role may execute the three functions and nothing else.
+  extra database privilege: the app role may execute the three functions and nothing else. The `mdprep_jobs` step needs no database access but does need filesystem access to `METIS_MD_ROOT`.
 - Schedule: hourly is enough. Rate-limit buckets are also purged opportunistically on 1 percent of requests, but
   the other two tables only shrink when this runner runs. Alert on a non-zero exit or on the absence of the log
   line `maintenance done: ...`.
-- A compose service for it is **not** defined in `deploy/docker-compose.yml` yet (owned by Foundation); see the
-  Wave 3 handoff for a suggested entry.
+- `deploy/docker-compose.yml` defines a `maintenance` service that runs it in loop mode every hour, sharing the `mdjobs` volume with the app.
 
 ## 5. Jobs
 
