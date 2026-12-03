@@ -26,22 +26,51 @@ def test_predict_job_persists_valid_predictions(client, queue, loaded):
     for c in d["compounds"]:
         assert {p["prediction"]["endpoint"] for p in c["predictions"]} == {"logd", "ames"}
         for p in c["predictions"]:
-            Prediction.model_validate(p["prediction"])  # every prediction response validates against the contract
+            Prediction.model_validate(
+                p["prediction"]
+            )  # every prediction response validates against the contract
             assert p["label"] == "predicted"
             assert not {"verdict", "status", "pass", "fail"} & (set(p) | set(p["prediction"]))
 
 
 def test_ensemble_validation_by_tier(client, queue, loaded, project):
     pid, _ = loaded
-    assert client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("a")).status_code == 422  # free cap 10
-    assert client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"], "ensemble_n": 7}, headers=H("a")).status_code == 422
-    assert client.post(f"/projects/{pid}/predict", json={"endpoints": ["nope"], "ensemble_n": 5}, headers=H("a")).status_code == 422
-    assert client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd", "logd"]}, headers=H("a")).status_code == 422
+    assert (
+        client.post(
+            f"/projects/{pid}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("a")
+        ).status_code
+        == 422
+    )  # free cap 10
+    assert (
+        client.post(
+            f"/projects/{pid}/predict", json={"endpoints": ["logd"], "ensemble_n": 7}, headers=H("a")
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/projects/{pid}/predict", json={"endpoints": ["nope"], "ensemble_n": 5}, headers=H("a")
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/projects/{pid}/predict", json={"endpoints": ["logd", "logd"]}, headers=H("a")
+        ).status_code
+        == 422
+    )
     assert client.post(f"/projects/{pid}/predict", json={"endpoints": []}, headers=H("a")).status_code == 422
     r = client.post("/projects", json={"name": "edu"}, headers=H("edu")).json()["id"]
-    assert client.post(f"/projects/{r}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("edu")).status_code == 422  # no compounds
+    assert (
+        client.post(
+            f"/projects/{r}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("edu")
+        ).status_code
+        == 422
+    )  # no compounds
     client.post(f"/projects/{r}/compounds", json={"smiles": ["CCO"]}, headers=H("edu"))
-    rr = client.post(f"/projects/{r}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("edu"))
+    rr = client.post(
+        f"/projects/{r}/predict", json={"endpoints": ["logd"], "ensemble_n": 20}, headers=H("edu")
+    )
     assert rr.status_code == 202
     queue.wait(uuid.UUID(rr.json()["job_id"]))
 
@@ -93,10 +122,20 @@ def test_user_b_cannot_touch_user_a(client, queue, loaded):
     assert client.get(f"/jobs/{jid}", headers=H("b")).status_code == 404
     assert client.get(f"/predictions/{pred_id}/uncertainty", headers=H("b")).status_code == 404
     assert client.get(f"/predictions/{pred_id}/uncertainty", headers=H("a")).status_code == 200
-    assert client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("b")).status_code == 404
+    assert (
+        client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("b")).status_code
+        == 404
+    )
     for fmt in ("csv", "sdf", "pdf"):
         assert client.get(f"/projects/{pid}/export?format={fmt}", headers=H("b")).status_code == 404
-    assert client.put(f"/projects/{pid}/ranking", json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]}, headers=H("b")).status_code == 404
+    assert (
+        client.put(
+            f"/projects/{pid}/ranking",
+            json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]},
+            headers=H("b"),
+        ).status_code
+        == 404
+    )
     assert client.get("/projects", headers=H("b")).json()["projects"] == []
     assert client.get(f"/projects/{pid}", headers=H("b")).status_code == 404
     assert client.delete(f"/projects/{pid}", headers=H("b")).status_code == 404
@@ -129,7 +168,9 @@ def test_uncertainty_409_when_model_version_changed(client, queue, app, loaded):
         version_id = uuid.uuid4()
 
     app.dependency_overrides[deps.get_registry] = lambda: New()
-    assert client.get(f"/predictions/{job['prediction_ids'][0]}/uncertainty", headers=H("a")).status_code == 409
+    assert (
+        client.get(f"/predictions/{job['prediction_ids'][0]}/uncertainty", headers=H("a")).status_code == 409
+    )
 
 
 def test_models_public(client):
@@ -165,7 +206,11 @@ def test_real_untrained_registry_lists_no_models(app, client):
 def seeded(client, queue, loaded):
     pid, comps = loaded
     run_job(client, queue, pid, endpoints=["logd", "ames"])
-    client.post(f"/projects/{pid}/measurements", json={"compound_id": comps[0]["id"], "endpoint": "logd", "value": 0.5}, headers=H("a"))
+    client.post(
+        f"/projects/{pid}/measurements",
+        json={"compound_id": comps[0]["id"], "endpoint": "logd", "value": 0.5},
+        headers=H("a"),
+    )
     return pid
 
 
@@ -181,7 +226,11 @@ def test_export_csv(client, queue, loaded):
 
 
 def test_export_csv_formula_injection(client, project):
-    client.post(f"/projects/{project}/compounds", json={"format": "csv", "content": "name,smiles\n=HYPERLINK(1),CCO\n"}, headers=H("a"))
+    client.post(
+        f"/projects/{project}/compounds",
+        json={"format": "csv", "content": "name,smiles\n=HYPERLINK(1),CCO\n"},
+        headers=H("a"),
+    )
     r = client.get(f"/projects/{project}/export?format=csv", headers=H("a"))
     assert "'=HYPERLINK(1)" in r.text and ",=HYPERLINK" not in r.text
 
@@ -196,7 +245,12 @@ def test_export_sdf(client, queue, loaded):
     assert len(recs) == 3
     head, body = disclaimer()
     for rec in recs:
-        assert body in rec and "<conformer_method>" in rec and "ETKDG" in rec and "computed (not experimental)" in rec
+        assert (
+            body in rec
+            and "<conformer_method>" in rec
+            and "ETKDG" in rec
+            and "computed (not experimental)" in rec
+        )
         assert rec.splitlines()[0].startswith("Metis compound") and "DISCLAIMER" in rec.splitlines()[0]
         m = Chem.MolFromMolBlock(rec.split("M  END")[0] + "M  END\n")
         assert m is not None and m.GetConformer().Is3D()
@@ -210,7 +264,11 @@ def test_export_sdf(client, queue, loaded):
 def test_export_pdf(client, queue, loaded):
     pid = seeded(client, queue, loaded)
     r = client.get(f"/projects/{pid}/export?format=pdf", headers=H("a"))
-    assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf"
+    assert (
+        r.status_code == 200
+        and r.content.startswith(b"%PDF")
+        and r.headers["content-type"] == "application/pdf"
+    )
     head, body = disclaimer()
     assert body[:40].encode("latin-1") in r.content  # footer text (uncompressed stream)
 
@@ -232,28 +290,48 @@ def test_ranking_endpoint(client, queue, loaded):
     pid, comps = loaded
     run_job(client, queue, pid, endpoints=["logd", "ames"])
     cfg = {
-        "weights": [{"endpoint": "logd", "weight": 2, "higher_is_better": True}, {"endpoint": "ames", "weight": 1, "higher_is_better": False}],
+        "weights": [
+            {"endpoint": "logd", "weight": 2, "higher_is_better": True},
+            {"endpoint": "ames", "weight": 1, "higher_is_better": False},
+        ],
         "limits": [{"endpoint": "ames", "max": 0.5}],
         "lam": 0.25,
     }
     r = client.put(f"/projects/{pid}/ranking", json=cfg, headers=H("a"))
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["persisted"] is True and j["stale_model_version"] is False and j["formula"] == "R_j = (1 - lam) S_j + lam C_j" and len(j["ranking"]) == 3
+    assert (
+        j["persisted"] is True
+        and j["stale_model_version"] is False
+        and j["formula"] == "R_j = (1 - lam) S_j + lam C_j"
+        and len(j["ranking"]) == 3
+    )
     ranks = [x["blended_rank"] for x in j["ranking"]]
     assert sorted(ranks)[0] == 1
     passers = [x for x in j["ranking"] if x["passes_limits"]]
     failers = [x for x in j["ranking"] if not x["passes_limits"]]
     assert all(p["blended_rank"] < f["blended_rank"] for p in passers for f in failers)
     assert all(f["limit_failures"][0]["note"].startswith("limit:") for f in failers)
-    assert set(j["ranking"][0]) >= {"blended_rank", "property_rank", "breakdown", "property_score", "confidence_score"}
+    assert set(j["ranking"][0]) >= {
+        "blended_rank",
+        "property_rank",
+        "breakdown",
+        "property_score",
+        "confidence_score",
+    }
     # invalid configs
     assert client.put(f"/projects/{pid}/ranking", json={**cfg, "lam": 2}, headers=H("a")).status_code == 422
     bad = {"weights": [{"endpoint": "sol", "weight": 1, "higher_is_better": True}]}
-    assert client.put(f"/projects/{pid}/ranking", json=bad, headers=H("a")).status_code == 422  # no predictions yet for sol
+    assert (
+        client.put(f"/projects/{pid}/ranking", json=bad, headers=H("a")).status_code == 422
+    )  # no predictions yet for sol
     # the last valid config is persisted and returned; the rejected one did not overwrite it
     g = client.get(f"/projects/{pid}/ranking", headers=H("a")).json()
-    assert g["persisted"] is True and g["config"]["lam"] == 0.25 and g["config"]["weights"][0]["endpoint"] == "logd"
+    assert (
+        g["persisted"] is True
+        and g["config"]["lam"] == 0.25
+        and g["config"]["weights"][0]["endpoint"] == "logd"
+    )
     assert client.get(f"/projects/{pid}/ranking", headers=H("b")).status_code == 404
 
 
@@ -272,16 +350,27 @@ def test_ranking_needs_median_width(client, queue, app, loaded):
             return c
 
     app.dependency_overrides[deps.get_registry] = lambda: NoWidth()
-    r = client.put(f"/projects/{pid}/ranking", json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]}, headers=H("a"))
+    r = client.put(
+        f"/projects/{pid}/ranking",
+        json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]},
+        headers=H("a"),
+    )
     assert r.status_code == 422 and "median calibration width" in r.text
 
 
 def _put_logd(client, pid):
-    return client.put(f"/projects/{pid}/ranking", json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]}, headers=H("a"))
+    return client.put(
+        f"/projects/{pid}/ranking",
+        json={"weights": [{"endpoint": "logd", "weight": 1, "higher_is_better": True}]},
+        headers=H("a"),
+    )
 
 
 def test_ranking_config_none_before_first_put(client, project):
-    assert client.get(f"/projects/{project}/ranking", headers=H("a")).json() == {"config": None, "persisted": False}
+    assert client.get(f"/projects/{project}/ranking", headers=H("a")).json() == {
+        "config": None,
+        "persisted": False,
+    }
 
 
 def test_ranking_reads_card_field_by_n(client, queue, app, loaded):
@@ -301,7 +390,9 @@ def test_ranking_reads_card_field_by_n(client, queue, app, loaded):
     app.dependency_overrides[deps.get_registry] = lambda: Card()
     r = _put_logd(client, pid)
     assert r.status_code == 200, r.text
-    assert r.json()["ranking"][0]["breakdown"][0]["confidence"] == pytest.approx(1 - 1.0 / (2 * 4.0))  # fake interval width is 1.0
+    assert r.json()["ranking"][0]["breakdown"][0]["confidence"] == pytest.approx(
+        1 - 1.0 / (2 * 4.0)
+    )  # fake interval width is 1.0
 
     class OtherN(Card):  # width only for another N -> clear 422
         def _card(self, e):
@@ -320,12 +411,18 @@ def test_ranking_uses_each_predictions_own_n(client, queue, app, loaded):
 
     pid, comps = loaded
     run_job(client, queue, pid, endpoints=["logd"], ensemble_n=3)
-    run_job(client, queue, pid, endpoints=["logd"], ensemble_n=10)  # newest per (compound, endpoint) wins -> all N=10
+    run_job(
+        client, queue, pid, endpoints=["logd"], ensemble_n=10
+    )  # newest per (compound, endpoint) wins -> all N=10
 
     class Card(FakeRegistry):
         def _card(self, e):
             c = super()._card(e)
-            return c.model_copy(update={"median_calibration_width_by_n": {"3": 100.0, "10": 1.0}}) if e == "logd" else c
+            return (
+                c.model_copy(update={"median_calibration_width_by_n": {"3": 100.0, "10": 1.0}})
+                if e == "logd"
+                else c
+            )
 
     app.dependency_overrides[deps.get_registry] = lambda: Card()
     r = _put_logd(client, pid).json()
@@ -372,13 +469,21 @@ def test_per_user_job_quota_429(client, app, loaded):
     q = InProcessJobQueue(max_workers=1)
     app.dependency_overrides[deps.get_registry] = lambda: Slow()
     app.dependency_overrides[deps.get_queue] = lambda: q
-    codes = [client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).status_code for _ in range(MAX_ACTIVE_PER_USER + 3)]
+    codes = [
+        client.post(f"/projects/{pid}/predict", json={"endpoints": ["logd"]}, headers=H("a")).status_code
+        for _ in range(MAX_ACTIVE_PER_USER + 3)
+    ]
     other = client.post("/projects", json={"name": "b"}, headers=H("b")).json()["id"]
     client.post(f"/projects/{other}/compounds", json={"smiles": ["CCO"]}, headers=H("b"))
-    code_b = client.post(f"/projects/{other}/predict", json={"endpoints": ["logd"]}, headers=H("b")).status_code
+    code_b = client.post(
+        f"/projects/{other}/predict", json={"endpoints": ["logd"]}, headers=H("b")
+    ).status_code
     ev.set()
     q.shutdown()  # let every queued job finish before the fixture truncates the tables (else: deadlock)
-    assert codes[:MAX_ACTIVE_PER_USER] == [202] * MAX_ACTIVE_PER_USER and codes[MAX_ACTIVE_PER_USER:] == [429] * 3
+    assert (
+        codes[:MAX_ACTIVE_PER_USER] == [202] * MAX_ACTIVE_PER_USER
+        and codes[MAX_ACTIVE_PER_USER:] == [429] * 3
+    )
     assert code_b == 202  # quota is per user
 
 
@@ -409,4 +514,7 @@ def test_compound_sandbox_busy_is_503(client, project, monkeypatch):
         for t in taken:
             if t:
                 sandbox._slots.release()
-    assert client.post(f"/projects/{project}/compounds", json={"smiles": ["CCO"]}, headers=H("a")).status_code == 201
+    assert (
+        client.post(f"/projects/{project}/compounds", json={"smiles": ["CCO"]}, headers=H("a")).status_code
+        == 201
+    )
