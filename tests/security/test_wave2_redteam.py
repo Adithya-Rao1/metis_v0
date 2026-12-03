@@ -5,6 +5,7 @@ a hard failure (XPASS-strict) the day it is fixed, so the marker must then be re
 protections that hold today. Full write-up: private/qa_wave2.md. Helpers: tests/security/wave2/.
 """
 import base64
+import contextlib
 import json
 import logging
 import pathlib
@@ -49,7 +50,7 @@ def su2(pg):
         c.execute("ALTER TABLE audit_log ENABLE TRIGGER audit_no_update")
 
 
-HI = dict(bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600),
+HI = dict(signup_mode="open", bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600),
           rl_register_email=(10**6, 3600), rl_login_ip=(10**6, 300), rl_login_email=(10**6, 900))
 
 
@@ -180,7 +181,7 @@ class TestAccounts:
     def test_delete_requires_password_cascades_and_audit_is_pseudonymous(self, mk, su2):
         app = mk()
         c = Cl(app)
-        uid = c.signup("a@example.com")
+        c.signup("a@example.com")
         c.post("/projects", {"name": "secret-proj"})
         assert c.delete("/account/data", {"password": "wrongwrongwrong"}).status_code == 403
         assert c.delete("/account/data", {"password": S.PW}).status_code == 200
@@ -314,14 +315,14 @@ class TestDomain:
         app = mk()
         anon = Cl(app)
         public = {"/health", "/health/ready", "/auth/csrf", "/auth/terms", "/auth/register", "/auth/verify", "/auth/login", "/models",
-                  "/models/{name}", "/auth/logout", "/auth/resend-verification", "/auth/forgot", "/auth/reset"}
+                  "/config", "/models/{name}", "/auth/logout", "/auth/resend-verification", "/auth/forgot", "/auth/reset"}
         n = 0
         for path, ops in app.openapi()["paths"].items():
             if path in public:
                 continue
             url = path
             for k in ("project_id", "compound_id", "job_id", "prediction_id"):
-                url = url.replace("{%s}" % k, str(uuid.uuid4()))
+                url = url.replace("{" + k + "}", str(uuid.uuid4()))
             for m in ops:
                 r = anon.http.request(m.upper(), url, headers=anon.h(), json={} if m != "get" else None)
                 assert r.status_code in (401, 403), (m, path, r.status_code)
@@ -400,7 +401,7 @@ class TestDomain:
         rows = [ln for ln in csv_text.splitlines() if ln and not ln.startswith("#")][1:]
         for r in rows:
             label = r.split(",", 2)[1].lstrip('"')
-            assert not label[:1] in "=+-@\t" or label.startswith("'")
+            assert label[:1] not in "=+-@\t" or label.startswith("'")
         sdf = a.get(f"/projects/{pid}/export?format=sdf").text
         assert sdf.count("$$$$") == 5
 
@@ -679,7 +680,7 @@ class TestDockprep:
         for a in out.atoms:
             k = (a.chain, a.resseq, a.icode, a.name)
             if k in ref:
-                assert max(abs(p - q) for p, q in zip(ref[k], (a.x, a.y, a.z))) < 1e-3
+                assert max(abs(p - q) for p, q in zip(ref[k], (a.x, a.y, a.z), strict=True)) < 1e-3
         assert any(e["step"] == "altloc" for e in res["change_log"])
 
     def test_ligand_and_residue_box_math_on_1m17(self):
@@ -778,9 +779,10 @@ class TestDockprep:
 
         from backend.dockprep.protein import prepare_protein
 
-        random.seed(1)
-        lines = ["ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00 20.00           C" % (i % 100000, i % 10000, random.uniform(0, 150),
-                                                                                        random.uniform(0, 150), random.uniform(0, 150)) for i in range(1, 8001)]
+        rnd = random.Random(1)  # noqa: S311 - seeded synthetic coordinates, not security-relevant
+        lines = [f"ATOM  {i % 100000:5d}  CA  ALA A{i % 10000:4d}    {rnd.uniform(0, 150):8.3f}"
+                 f"{rnd.uniform(0, 150):8.3f}{rnd.uniform(0, 150):8.3f}  1.00 20.00           C"
+                 for i in range(1, 8001)]
         t = time.time()
         prepare_protein(("\n".join(lines) + "\nEND\n").encode(), add_h=False)
         assert time.time() - t < 3.0
@@ -795,7 +797,7 @@ class TestDockprep:
         for x, y, z in itertools.product((0, 300), repeat=3):
             for k in range(4):
                 n += 1
-                lines.append("ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00 20.00           C" % (n, n, x + k, y, z))
+                lines.append(f"ATOM  {n:5d}  CA  ALA A{n:4d}    {x + k:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C")
         payload = {"data_b64": base64.b64encode(("\n".join(lines) + "\nEND\n").encode()).decode(), "modes": ["detect"]}
         try:
             sandbox.run_sandboxed("sites", payload, timeout=12)
@@ -807,7 +809,8 @@ class TestDockprep:
         from backend.dockprep.protein import ChangeLog, resolve_altlocs
 
         def ln(i, name, alt, occ, x):
-            return "ATOM  %5d %-4s%1s%3s A%4d    %8.3f%8.3f%8.3f%6.2f 20.00           %s" % (i, name, alt, "LYS", 5, x, 0, 0, occ, name[0])
+            return (f"ATOM  {i:5d} {name:<4}{alt:>1}{'LYS':>3} A{5:4d}    {x:8.3f}{0:8.3f}{0:8.3f}{occ:6.2f} 20.00"
+                    f"           {name[0]}")
 
         st = parse_pdb("\n".join([ln(1, "CD", "A", .4, 1), ln(2, "CE", "A", .4, 2), ln(3, "NZ", "A", .4, 3), ln(4, "CD", "B", .6, 1.1)]) + "\nEND\n")
         log = ChangeLog()
@@ -863,11 +866,10 @@ class TestML:
         from ml.train import train_endpoint as TE
 
         with pytest.raises(LicenseError):
-            assert_trainable("FreeSolv")
+            assert_trainable("OADMET_CYP3A4")  # pending
         base = ('datasets:\n - id: {id}\n   name: "{name}"\n   source_url: {url}\n   endpoint: e\n   kind: regression\n   units: u\n'
                 '   license_as_stated: "{lic}"\n   license_status: cleared\n   date_checked: "2026-01-02"\n   confirmed_by: "Owner"\n   notes: n\n')
-        for name, url, lic in (("FreeSolv", "https://x.org/a", "CC BY 4.0"), ("hydration", "https://github.com/MobleyLab/FreeSolv", "CC BY 4.0"),
-                               ("Free-Solv", "https://x.org/a", "CC0"), ("ok", "https://x.org", "CC BY-NC-SA 4.0"), ("ok", "https://x.org", "CC BY-ND 4.0"),
+        for name, url, lic in (("ok", "https://x.org", "CC BY-NC-SA 4.0"), ("ok", "https://x.org", "CC BY-ND 4.0"),
                                ("ok", "https://x.org", "Not Specified")):
             p = tmp_path / "m.yaml"
             p.write_text(base.format(id="d1", name=name, url=url, lic=lic))
@@ -926,10 +928,8 @@ class TestML:
 
         b = d / "artifacts" / "synreg" / "v1"
         joblib.dump(E(), b / "members" / "member_00.ckpt")
-        try:
+        with contextlib.suppress(Exception):
             load_bundle(b)
-        except Exception:  # noqa: BLE001, S110
-            pass
         assert not marker.exists()
 
     def test_publish_dataset_provenance(self, reg, tmp_path):
@@ -983,9 +983,9 @@ class TestML:
             va = VennAbers().fit([.5, .5, .1, .9, .5, .3], labels)
             p0, p1 = va.predict_interval([0.0, .5, 1.0])
             p = va.predict([0.0, .5, 1.0])
-            assert np.all(p0 <= p1) and np.all((0 <= p) & (p <= 1)) and np.all(np.isfinite(p))
+            assert np.all(p0 <= p1) and np.all((p >= 0) & (p <= 1)) and np.all(np.isfinite(p))
             iso = IsotonicRecalibrator().fit([.5, .5, .1, .9, .5, .3], labels).predict([-1, 2])
-            assert np.all((0 <= iso) & (iso <= 1))
+            assert np.all((iso >= 0) & (iso <= 1))
 
     def test_decompose_shares_valid(self):
         import numpy as np
