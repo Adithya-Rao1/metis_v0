@@ -179,7 +179,7 @@ def test_property_weight_scale_invariant(sc, k):
     cfg, comps = sc
     scaled = cfg.model_copy(update={"weights": [w.model_copy(update={"weight": w.weight * k}) for w in cfg.weights]})
     a, b = rank_compounds(comps, cfg, INFO), rank_compounds(comps, scaled, INFO)
-    for x, y in zip(a, b):
+    for x, y in zip(a, b, strict=True):
         assert x.blended_score == pytest.approx(y.blended_score, abs=1e-9)
 
 
