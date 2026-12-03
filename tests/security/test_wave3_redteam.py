@@ -337,6 +337,8 @@ class TestOperationsDocMatchesCode:
                 assert "METIS_ACCOUNTS_RL_<ROUTE>_<SCOPE>" in DOC
             elif f == "terms_version":
                 assert "METIS_TERMS_VERSION" in DOC
+            elif f in ("signup_mode", "invite_allowlist", "invite_allowlist_file"):
+                assert AccountsConfig.model_fields[f].validation_alias in DOC, f
             else:
                 assert name in DOC or "METIS_ACCOUNTS_" + f.split("_")[0].upper() in DOC, name
 
@@ -399,7 +401,7 @@ class TestOperationsDocMatchesCode:
 
         factory, engine = S.login_factory(pg, role="w3_doc_login")
         try:
-            app = S.build_app(factory, None, None, AccountsConfig(bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600), rl_login_ip=(10**6, 300)))
+            app = S.build_app(factory, None, None, AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600), rl_login_ip=(10**6, 300)))
             c = Cl(app)
             c.register("doc@example.com")
             c.verify("doc@example.com")
@@ -422,7 +424,7 @@ class TestOperationsDocMatchesCode:
 
         factory, engine = S.login_factory(pg, role="w3_doc_login")
         try:
-            app = S.build_app(factory, None, None, AccountsConfig(bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600), rl_login_ip=(10**6, 300)))
+            app = S.build_app(factory, None, None, AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=S.TERMS, cookie_secure=True, rl_register_ip=(10**6, 3600), rl_login_ip=(10**6, 300)))
             c = Cl(app)
             uid = c.signup("gone@example.com")
             pid = c.post("/projects", {"name": "secret-project-name"}).json()["id"]
