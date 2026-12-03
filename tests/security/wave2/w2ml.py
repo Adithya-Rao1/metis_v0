@@ -1,4 +1,5 @@
 """Builds a tiny synthetic published registry (RF members, synthetic molecules) for the ML red-team checks."""
+
 from __future__ import annotations
 
 import pathlib
@@ -49,21 +50,47 @@ def data(n=200):
 
 
 def train(root, manifest, kind, ds, endpoint, mols, y, version="v1"):
-    cfg = {"endpoint": endpoint, "version": version, "datasets": [ds], "kind": kind, "backend": "sklearn",
-           "member_params": FAST, "seed": 1, "n_members": 20}
-    return TE.run_training(cfg, manifest_path=manifest, loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
-                           artifacts_root=pathlib.Path(root) / "artifacts")
+    cfg = {
+        "endpoint": endpoint,
+        "version": version,
+        "datasets": [ds],
+        "kind": kind,
+        "backend": "sklearn",
+        "member_params": FAST,
+        "seed": 1,
+        "n_members": 20,
+    }
+    return TE.run_training(
+        cfg,
+        manifest_path=manifest,
+        loader=lambda c: [(s, float(v), ds) for s, v in zip(mols, y, strict=True)],
+        artifacts_root=pathlib.Path(root) / "artifacts",
+    )
 
 
 def bench(kind, mols, y, endpoint, frac=(0.7, 0.15, 0.15)):
-    return run_benchmark(mols, y, kind, split_method="scaffold", member_cls=SklearnMember, member_params=FAST,
-                         endpoint=endpoint, seed=1, frac=frac, rf_trees=10, run_cv=False)
+    return run_benchmark(
+        mols,
+        y,
+        kind,
+        split_method="scaffold",
+        member_cls=SklearnMember,
+        member_params=FAST,
+        endpoint=endpoint,
+        seed=1,
+        frac=frac,
+        rf_trees=10,
+        run_cv=False,
+    )
 
 
 def build_registry(root, manifest):
     mols, yreg, ycls = data()
     out = {}
-    for kind, ds, ep, y in (("regression", "SynthReg", "synreg", yreg), ("classification", "SynthCls", "syncls", ycls)):
+    for kind, ds, ep, y in (
+        ("regression", "SynthReg", "synreg", yreg),
+        ("classification", "SynthCls", "syncls", ycls),
+    ):
         b = train(root, manifest, kind, ds, ep, mols, y)
         rep = bench(kind, mols, y, ep)
         card = publish(b, rep, registry_root=root, manifest_path=manifest)
