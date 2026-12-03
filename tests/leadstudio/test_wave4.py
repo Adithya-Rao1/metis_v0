@@ -1,5 +1,6 @@
 """Wave 4: SSE streams and runs are released when the client goes away; terms apply to every Lead Studio route; no
 structure ever reaches a log call."""
+
 from __future__ import annotations
 
 import ast
@@ -19,7 +20,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _state(factory, users, **kw):
-    s = Settings(force_mock=True, mock_delay=0.2, replay_delay=0.0, runs_per_minute=1000, per_user_active=10, **kw)
+    s = Settings(
+        force_mock=True, mock_delay=0.2, replay_delay=0.0, runs_per_minute=1000, per_user_active=10, **kw
+    )
     app = make_app(factory, users, s)
     return app, app.state.lead
 
@@ -108,13 +111,20 @@ def test_stream_cap_slots_come_back_so_a_user_is_not_locked_out(factory, users):
 
 # ---------------------------------------------------------------- no structure in a log call
 _LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
-_STRUCT = re.compile(r"smiles|smi\b|molblock|\bsdf\b|\bmol\b|canonical|\binchi|seed_mol|child|parent_s|pdb_text|\bcontent\b", re.I)
+_STRUCT = re.compile(
+    r"smiles|smi\b|molblock|\bsdf\b|\bmol\b|canonical|\binchi|seed_mol|child|parent_s|pdb_text|\bcontent\b",
+    re.I,
+)
 
 
 def _log_calls(path: pathlib.Path):
     tree = ast.parse(path.read_text())
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _LOG_METHODS:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _LOG_METHODS
+        ):
             base = node.func.value
             name = base.id if isinstance(base, ast.Name) else getattr(base, "attr", "")
             if re.search(r"^(_?log|_?logger|logging)$", name or "", re.I):
@@ -123,17 +133,29 @@ def _log_calls(path: pathlib.Path):
 
 def test_no_log_call_in_the_service_code_mentions_a_structure():
     offenders = []
-    files = [p for d in ("leadstudio", "backend") for p in (ROOT / d).rglob("*.py") if "molmods" not in p.parts]
+    files = [
+        p for d in ("leadstudio", "backend") for p in (ROOT / d).rglob("*.py") if "molmods" not in p.parts
+    ]
     n = 0
     for p in files:
         for call in _log_calls(p):
             n += 1
-            for arg in call.args[1:] if call.args else []:  # args after the format string are the interpolated values
+            for arg in (
+                call.args[1:] if call.args else []
+            ):  # args after the format string are the interpolated values
                 if _STRUCT.search(ast.unparse(arg)):
                     offenders.append(f"{p.relative_to(ROOT)}:{call.lineno}: {ast.unparse(call)[:120]}")
             fmt = call.args[0] if call.args else None
-            literal = re.sub(r"%[sdrf.0-9]*", "", fmt.value) if isinstance(fmt, ast.Constant) and isinstance(fmt.value, str) else ""
-            if _STRUCT.search(literal) or isinstance(fmt, ast.JoinedStr | ast.BinOp | ast.Call) and _STRUCT.search(ast.unparse(fmt)):
+            literal = (
+                re.sub(r"%[sdrf.0-9]*", "", fmt.value)
+                if isinstance(fmt, ast.Constant) and isinstance(fmt.value, str)
+                else ""
+            )
+            if (
+                _STRUCT.search(literal)
+                or isinstance(fmt, ast.JoinedStr | ast.BinOp | ast.Call)
+                and _STRUCT.search(ast.unparse(fmt))
+            ):
                 offenders.append(f"{p.relative_to(ROOT)}:{call.lineno}: {ast.unparse(call)[:120]}")
     assert n > 25, "the scan found too few log calls: the matcher is broken"
     assert not offenders, "\n".join(offenders)
