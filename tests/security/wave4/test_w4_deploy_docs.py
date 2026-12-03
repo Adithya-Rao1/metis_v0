@@ -182,9 +182,19 @@ def test_there_is_a_readiness_signal_that_checks_the_database():
     ) or health.dependant.dependencies
 
 
-def test_maintenance_is_documented_but_not_scheduled_by_compose():
-    """Known gap (OPERATIONS section 4 says so): without it unverified accounts and revocation rows never shrink. Pinned so a change is noticed."""
-    assert "maintenance" not in COMPOSE["services"] and "A compose service for it is **not** defined" in OPS
+def test_maintenance_runs_as_a_compose_service_sharing_the_md_volume():
+    """Without it unverified accounts, revocation rows and expired MD prep jobs never shrink."""
+    svc = COMPOSE["services"]["maintenance"]
+    assert svc["command"][:3] == ["python", "-m", "backend.maintenance"] and "--loop" in svc["command"]
+    assert (
+        "mdjobs:/var/lib/metis/md" in svc["volumes"]
+        and "mdjobs:/var/lib/metis/md" in COMPOSE["services"]["app"]["volumes"]
+    )
+    assert svc["read_only"] is True and svc["cap_drop"] == ["ALL"]
+    assert not {"METIS_SECRET_KEY", "METIS_REDIS_URL"} & set(
+        svc["environment"]
+    )  # DB login and MD folder only
+    assert "A compose service for it is **not** defined" not in OPS
 
 
 # ================================================================================ OPERATIONS.md vs code (Lead Studio)
