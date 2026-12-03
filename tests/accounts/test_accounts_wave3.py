@@ -23,7 +23,9 @@ def _client_cls(client):
 
 
 def _bump_terms(app, version="2026-02"):
-    app.state.accounts_config = AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version=version, cookie_secure=True)
+    app.state.accounts_config = AccountsConfig(
+        signup_mode="open", bcrypt_cost=4, terms_version=version, cookie_secure=True
+    )
 
 
 # ------------------------------------------------------------------ change password
@@ -54,9 +56,7 @@ def test_change_password_requires_current_password(client, su):
     assert client.login(pw=PW).status_code == 200
 
 
-@pytest.mark.parametrize(
-    "bad", ["short", "password1234", "a@example.com", "aaaaaaaaaaaa", PW]
-)
+@pytest.mark.parametrize("bad", ["short", "password1234", "a@example.com", "aaaaaaaaaaaa", PW])
 def test_change_password_applies_the_password_policy(client, bad):
     client.signup_login()
     r = client.post("/auth/change-password", {"current_password": PW, "new_password": bad})
@@ -66,23 +66,34 @@ def test_change_password_applies_the_password_policy(client, bad):
 
 def test_change_password_needs_auth_and_csrf(client, app):
     anon = _new(app)
-    assert anon.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code == 401
+    assert (
+        anon.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code
+        == 401
+    )
     client.signup_login()
     r = client.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}, csrf=False)
     assert r.status_code == 403 and r.json()["detail"] == "csrf_failed"
     r = client.http.post(
-        "/auth/change-password", json={"current_password": PW, "new_password": NEW_PW, "x": 1}, headers=client.h()
+        "/auth/change-password",
+        json={"current_password": PW, "new_password": NEW_PW, "x": 1},
+        headers=client.h(),
     )
     assert r.status_code == 422  # extra fields refused
 
 
 def test_change_password_is_audited_and_rate_limited(client, su, app):
     app.state.accounts_config = AccountsConfig(
-        signup_mode="open", bcrypt_cost=4, terms_version=TERMS, cookie_secure=True, rl_change_password_user=(2, 900)
+        signup_mode="open",
+        bcrypt_cost=4,
+        terms_version=TERMS,
+        cookie_secure=True,
+        rl_change_password_user=(2, 900),
     )
     client.signup_login()
     codes = [
-        client.post("/auth/change-password", {"current_password": "nope nope nope", "new_password": NEW_PW}).status_code
+        client.post(
+            "/auth/change-password", {"current_password": "nope nope nope", "new_password": NEW_PW}
+        ).status_code
         for _ in range(4)
     ]
     assert codes == [403, 403, 429, 429]
@@ -92,14 +103,20 @@ def test_change_password_is_audited_and_rate_limited(client, su, app):
 
 def test_change_password_audit_row(client, su):
     client.signup_login()
-    assert client.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code == 200
+    assert (
+        client.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code
+        == 200
+    )
     assert su.execute("SELECT count(*) FROM audit_log WHERE action = 'password_change'").fetchone()[0] == 1
 
 
 def test_change_password_allowed_with_stale_terms(client, app):
     client.signup_login()
     _bump_terms(app)
-    assert client.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code == 200
+    assert (
+        client.post("/auth/change-password", {"current_password": PW, "new_password": NEW_PW}).status_code
+        == 200
+    )
 
 
 # ------------------------------------------------------------------ terms
@@ -159,7 +176,12 @@ def test_account_summary_free_user(client):
     assert body["email_verified"] is True and body["is_edu"] is False
     assert body["caps"]["max_ensemble_n"] == 10 and body["caps"]["allowed_ensemble_sizes"] == [3, 5, 10]
     assert body["caps"]["max_compounds_per_project"] == 10
-    assert body["consents"] == {"train_models": False, "share_dataset": False, "analytics": True, "contact": False}
+    assert body["consents"] == {
+        "train_models": False,
+        "share_dataset": False,
+        "analytics": True,
+        "contact": False,
+    }
     assert body["terms"]["reaccept_required"] is False
     assert "password" not in str(body).lower() and "a@example.com" not in str(body)
 
