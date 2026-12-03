@@ -13,7 +13,9 @@ import yaml
 MANIFEST_PATH = Path(__file__).with_name("datasets.yaml")
 STATUSES = {"cleared", "pending", "excluded"}
 KINDS = {"regression", "classification"}
-ALWAYS_REFUSED: frozenset[str] = frozenset()  # owner verified FreeSolv as CC-BY-4.0 on 2026-11-05; non-commercial / no-derivatives terms stay blocked by the allow-list below
+ALWAYS_REFUSED: frozenset[str] = (
+    frozenset()
+)  # owner verified FreeSolv as CC-BY-4.0 on 2026-11-05; non-commercial / no-derivatives terms stay blocked by the allow-list below
 ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
 # A cleared entry may never carry non-commercial / no-derivatives terms (enforced by ALLOWED_LICENCES).
 # Exact allow-list of NORMALISED permissive licence identifiers (see normalise_licence). Anything else is not cleared.
