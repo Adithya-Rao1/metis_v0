@@ -1,4 +1,5 @@
 """Shared test helpers for tests/api (kept out of conftest so tests can import them without the `tests` package)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -29,11 +30,26 @@ class FakeRegistry:
         if c["mw"]:
             bench["median_calibration_width"] = c["mw"]
         return ModelCard(
-            endpoint=e, version="test-0", kind=c["kind"], units=c["units"],
-            datasets=[{"name": "test", "url": "https://example.invalid", "license": "test", "size": 1, "split": "scaffold"}],
-            limitations="Test model for unit tests only.", split_type="scaffold", benchmark=bench,
-            coverage_by_n={"3": 0.9, "5": 0.9, "10": 0.9, "20": 0.9}, runtime_by_n_seconds={"3": 1, "5": 2, "10": 4, "20": 8},
-            default_range=c["default_range"], weights_sha256="0" * 64,
+            endpoint=e,
+            version="test-0",
+            kind=c["kind"],
+            units=c["units"],
+            datasets=[
+                {
+                    "name": "test",
+                    "url": "https://example.invalid",
+                    "license": "test",
+                    "size": 1,
+                    "split": "scaffold",
+                }
+            ],
+            limitations="Test model for unit tests only.",
+            split_type="scaffold",
+            benchmark=bench,
+            coverage_by_n={"3": 0.9, "5": 0.9, "10": 0.9, "20": 0.9},
+            runtime_by_n_seconds={"3": 1, "5": 2, "10": 4, "20": 8},
+            default_range=c["default_range"],
+            weights_sha256="0" * 64,
         )
 
     def list_models(self):
@@ -53,15 +69,40 @@ class FakeRegistry:
         bd = UncertaintyBreakdown(ensemble_disagreement=0.5, similarity_to_training=0.3, assay_noise=0.2)
         if card.kind == "regression":
             v = lo_r + h * (hi_r - lo_r)
-            p = Prediction(endpoint=endpoint, kind="regression", model_version_id=self.version_id, ensemble_n=ensemble_n, value=v,
-                           interval_low=v - 0.5, interval_high=v + 0.5, coverage=0.9, sample_size=1000, method_note="test", breakdown=bd)
+            p = Prediction(
+                endpoint=endpoint,
+                kind="regression",
+                model_version_id=self.version_id,
+                ensemble_n=ensemble_n,
+                value=v,
+                interval_low=v - 0.5,
+                interval_high=v + 0.5,
+                coverage=0.9,
+                sample_size=1000,
+                method_note="test",
+                breakdown=bd,
+            )
         else:
-            p = Prediction(endpoint=endpoint, kind="classification", model_version_id=self.version_id, ensemble_n=ensemble_n, value=h,
-                           probability=h, coverage=0.9, sample_size=1000, method_note="test", breakdown=bd)
-        return PredictionDetail(prediction=p, fragments=[FragmentShare(atom_indices=[0], share=0.5, share_low=0.4, share_high=0.6, train_frequency=0.1)],
-                                nearest_training=[{"smiles": "CC", "similarity": 0.5, "label": 1.0}], runtime_seconds=0.1)
-
-
+            p = Prediction(
+                endpoint=endpoint,
+                kind="classification",
+                model_version_id=self.version_id,
+                ensemble_n=ensemble_n,
+                value=h,
+                probability=h,
+                coverage=0.9,
+                sample_size=1000,
+                method_note="test",
+                breakdown=bd,
+            )
+        return PredictionDetail(
+            prediction=p,
+            fragments=[
+                FragmentShare(atom_indices=[0], share=0.5, share_low=0.4, share_high=0.6, train_frequency=0.1)
+            ],
+            nearest_training=[{"smiles": "CC", "similarity": 0.5, "label": 1.0}],
+            runtime_seconds=0.1,
+        )
 
 
 def H(who: str) -> dict:
