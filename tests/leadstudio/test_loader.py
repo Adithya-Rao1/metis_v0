@@ -47,11 +47,11 @@ def test_structure_matches_sequence(tid):
     p = structure_path(tid)
     assert p.is_file()
     res, resnums = set(), set()
-    for l in p.read_text().splitlines():
-        if l.startswith("ATOM") and l[21] == t.chain:
-            res.add((l[21], l[22:27]))
-            resnums.add(int(l[22:26]))
-        assert not l.startswith("HETATM")
+    for ln in p.read_text().splitlines():
+        if ln.startswith("ATOM") and ln[21] == t.chain:
+            res.add((ln[21], ln[22:27]))
+            resnums.add(int(ln[22:26]))
+        assert not ln.startswith("HETATM")
     assert res, "chain missing"
     # resolved residues vs sequence: within 5% (unresolved loops are the gap)
     if tid in DISORDERED:
