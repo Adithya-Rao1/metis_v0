@@ -4,7 +4,7 @@ import re
 
 import pytest
 from a11y import audit, axe_audit
-from mockapi import PID, LeadMockApi, install_lead
+from mockapi import PID, LeadMockApi, MockApi, install_lead
 from test_pages import COMPOUND, PROJECT
 
 PAGES = ["index.html", "auth.html", "app.html", PROJECT, f"add.html?p={PID}", COMPOUND, "model.html?e=logd", "docking.html", "account.html", f"report.html?p={PID}",
@@ -41,7 +41,7 @@ def test_hidden_tabs_and_dialogs_are_clean_too(make_page, page_url):
 
 
 def _lead(make_page, width, scheme="dark"):
-    pg = make_page(width, 844 if width < 600 else 800, color_scheme=scheme)
+    pg = make_page(width, 844 if width < 600 else 800, color_scheme=scheme, api=MockApi(lead_studio=True))
     pg.lead = LeadMockApi()
     install_lead(pg, pg.lead)
     pg.goto(pg.base + "/lead/index.html")
