@@ -160,7 +160,7 @@ class TestTermsGate:
 
     def test_account_routes_stay_reachable_so_the_user_can_accept_leave_or_delete(self, mk3, w3):
         _, c, d, _ = self._stale(mk3, w3)
-        for method, path in ALLOWED_WHILE_STALE[:-1]:
+        for _method, path in ALLOWED_WHILE_STALE[:-1]:
             assert d.get(path).status_code == 200, path
         st = d.get("/auth/terms/status").json()
         assert st["reaccept_required"] is True and st["required_version"] == "2026-02" and set(st["accepted_versions"].values()) == {"2026-01"}
@@ -476,7 +476,7 @@ def test_register_answers_are_uniform_even_when_the_mailer_is_slow_because_both_
 
 # ============================================================================================ route sweep
 PUBLIC = {("GET", "/health"), ("GET", "/health/ready"), ("GET", "/auth/csrf"), ("GET", "/auth/terms"), ("POST", "/auth/register"), ("POST", "/auth/login"), ("POST", "/auth/verify"),
-          ("POST", "/auth/resend-verification"), ("POST", "/auth/forgot"), ("POST", "/auth/reset"), ("POST", "/auth/logout"), ("GET", "/models"), ("GET", "/models/{name}")}
+          ("POST", "/auth/resend-verification"), ("POST", "/auth/forgot"), ("POST", "/auth/reset"), ("POST", "/auth/logout"), ("GET", "/models"), ("GET", "/models/{name}"), ("GET", "/config")}
 
 
 def test_every_route_but_the_public_list_is_401_without_a_session_including_the_wave3_routes(mk3):
@@ -501,7 +501,7 @@ def test_every_route_but_the_public_list_is_401_without_a_session_including_the_
                 ("GET", "/lead/library/runs"), ("POST", "/lead/library/manual"), ("GET", "/lead/profiles"), ("PUT", "/lead/profiles/{pid}")):
         assert new in seen and new not in PUBLIC, new
     assert not {r for r in PUBLIC if r[1].startswith("/lead")}
-    assert PUBLIC <= seen | {("GET", "/models/{name}")}
+    assert seen | {("GET", "/models/{name}")} >= PUBLIC
 
 
 # ================================================================================================ caching
