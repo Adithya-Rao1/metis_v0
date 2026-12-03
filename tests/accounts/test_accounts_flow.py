@@ -90,8 +90,12 @@ def test_password_reset_flow_revokes_sessions(client, client2):
     kind, _, tok = client2.mailer.outbox[-1]
     assert kind == "reset"
     assert client2.post("/auth/reset", {"token": tok, "password": "password1234"}).status_code == 422
-    assert client2.post("/auth/reset", {"token": tok, "password": "brand new horse staple"}).status_code == 200
-    assert client2.post("/auth/reset", {"token": tok, "password": "another new horse staple"}).status_code == 400
+    assert (
+        client2.post("/auth/reset", {"token": tok, "password": "brand new horse staple"}).status_code == 200
+    )
+    assert (
+        client2.post("/auth/reset", {"token": tok, "password": "another new horse staple"}).status_code == 400
+    )
     assert client.get("/auth/me").status_code == 401  # old session dead
     assert client2.login("p@example.com", "brand new horse staple").status_code == 200
     assert client2.login("p@example.com").status_code == 401
@@ -108,7 +112,9 @@ def test_password_equal_to_email_local_part_rejected(client):
     assert client.register("Mixed.Name99@example.com", pw="mixed.name99").status_code == 422
 
 
-@pytest.mark.parametrize("pw", ["short", "a" * 129, "1234567890", "aaaaaaaaaaaa", "password123", "Password123!", "qwerty123456"])
+@pytest.mark.parametrize(
+    "pw", ["short", "a" * 129, "1234567890", "aaaaaaaaaaaa", "password123", "Password123!", "qwerty123456"]
+)
 def test_password_policy(client, su, pw):
     r = client.register(pw=pw)
     assert r.status_code == 422
