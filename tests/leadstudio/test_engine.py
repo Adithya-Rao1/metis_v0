@@ -1,4 +1,5 @@
 """Engine tests, run against the fakes in studio/engine/fakes.py.  python -m pytest studio/engine"""
+
 from __future__ import annotations
 
 import random
@@ -64,8 +65,14 @@ class OnlyBadRegistry:
 
 
 def engine_with(registry=None, policy=None, **kw) -> Engine:
-    return Engine(registry or FakeRegistry(), FakeScorer(), FakeExplainer(), FakeEmbedder(),
-                  policy or FakePolicy(), **kw)
+    return Engine(
+        registry or FakeRegistry(),
+        FakeScorer(),
+        FakeExplainer(),
+        FakeEmbedder(),
+        policy or FakePolicy(),
+        **kw,
+    )
 
 
 # ------------------------------------------------------------------ events / contract
@@ -175,9 +182,13 @@ def test_lock_violation_is_rejected_when_registry_ignores_locks():
             return only_n
 
     def ops_with(lock_atoms):
-        return Operators(OnlyN(), FakePolicy(), cfg(seed_smiles=canon, policy_guidance=0.0, use_crossover=False),
-                         random.Random(0),  # noqa: S311 - seeded test fixture, not security-relevant
-                         Locks(canon, lock_atoms, geometry.atom_map))
+        return Operators(
+            OnlyN(),
+            FakePolicy(),
+            cfg(seed_smiles=canon, policy_guidance=0.0, use_crossover=False),
+            random.Random(0),  # noqa: S311 - seeded test fixture, not security-relevant
+            Locks(canon, lock_atoms, geometry.atom_map),
+        )
 
     assert all(ops_with(locked).mutate(Individual(smiles=canon, locked=locked)) is None for _ in range(20))
     # control: the same edit is accepted when nothing is locked, so the rejection above is the lock check
@@ -220,21 +231,29 @@ def test_provenance_present_on_every_candidate():
         assert c.explanation is not None and c.explanation.rationale
         assert c.parent_molblock
         assert c.explanation.descriptor_deltas["qed"] == pytest.approx(
-            c.score.descriptors.qed - engine_parent_qed(events, c))
+            c.score.descriptors.qed - engine_parent_qed(events, c)
+        )
 
 
 def engine_parent_qed(events, cand):
     if cand.parent_smiles == by_type(events, "run_end")[0].seed_smiles:
         return by_type(events, "run_start")[0].seed_score.descriptors.qed
-    return next(x.score.descriptors.qed for x in by_type(events, "candidate") if x.smiles == cand.parent_smiles)
+    return next(
+        x.score.descriptors.qed for x in by_type(events, "candidate") if x.smiles == cand.parent_smiles
+    )
 
 
 # ------------------------------------------------------------------ crossover
 def test_crossover_produces_valid_molecules():
     a = Individual(smiles=Chem.CanonSmiles("CCOC(=O)c1ccc(cc1)C#N"))
     b = Individual(smiles=Chem.CanonSmiles("CCNC(=O)c1ccc(F)cc1OC"))
-    ops = Operators(FakeRegistry(), FakePolicy(), cfg(), random.Random(0),  # noqa: S311 - seeded fixture
-                    Locks(a.smiles, [], geometry.atom_map))
+    ops = Operators(
+        FakeRegistry(),
+        FakePolicy(),
+        cfg(),
+        random.Random(0),  # noqa: S311 - seeded fixture
+        Locks(a.smiles, [], geometry.atom_map),
+    )
     made = set()
     for i in range(30):
         ops.rng = random.Random(i)  # noqa: S311 - seeded test fixture, not security-relevant
@@ -264,7 +283,9 @@ def test_crossover_disabled():
 # ------------------------------------------------------------------ policy
 def test_policy_guidance_and_online_update():
     pol = PreferencePolicy("fake_add_hydroxyl")
-    events = list(engine_with(policy=pol).run("pol", cfg(policy_guidance=1.0, use_crossover=False, generations=4)))
+    events = list(
+        engine_with(policy=pol).run("pol", cfg(policy_guidance=1.0, use_crossover=False, generations=4))
+    )
     muts = [c for c in by_type(events, "candidate")]
     assert muts and all(c.edit.chosen_by == "policy" for c in muts)
     hydroxyl = sum(c.edit.edit_id == "fake_add_hydroxyl" for c in muts)
@@ -329,7 +350,9 @@ def test_embed_3d_aligns_child_to_parent():
     amap = geometry.atom_map(parent, child)
     assert len(amap) >= 8
     pc, cc = parent.GetConformer(), child.GetConformer()
-    rms = (sum((pc.GetAtomPosition(p) - cc.GetAtomPosition(c)).LengthSq() for p, c in amap) / len(amap)) ** 0.5
+    rms = (
+        sum((pc.GetAtomPosition(p) - cc.GetAtomPosition(c)).LengthSq() for p, c in amap) / len(amap)
+    ) ** 0.5
     assert rms < 1.0
 
 
@@ -349,8 +372,10 @@ def test_acceptance_pop20_gen10_under_60s():
     for e in events:
         e.typed_payload()
     assert dt < 60
-    print(f"\n[engine] pop20 x gen10: {dt:.1f}s, {eng.stats['children']:.0f} children, "
-          f"{eng.stats['children_per_second']:.1f} children/s, {len(events)} events")
+    print(
+        f"\n[engine] pop20 x gen10: {dt:.1f}s, {eng.stats['children']:.0f} children, "
+        f"{eng.stats['children_per_second']:.1f} children/s, {len(events)} events"
+    )
 
 
 class ChargeBreakEdit(FakeEdit):
