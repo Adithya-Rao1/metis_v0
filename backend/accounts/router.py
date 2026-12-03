@@ -203,10 +203,12 @@ def register(body: RegisterIn, request: Request) -> dict:
             )
     except IntegrityError:
         created = False  # email already registered: same response, no signal to the caller
+    # Every mail leaves the request path (deliver): allowed, not-allowed and already-registered take the same time, so
+    # the response cannot be used to probe the allowlist or the user table.
     if created:
-        mailer.send_verification(body.email, token)
-    elif not _resend_verification(factory, cfg, mailer, body.email, new_hash=pw_hash, inline=True):
-        mailer.send_already_registered(body.email)
+        deliver(mailer, "send_verification", body.email, token)
+    elif not _resend_verification(factory, cfg, mailer, body.email, new_hash=pw_hash):
+        deliver(mailer, "send_already_registered", body.email)
     return {"status": "verification_sent"}
 
 
@@ -216,15 +218,13 @@ def _resend_verification(
     mailer: Any,
     email: str,
     new_hash: str | None = None,
-    inline: bool = False,
 ) -> bool:
     """If `email` belongs to an UNVERIFIED account, mint a fresh token and mail it to that address.
 
     The mail only ever goes to the address owner. When `new_hash` is given (a repeated registration of a still
     unverified address) it REPLACES the stored hash and retires the earlier verification links: the newest registration
     wins, so a password chosen by whoever registered first does not survive the owner's own sign-up (F-122, decision
-    0005). A verified account is never touched. `inline` sends the mail on this thread (register); otherwise it leaves
-    the request path (resend), see backend.accounts.mailer.deliver.
+    0005). A verified account is never touched. The mail leaves the request path, see backend.accounts.mailer.deliver.
     """
     with request_session(factory, None) as s:
         row = s.execute(text("SELECT * FROM auth_lookup(:e)"), {"e": email}).one_or_none()
@@ -237,10 +237,7 @@ def _resend_verification(
             text("SELECT auth_issue_token(:u, 'verify_email', :t, make_interval(hours => :h))"),
             {"u": row.id, "t": security.token_hash(token), "h": cfg.verify_ttl_hours},
         )
-    if inline:
-        mailer.send_verification(email, token)
-    else:
-        deliver(mailer, "send_verification", email, token)
+    deliver(mailer, "send_verification", email, token)
     return True
 
 
