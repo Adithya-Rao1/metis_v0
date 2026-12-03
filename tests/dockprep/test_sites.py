@@ -13,7 +13,12 @@ from backend.dockprep.sites import analyze_sites
 def _lig_center():
     _, mol = erlotinib_hetatm_lines()
     c = mol.GetConformer()
-    xs = np.array([[c.GetAtomPosition(i).x, c.GetAtomPosition(i).y, c.GetAtomPosition(i).z] for i in range(mol.GetNumAtoms())])
+    xs = np.array(
+        [
+            [c.GetAtomPosition(i).x, c.GetAtomPosition(i).y, c.GetAtomPosition(i).z]
+            for i in range(mol.GetNumAtoms())
+        ]
+    )
     return xs, (xs.min(0) + xs.max(0)) / 2
 
 
@@ -51,7 +56,9 @@ def test_detected_pocket_agrees_with_ligand_site(pdb_1m17):
     assert det and all(s["score"]["name"] and s["score"]["method_note"] for s in det)
     top = max(det, key=lambda s: s["score"]["value"])
     shared = set(top["residues"]) & set(lig["residues"])
-    assert len(shared) / len(set(lig["residues"])) >= 0.5      # top detected pocket is lined by most of the erlotinib-contact residues
+    assert (
+        len(shared) / len(set(lig["residues"])) >= 0.5
+    )  # top detected pocket is lined by most of the erlotinib-contact residues
     assert np.linalg.norm(np.array(top["center"]) - np.array(lig["center"])) < 10.0
     assert pockets.GEOMETRIC_METHOD in lig["agreement"]["methods_agreeing"]
     assert top["agreement"]["n_agreeing"] >= 1 and "rule" in top["agreement"]
@@ -79,20 +86,29 @@ def test_uncertainty_low_resolution_bfactor_missing_loop_flex():
         if ln.startswith("ATOM") and ln[22:26].strip() == "694":
             ln = ln[:60] + "250.00" + ln[66:]
         lines.append(ln)
-    pdb = "\n".join(lines).replace("REMARK 465     GLY A   669", "REMARK 465     GLY A   695\nREMARK 465     GLY A   669")
+    pdb = "\n".join(lines).replace(
+        "REMARK 465     GLY A   669", "REMARK 465     GLY A   695\nREMARK 465     GLY A   669"
+    )
     r = analyze_sites(pdb.encode(), ["ligand"])
     f = {x["kind"]: x for x in r["sites"][0]["uncertainty"]}
-    assert f["method_and_resolution"]["applies"] and f["method_and_resolution"]["observed"]["resolution_A"] == 3.8
+    assert (
+        f["method_and_resolution"]["applies"]
+        and f["method_and_resolution"]["observed"]["resolution_A"] == 3.8
+    )
     assert "threshold_used" in f["method_and_resolution"]
     assert "A:694" in f["high_b_factors"]["residues"] and f["high_b_factors"]["applies"]
-    assert f["missing_residues_near_site"]["applies"] and "A:695" in f["missing_residues_near_site"]["residues"]
+    assert (
+        f["missing_residues_near_site"]["applies"] and "A:695" in f["missing_residues_near_site"]["residues"]
+    )
     assert f["flexible_residues"]["observed"]["long_flexible_side_chains_listed_for_reference"] is not None
 
 
 def test_uncertainty_altloc_flexible_residue_listed():
     r = analyze_sites(build_1m17_like().encode(), ["residues"], residues=["A:684"])
     f = {x["kind"]: x for x in r["sites"][0]["uncertainty"]}
-    assert f["flexible_residues"]["applies"] and f["flexible_residues"]["observed"]["alternate_conformations_in_file"] == ["A:684"]
+    assert f["flexible_residues"]["applies"] and f["flexible_residues"]["observed"][
+        "alternate_conformations_in_file"
+    ] == ["A:684"]
 
 
 def test_no_verdict_language_in_uncertainty(pdb_1m17):
@@ -106,7 +122,11 @@ def test_no_verdict_language_in_uncertainty(pdb_1m17):
 def test_fpocket_output_parser_on_fixture():
     d = DATA / "fpocket_fixture"
     info = pockets.parse_fpocket_info((d / "prot_info.txt").read_text())
-    assert [p["rank"] for p in info] == [1, 2] and info[0]["score"] == 0.612 and info[0]["number_of_alpha_spheres"] == 52
+    assert (
+        [p["rank"] for p in info] == [1, 2]
+        and info[0]["score"] == 0.612
+        and info[0]["number_of_alpha_spheres"] == 52
+    )
     pts = pockets.parse_fpocket_vertices((d / "pocket1_vert.pqr").read_text())
     assert pts.shape == (3, 3) and np.allclose(pts.mean(0), [22.1, 0.0, 53.0])
 
