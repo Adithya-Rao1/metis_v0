@@ -2,11 +2,31 @@ import pytest
 
 from ml.data.manifest import LicenseError, assert_loadable, assert_trainable, load_manifest
 
-EXPECTED = {"hERG","hERG_Karim","AMES","LD50_Zhu","DILI","Solubility_AqSolDB","Caco2_Wang","PAMPA_NCATS",
-            "Half_Life_Obach","Clearance_Microsome_AZ","Clearance_Hepatocyte_AZ","Lipophilicity_AstraZeneca",
-            "FreeSolv","Biogen_KineticSolubility"}
-OADMET_CLEARED = {"OADMET_LogD", "OADMET_KSOL", "OADMET_HLM", "OADMET_MLM", "OADMET_Caco2_Papp", "OADMET_Caco2_Efflux",
-                  "OADMET_MPPB"}
+EXPECTED = {
+    "hERG",
+    "hERG_Karim",
+    "AMES",
+    "LD50_Zhu",
+    "DILI",
+    "Solubility_AqSolDB",
+    "Caco2_Wang",
+    "PAMPA_NCATS",
+    "Half_Life_Obach",
+    "Clearance_Microsome_AZ",
+    "Clearance_Hepatocyte_AZ",
+    "Lipophilicity_AstraZeneca",
+    "FreeSolv",
+    "Biogen_KineticSolubility",
+}
+OADMET_CLEARED = {
+    "OADMET_LogD",
+    "OADMET_KSOL",
+    "OADMET_HLM",
+    "OADMET_MLM",
+    "OADMET_Caco2_Papp",
+    "OADMET_Caco2_Efflux",
+    "OADMET_MPPB",
+}
 OADMET_PENDING = {"OADMET_CYP1A2", "OADMET_CYP2C9", "OADMET_CYP2D6", "OADMET_CYP3A4"}
 EXPECTED = EXPECTED | OADMET_CLEARED | OADMET_PENDING
 
@@ -50,7 +70,9 @@ def test_freesolv_cleared_and_loadable_while_pending_loadable_but_not_trainable(
 
 def test_excluded_dataset_never_loadable_or_trainable(tmp_path):
     p = tmp_path / "m.yaml"
-    p.write_text("datasets:\n  - {id: NC_Excluded, name: N, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: CC BY-NC-SA, license_status: excluded, date_checked: null, confirmed_by: null, notes: n}\n")
+    p.write_text(
+        "datasets:\n  - {id: NC_Excluded, name: N, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: CC BY-NC-SA, license_status: excluded, date_checked: null, confirmed_by: null, notes: n}\n"
+    )
     with pytest.raises(LicenseError):
         assert_loadable("NC_Excluded", p)
     with pytest.raises(LicenseError):
@@ -58,17 +80,25 @@ def test_excluded_dataset_never_loadable_or_trainable(tmp_path):
 
 
 def test_cleared_requires_confirmation_and_trainable(tmp_path):
-    base = (tmp_path / "m.yaml")
-    base.write_text("datasets:\n  - {id: X, name: X, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: CC BY 4.0, license_status: cleared, date_checked: null, confirmed_by: null, notes: n}\n")
+    base = tmp_path / "m.yaml"
+    base.write_text(
+        "datasets:\n  - {id: X, name: X, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: CC BY 4.0, license_status: cleared, date_checked: null, confirmed_by: null, notes: n}\n"
+    )
     with pytest.raises(ValueError):
         load_manifest(base)
-    base.write_text(base.read_text().replace("date_checked: null, confirmed_by: null", "date_checked: 2026-01-01, confirmed_by: owner"))
+    base.write_text(
+        base.read_text().replace(
+            "date_checked: null, confirmed_by: null", "date_checked: 2026-01-01, confirmed_by: owner"
+        )
+    )
     assert assert_trainable("X", base).id == "X"
 
 
 def test_cleared_with_unallowed_licence_refused_even_for_freesolv_id(tmp_path):
     p = tmp_path / "m.yaml"
-    p.write_text("datasets:\n  - {id: FreeSolv, name: F, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: s, license_status: cleared, date_checked: 2026-01-01, confirmed_by: x, notes: n}\n")
+    p.write_text(
+        "datasets:\n  - {id: FreeSolv, name: F, source_url: u, endpoint: e, kind: regression, units: u, license_as_stated: s, license_status: cleared, date_checked: 2026-01-01, confirmed_by: x, notes: n}\n"
+    )
     with pytest.raises(LicenseError):
         assert_trainable("FreeSolv", p)
     with pytest.raises(LicenseError):
@@ -76,8 +106,19 @@ def test_cleared_with_unallowed_licence_refused_even_for_freesolv_id(tmp_path):
 
 
 def _entry(**kw):
-    d = dict(id="X", name="X", source_url="https://example.org/x", endpoint="e", kind="regression", units="u",
-             license_as_stated="CC BY 4.0", license_status="cleared", date_checked="2026-01-01", confirmed_by="owner", notes="n")
+    d = dict(
+        id="X",
+        name="X",
+        source_url="https://example.org/x",
+        endpoint="e",
+        kind="regression",
+        units="u",
+        license_as_stated="CC BY 4.0",
+        license_status="cleared",
+        date_checked="2026-01-01",
+        confirmed_by="owner",
+        notes="n",
+    )
     d.update(kw)
     return "datasets:\n  - " + "{" + ", ".join(f"{k}: {v!r}" for k, v in d.items()) + "}\n"
 
@@ -92,21 +133,31 @@ def test_valid_cleared_entry_loads(tmp_path):
     assert "X" in _load(tmp_path)
 
 
-@pytest.mark.parametrize("kw", [
-    {"license_as_stated": "CC BY-NC-SA 4.0"},
-    {"license_as_stated": "CC BY-ND 4.0"},
-    {"license_as_stated": "Non-commercial research only"},
-    {"license_as_stated": "unchecked"},
-])
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"license_as_stated": "CC BY-NC-SA 4.0"},
+        {"license_as_stated": "CC BY-ND 4.0"},
+        {"license_as_stated": "Non-commercial research only"},
+        {"license_as_stated": "unchecked"},
+    ],
+)
 def test_f25_f26_cleared_rejects_nc_nd_and_unverified_licences(tmp_path, kw):
     with pytest.raises(ValueError):
         _load(tmp_path, **kw)
 
 
-@pytest.mark.parametrize("kw", [
-    {"date_checked": "not a date"}, {"date_checked": "2999-01-01"}, {"date_checked": ""},
-    {"confirmed_by": "False"}, {"confirmed_by": ""}, {"confirmed_by": "x"},
-])
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"date_checked": "not a date"},
+        {"date_checked": "2999-01-01"},
+        {"date_checked": ""},
+        {"confirmed_by": "False"},
+        {"confirmed_by": ""},
+        {"confirmed_by": "x"},
+    ],
+)
 def test_f26_cleared_requires_valid_provenance(tmp_path, kw):
     with pytest.raises(ValueError):
         _load(tmp_path, **kw)
