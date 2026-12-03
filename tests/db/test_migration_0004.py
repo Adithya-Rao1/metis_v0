@@ -2,7 +2,6 @@
 Everything runs as the least-privileged app role (metis_app); `su` only seeds and inspects."""
 import psycopg
 import pytest
-
 from test_schema_security import H, register
 
 K = "c" * 64
