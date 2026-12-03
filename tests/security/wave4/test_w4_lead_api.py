@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import pathlib
 import re
 import threading
 import time
@@ -17,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 import w2stack as S
-from conftest import ASPIRIN, NITRO, cookie_header, mock_state, raw_asgi, signed_in, tolerant
+from conftest import ASPIRIN, NITRO, cookie_header, mock_state, raw_asgi, signed_in
 from fastapi.testclient import TestClient
 
 from leadstudio.server import stages
@@ -56,7 +55,7 @@ def test_the_lead_route_inventory_is_pinned_so_a_new_route_forces_a_review(lead)
 def test_anonymous_gets_nothing_on_any_path_variant_of_any_route(lead):
     """Trailing slash, doubled slash, case, dot segments, HEAD/OPTIONS/TRACE: the session check sits in front of every variant."""
     seen = 0
-    for m, p0, url in ops(lead):
+    for m, _p0, url in ops(lead):
         variants = [url, url + "/", "/" + url, url.replace("/lead/", "/LEAD/"), url.replace("/lead/", "/lead/./"), url.replace("/lead/", "/x/../lead/")]
         for v in variants:
             for method in {m, "HEAD", "OPTIONS", "TRACE", "PATCH"}:
