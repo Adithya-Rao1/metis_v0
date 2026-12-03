@@ -2,6 +2,7 @@
 
 The inspector never edits anything. `prepare` runs it first and refuses (with a reason a chemist can act on) when the
 entry contains something a generic pipeline cannot handle safely: metals, covalent ligands, unknown residues."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -11,10 +12,59 @@ import gemmi
 
 WATER = {"HOH", "DOD", "WAT"}
 IONS = {"NA", "K", "CL", "BR", "I", "LI", "RB", "CS", "F"}  # monatomic, handled by the force field's ion set
-METALS = {"ZN", "FE", "FE2", "CU", "CU1", "MN", "CO", "NI", "MG", "CA", "CD", "HG", "MO", "W", "PT", "AU", "AG"}
+METALS = {
+    "ZN",
+    "FE",
+    "FE2",
+    "CU",
+    "CU1",
+    "MN",
+    "CO",
+    "NI",
+    "MG",
+    "CA",
+    "CD",
+    "HG",
+    "MO",
+    "W",
+    "PT",
+    "AU",
+    "AG",
+}
 # crystallisation/purification additives that are not the ligand of interest
-ADDITIVES = {"GOL", "EDO", "PEG", "PGE", "PG4", "SO4", "PO4", "ACT", "DMS", "TRS", "MPD", "BME", "FMT", "NAG_X"}
-SUGARS = {"NAG", "NDG", "A2G", "BMA", "MAN", "FUC", "FUL", "GAL", "GLA", "BGC", "GLC", "SIA", "XYS", "NGA", "RIB"}
+ADDITIVES = {
+    "GOL",
+    "EDO",
+    "PEG",
+    "PGE",
+    "PG4",
+    "SO4",
+    "PO4",
+    "ACT",
+    "DMS",
+    "TRS",
+    "MPD",
+    "BME",
+    "FMT",
+    "NAG_X",
+}
+SUGARS = {
+    "NAG",
+    "NDG",
+    "A2G",
+    "BMA",
+    "MAN",
+    "FUC",
+    "FUL",
+    "GAL",
+    "GLA",
+    "BGC",
+    "GLC",
+    "SIA",
+    "XYS",
+    "NGA",
+    "RIB",
+}
 SELENO = {"MSE": "MET"}  # modified residues with an exact standard parent we convert automatically
 
 
@@ -33,9 +83,15 @@ class Report:
     title: str
     method: str
     resolution: float | None
-    protein_chains: dict[str, tuple[int, int, int]] = field(default_factory=dict)  # chain -> (first, last, n_residues)
-    gaps: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # chain -> missing runs inside the modeled range
-    truncated: dict[str, tuple[bool, bool]] = field(default_factory=dict)  # chain -> (N-term truncated, C-term truncated)
+    protein_chains: dict[str, tuple[int, int, int]] = field(
+        default_factory=dict
+    )  # chain -> (first, last, n_residues)
+    gaps: dict[str, list[tuple[int, int]]] = field(
+        default_factory=dict
+    )  # chain -> missing runs inside the modeled range
+    truncated: dict[str, tuple[bool, bool]] = field(
+        default_factory=dict
+    )  # chain -> (N-term truncated, C-term truncated)
     ligands: list[LigandSite] = field(default_factory=list)
     additives: dict[str, int] = field(default_factory=dict)
     metals: dict[str, int] = field(default_factory=dict)
@@ -69,22 +125,41 @@ class Report:
             if self.gaps.get(ch):
                 parts.append(f"missing {runs(self.gaps[ch])}")
             chains.append((f"Chain {ch}", "; ".join(parts)))
-        mols = [("Ligand", f"{l.resname} (chain {l.chain}, residue {l.seqid}, {l.heavy_atoms} heavy atoms)" + ("; covalently bound" if l.covalent_to_protein else ""))
-                for l in self.ligands] or [("Ligand", "none detected")]
-        for name, d in (("Crystallization additives (ignored)", self.additives), ("Metal ions", self.metals), ("Monatomic ions", self.ions),
-                        ("Glycans on protein", self.glycans), ("Modified residues", self.modified)):
+        mols = [
+            (
+                "Ligand",
+                f"{l.resname} (chain {l.chain}, residue {l.seqid}, {l.heavy_atoms} heavy atoms)"
+                + ("; covalently bound" if l.covalent_to_protein else ""),
+            )
+            for l in self.ligands
+        ] or [("Ligand", "none detected")]
+        for name, d in (
+            ("Crystallization additives (ignored)", self.additives),
+            ("Metal ions", self.metals),
+            ("Monatomic ions", self.ions),
+            ("Glycans on protein", self.glycans),
+            ("Modified residues", self.modified),
+        ):
             if d:
                 mols.append((name, fmt(d)))
         mols.append(("Crystallographic waters", self.waters))
         if self.disulfides:
             mols.append(("Disulfide bonds", len(self.disulfides)))
-        out = [dict(title="Structure", items=[list(x) for x in head], level="info"),
-               dict(title="Protein chains", items=[list(x) for x in chains], level="info"),
-               dict(title="Small molecules", items=[list(x) for x in mols], level="info")]
+        out = [
+            dict(title="Structure", items=[list(x) for x in head], level="info"),
+            dict(title="Protein chains", items=[list(x) for x in chains], level="info"),
+            dict(title="Small molecules", items=[list(x) for x in mols], level="info"),
+        ]
         if self.notes:
             out.append(dict(title="Preparation handling", items=[list(x) for x in self.notes], level="info"))
         if self.blockers:
-            out.append(dict(title="Automatic preparation blocked", items=[list(x) for x in self.blockers], level="warning"))
+            out.append(
+                dict(
+                    title="Automatic preparation blocked",
+                    items=[list(x) for x in self.blockers],
+                    level="warning",
+                )
+            )
         return out
 
     def to_markdown(self) -> str:
@@ -109,6 +184,7 @@ def inspect(st: gemmi.Structure, pdb_id: str = "", strip_glycans: bool = False) 
     model = st[0]
     info = st.info
     res = st.resolution or None
+
     def meta(key, default=""):
         try:
             return info[key].strip('"')
@@ -141,8 +217,16 @@ def inspect(st: gemmi.Structure, pdb_id: str = "", strip_glycans: bool = False) 
             for r in poly:
                 if r.name in SELENO:
                     rep.modified[r.name] = rep.modified.get(r.name, 0) + 1
-                elif gemmi.find_tabulated_residue(r.name) is None or not gemmi.find_tabulated_residue(r.name).is_amino_acid():
-                    rep.blockers.append(("Unknown residue", f"{r.name} {r.seqid.num} (chain {ch.name}) is not parameterized by standard protein force fields"))
+                elif (
+                    gemmi.find_tabulated_residue(r.name) is None
+                    or not gemmi.find_tabulated_residue(r.name).is_amino_acid()
+                ):
+                    rep.blockers.append(
+                        (
+                            "Unknown residue",
+                            f"{r.name} {r.seqid.num} (chain {ch.name}) is not parameterized by standard protein force fields",
+                        )
+                    )
                 for a in r:
                     protein_atoms.append((a.pos, ch.name, r))
     ns = gemmi.NeighborSearch(model, st.cell, 5).populate()
@@ -172,8 +256,14 @@ def inspect(st: gemmi.Structure, pdb_id: str = "", strip_glycans: bool = False) 
             covalent.add((con.partner1.chain_name, con.partner1.res_id.seqid.num))
             covalent.add((con.partner2.chain_name, con.partner2.res_id.seqid.num))
         if con.type == gemmi.ConnectionType.Disulf:
-            rep.disulfides.append((con.partner1.chain_name, con.partner1.res_id.seqid.num,
-                                   con.partner2.chain_name, con.partner2.res_id.seqid.num))
+            rep.disulfides.append(
+                (
+                    con.partner1.chain_name,
+                    con.partner1.res_id.seqid.num,
+                    con.partner2.chain_name,
+                    con.partner2.res_id.seqid.num,
+                )
+            )
     for l in rep.ligands:
         if (l.chain, l.seqid) in covalent:
             l.covalent_to_protein = True
@@ -182,26 +272,57 @@ def inspect(st: gemmi.Structure, pdb_id: str = "", strip_glycans: bool = False) 
         rep.ligands.remove(l)
     if rep.glycans:
         if strip_glycans:
-            rep.notes.append(("Glycans", "removed (strip glycans selected); simulated protein lacks its sugars, which can alter surface behavior near glycosylation sites"))
+            rep.notes.append(
+                (
+                    "Glycans",
+                    "removed (strip glycans selected); simulated protein lacks its sugars, which can alter surface behavior near glycosylation sites",
+                )
+            )
         else:
-            rep.blockers.append(("Glycosylated protein", "(" + ", ".join(rep.glycans) + ") glycans require a dedicated force field (GLYCAM) and are not modeled; "
-                                 "'strip glycans' simulates the bare protein, with sugar proximity to the site of interest to be verified"))
+            rep.blockers.append(
+                (
+                    "Glycosylated protein",
+                    "("
+                    + ", ".join(rep.glycans)
+                    + ") glycans require a dedicated force field (GLYCAM) and are not modeled; "
+                    "'strip glycans' simulates the bare protein, with sugar proximity to the site of interest to be verified",
+                )
+            )
     for l in rep.ligands:
         if l.covalent_to_protein:
-            rep.blockers.append(("Covalent ligand", f"{l.resname} (chain {l.chain}) is covalently bound; a covalent inhibitor requires custom bonded "
-                                 "parameterization, which is not generated"))
+            rep.blockers.append(
+                (
+                    "Covalent ligand",
+                    f"{l.resname} (chain {l.chain}) is covalently bound; a covalent inhibitor requires custom bonded "
+                    "parameterization, which is not generated",
+                )
+            )
     if rep.metals:
-        rep.blockers.append(("Metal ions", "(" + ", ".join(rep.metals) + ") metal-binding sites require dedicated parameters (bonded or nonbonded models) "
-                            "and a protonation choice, which are not assigned"))
+        rep.blockers.append(
+            (
+                "Metal ions",
+                "("
+                + ", ".join(rep.metals)
+                + ") metal-binding sites require dedicated parameters (bonded or nonbonded models) "
+                "and a protonation choice, which are not assigned",
+            )
+        )
     if not rep.protein_chains:
         rep.blockers.append(("Protein", "no chain found"))
     if any(g for g in rep.gaps.values()):
-        rep.notes.append(("Chain breaks", "capped with ACE/NME; both pieces stay uncharged; missing residues not modeled"))
+        rep.notes.append(
+            ("Chain breaks", "capped with ACE/NME; both pieces stay uncharged; missing residues not modeled")
+        )
     if any(t[0] or t[1] for t in rep.truncated.values()):
         rep.notes.append(("Truncated termini", "capped with ACE/NME, not charged"))
     if rep.disulfides:
         rep.notes.append(("Disulfide-bonded cysteines", "treated as cystine (CYX)"))
     if len(rep.ligands) > 1:
         names = {l.resname for l in rep.ligands}
-        rep.notes.append(("Ligand copies", f"{len(rep.ligands)} of {len(names)} chemical type(s) ({', '.join(sorted(names))}); one parameter set per type"))
+        rep.notes.append(
+            (
+                "Ligand copies",
+                f"{len(rep.ligands)} of {len(names)} chemical type(s) ({', '.join(sorted(names))}); one parameter set per type",
+            )
+        )
     return rep
