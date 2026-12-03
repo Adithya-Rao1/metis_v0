@@ -69,7 +69,9 @@ def test_consent_isolation(client, client2):
 def test_terms_reacceptance_flow(client, app):
     client.signup_login()
     assert client.post("/_mutate").status_code == 200
-    app.state.accounts_config = AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True)
+    app.state.accounts_config = AccountsConfig(
+        signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True
+    )
     r = client.post("/_mutate")
     assert r.status_code == 403 and r.json()["detail"] == "terms_reacceptance_required"
     assert client.post("/consents", {"scope": "analytics", "granted": True}).status_code == 403
@@ -86,7 +88,9 @@ def test_terms_reacceptance_flow(client, app):
 
 def test_reacceptance_stores_new_rows_keeping_history(client, app, su):
     client.signup_login()
-    app.state.accounts_config = AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True)
+    app.state.accounts_config = AccountsConfig(
+        signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True
+    )
     client.post("/terms/accept", {"version": "2026-02"})
     rows = su.execute(
         "SELECT document, version FROM terms_acceptance ORDER BY accepted_at, document"
@@ -96,7 +100,9 @@ def test_reacceptance_stores_new_rows_keeping_history(client, app, su):
 
 def test_logout_and_delete_allowed_with_stale_terms(client, app):
     client.signup_login()
-    app.state.accounts_config = AccountsConfig(signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True)
+    app.state.accounts_config = AccountsConfig(
+        signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True
+    )
     assert client.delete("/account/data", {"password": PW}).status_code == 200
 
 
