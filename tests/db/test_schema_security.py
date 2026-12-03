@@ -1,4 +1,5 @@
 import uuid
+
 import psycopg
 import pytest
 
@@ -347,7 +348,8 @@ def test_rate_limit_function_increments_and_table_not_directly_writable(app, su)
     assert c.execute("SELECT rate_limit_hit(%s, date_trunc('minute', now()))", (k,)).fetchone()[0] == 1
     assert c.execute("SELECT rate_limit_hit(%s, date_trunc('minute', now()))", (k,)).fetchone()[0] == 2
     c.commit()
-    for sql in ("INSERT INTO rate_limit_bucket(key_hash,window_start) VALUES ('%s',now())" % k, "UPDATE rate_limit_bucket SET hits=0", "SELECT * FROM rate_limit_bucket"):
+    for sql in (f"INSERT INTO rate_limit_bucket(key_hash,window_start) VALUES ('{k}',now())",
+                "UPDATE rate_limit_bucket SET hits=0", "SELECT * FROM rate_limit_bucket"):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             c.execute(sql)
         c.rollback()
@@ -367,7 +369,6 @@ def test_edu_upgrade_requires_verified_edu_address(app, su):
 
 def test_session_revocation_is_per_user_and_checkable_pre_auth(app, su):
     a, b = register(su, "a@x.com"), register(su, "b@x.com")
-    import uuid
     j = uuid.uuid4()
     ca = app.as_user(a)
     ca.execute("INSERT INTO session_revocation(jti,owner_id,expires_at) VALUES (%s,%s,now()+interval '1 day')", (j, a))
