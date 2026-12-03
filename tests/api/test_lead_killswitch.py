@@ -7,7 +7,14 @@ from fastapi.testclient import TestClient
 
 from backend.main import create_app
 
-LEAD_PATHS = ["/lead/", "/lead/api/targets", "/lead/library", "/lead/profiles", "/lead/runs", "/lead/anything"]
+LEAD_PATHS = [
+    "/lead/",
+    "/lead/api/targets",
+    "/lead/library",
+    "/lead/profiles",
+    "/lead/runs",
+    "/lead/anything",
+]
 
 
 def _client(monkeypatch, value):
