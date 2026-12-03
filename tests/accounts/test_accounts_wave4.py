@@ -89,7 +89,7 @@ def test_me_returns_the_email_to_its_owner_only(client, app, C):
 def test_terms_accept_deduplicates_and_is_rate_limited(client, app, su):
     client.signup_login()
     app.state.accounts_config = AccountsConfig(
-        bcrypt_cost=4, terms_version="2026-02", cookie_secure=True, rl_terms_accept_user=(3, 900)
+        signup_mode="open", bcrypt_cost=4, terms_version="2026-02", cookie_secure=True, rl_terms_accept_user=(3, 900)
     )
     base = su.execute("SELECT count(*) FROM terms_acceptance").fetchone()[0]
     codes = []
