@@ -85,7 +85,9 @@ def test_speed():
     for _ in range(5):
         for m in mols:
             sc = RDKitScorer()
-            t = time.perf_counter(); sc.score(m, c); ts.append((time.perf_counter() - t) * 1000)
+            t = time.perf_counter()
+            sc.score(m, c)
+            ts.append((time.perf_counter() - t) * 1000)
     ts.sort()
     med, p95 = statistics.median(ts), ts[int(0.95 * len(ts)) - 1]
     print(f"uncached median {med:.1f} ms, p95 {p95:.1f} ms, SA={SA_SOURCE}")
