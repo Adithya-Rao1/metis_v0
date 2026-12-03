@@ -27,10 +27,10 @@ def _runtime_packages(top: str) -> list[str]:
 def test_dockerfile_copies_backend_and_ml_wholesale():
     srcs = _copied_sources()
     assert "backend/" in srcs
-    assert "leadstudio/" in srcs  # Lead Studio, mounted by backend.main
+    assert "leadstudio/" not in srcs  # Lead Studio is not part of the deployed preview
     assert "ml/" in srcs  # whole tree: covers every present and future subpackage
     # every runtime package directory is therefore inside a copied tree
-    for top in ("backend", "ml", "leadstudio"):
+    for top in ("backend", "ml"):
         pkgs = _runtime_packages(top)
         assert pkgs, top
         assert all(f"{top}/" in srcs for _ in pkgs)
