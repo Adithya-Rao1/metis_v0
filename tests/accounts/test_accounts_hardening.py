@@ -32,8 +32,12 @@ def test_csrf_expired_rejected(client, monkeypatch):
     tok = client.csrf()
     real = __import__("time").time
     monkeypatch.setattr("backend.accounts.security.time.time", lambda: real() + 7200)
-    assert client.http.post("/auth/login", json={"email": "x@example.com", "password": "y" * 12},
-                            headers={CSRF_HEADER: tok}).status_code == 403
+    assert (
+        client.http.post(
+            "/auth/login", json={"email": "x@example.com", "password": "y" * 12}, headers={CSRF_HEADER: tok}
+        ).status_code
+        == 403
+    )
 
 
 def test_expired_buckets_purged(client, su, factory):
@@ -72,7 +76,12 @@ def test_body_cap_chunked_and_declared(guarded):
         for _ in range(n):
             yield b" " * 1000
 
-    assert guarded.post("/x", content=gen(3000), headers={"content-type": "application/json"}).status_code == 413
+    assert (
+        guarded.post("/x", content=gen(3000), headers={"content-type": "application/json"}).status_code == 413
+    )
     big = b'{"a":"' + b"x" * (3 * 1024 * 1024) + b'"}'
     assert guarded.post("/x", content=big, headers={"content-type": "application/json"}).status_code == 413
-    assert guarded.post("/dockprep/y", content=big, headers={"content-type": "application/json"}).status_code == 200
+    assert (
+        guarded.post("/dockprep/y", content=big, headers={"content-type": "application/json"}).status_code
+        == 200
+    )
