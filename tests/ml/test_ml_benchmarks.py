@@ -19,7 +19,16 @@ def test_rejects_random_split(mols, yreg):
 
 def test_regression_report(mols, yreg, tmp_path):
     out = tmp_path / "r.json"
-    rep = run_benchmark(mols, yreg, "regression", split_method="scaffold", noise_sd=0.3, endpoint="solubility", out_path=out, **KW)
+    rep = run_benchmark(
+        mols,
+        yreg,
+        "regression",
+        split_method="scaffold",
+        noise_sd=0.3,
+        endpoint="solubility",
+        out_path=out,
+        **KW,
+    )
     assert json.loads(out.read_text())["split"] == "scaffold"
     assert set(rep["metrics"]) == {"ensemble", "rf_morgan", "gse"}
     assert set(rep["metrics"]["ensemble"]) == {"rmse", "mae", "r2"}
