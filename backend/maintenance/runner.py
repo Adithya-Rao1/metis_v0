@@ -3,6 +3,9 @@
     python -m backend.maintenance                 run once, exit 0 / non-zero on error
     python -m backend.maintenance --loop 3600     run every 3600 s until stopped
 
+The last step also removes finished MD prep job folders older than the retention period from METIS_MD_ROOT
+(a directory step, not a database one).
+
 Connects as the app role (METIS_DATABASE_URL), the only setting it needs (backend.core.settings.DbSettings).
 The functions enforce their own safety floors in the database (rate buckets older than 2 h, expired
 revocations, never-verified sign-ups older than the given age, min
@@ -38,6 +41,16 @@ _STEPS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _purge_mdprep() -> int:
+    """Remove finished MD prep job folders past the retention period (backend.mdprep.store.purge_old).
+
+    Not a database step: it works on the METIS_MD_ROOT directory. Imported lazily so an import problem fails
+    only this step."""
+    from backend.mdprep import store
+
+    return store.purge_old()
+
+
 def run_once(factory: sessionmaker[Session]) -> dict[str, int]:
     """Run every purge in its own transaction (one failing step does not hide the others) and return counts.
 
@@ -53,6 +66,11 @@ def run_once(factory: sessionmaker[Session]) -> dict[str, int]:
         except Exception as exc:  # noqa: BLE001 - class name only: DB messages can carry row data
             failed.append(name)
             log.error("maintenance step failed: %s (%s)", name, type(exc).__name__)
+    try:
+        counts["mdprep_jobs"] = _purge_mdprep()
+    except Exception as exc:  # noqa: BLE001 - class name only; paths and job ids stay out of the logs
+        failed.append("mdprep_jobs")
+        log.error("maintenance step failed: mdprep_jobs (%s)", type(exc).__name__)
     log.info("maintenance done: %s", " ".join(f"{k}={v}" for k, v in counts.items()))
     if failed:
         raise RuntimeError("maintenance steps failed: " + ", ".join(failed))
