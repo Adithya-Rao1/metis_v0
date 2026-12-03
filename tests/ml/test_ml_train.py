@@ -14,8 +14,16 @@ FAST = {"n_estimators": 5}
 
 
 def cfg(ds, kind, **kw):
-    return {"endpoint": "synthetic", "version": "v1", "datasets": [ds], "kind": kind, "backend": "sklearn",
-            "member_params": FAST, "seed": 3, **kw}
+    return {
+        "endpoint": "synthetic",
+        "version": "v1",
+        "datasets": [ds],
+        "kind": kind,
+        "backend": "sklearn",
+        "member_params": FAST,
+        "seed": 3,
+        **kw,
+    }
 
 
 def loader_for(mols, y, ds):
@@ -28,7 +36,9 @@ def test_pool_has_20_distinct_seeds_and_resampled_subsets(mols):
     assert len(set(seeds)) == 20
     g = scaffold_groups(mols)
     subs = [tuple(member_subset(g, s)) for s in seeds]
-    assert len(set(subs)) >= 10  # synthetic data has only 8 scaffolds, so some subsets coincide; real data has many
+    assert (
+        len(set(subs)) >= 10
+    )  # synthetic data has only 8 scaffolds, so some subsets coincide; real data has many
     assert all(0.5 < len(s) / len(mols) < 1.0 for s in subs)
     # scaffold groups stay whole inside a subset
     sub = set(member_subset(g, seeds[0]))
@@ -38,8 +48,9 @@ def test_pool_has_20_distinct_seeds_and_resampled_subsets(mols):
 def test_pool_deterministic_and_resumable(mols, yreg, tmp_path):
     a = EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(mols[:80], yreg[:80], tmp_path / "ck")
     events = []
-    b = EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(mols[:80], yreg[:80], tmp_path / "ck",
-                                                                    on_member=lambda k, r: events.append(r))
+    b = EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(
+        mols[:80], yreg[:80], tmp_path / "ck", on_member=lambda k, r: events.append(r)
+    )
     assert all(events) and len(events) == 20  # all reused from checkpoints
     assert np.allclose(a.predict_members(mols[80:90]), b.predict_members(mols[80:90]))
     c = EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(mols[:80], yreg[:80])  # fresh, no ckpt
@@ -48,11 +59,15 @@ def test_pool_deterministic_and_resumable(mols, yreg, tmp_path):
     for k in (3, 11):
         (tmp_path / "ck" / f"member_{k:02d}.ckpt").unlink()
     ev = []
-    EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(mols[:80], yreg[:80], tmp_path / "ck", on_member=lambda k, r: ev.append((k, r)))
+    EnsemblePool(SklearnMember, "regression", FAST, 20, 7).train(
+        mols[:80], yreg[:80], tmp_path / "ck", on_member=lambda k, r: ev.append((k, r))
+    )
     assert [k for k, r in ev if not r] == [3, 11]
     # different seed changes a stale checkpoint -> retrained, not silently reused
     ev = []
-    EnsemblePool(SklearnMember, "regression", FAST, 20, 8).train(mols[:80], yreg[:80], tmp_path / "ck", on_member=lambda k, r: ev.append(r))
+    EnsemblePool(SklearnMember, "regression", FAST, 20, 8).train(
+        mols[:80], yreg[:80], tmp_path / "ck", on_member=lambda k, r: ev.append(r)
+    )
     assert not any(ev)
 
 
@@ -82,18 +97,26 @@ def test_cli_refuses_every_shipped_config_whose_data_is_not_cleared(tmp_path, ca
 
 def test_run_training_refuses_pending_and_excluded_before_reading_data(tmp_path):
     called = []
+
     def loader(c):
         called.append(1)
         return []
+
     for ds in ("hERG", "OADMET_CYP3A4"):  # both pending (FreeSolv is cleared now)
         with pytest.raises(LicenseError):
-            TE.run_training(cfg(ds, "classification" if ds == "hERG" else "regression"), loader=loader, artifacts_root=tmp_path)
+            TE.run_training(
+                cfg(ds, "classification" if ds == "hERG" else "regression"),
+                loader=loader,
+                artifacts_root=tmp_path,
+            )
     assert called == []
 
 
 def test_end_to_end_with_cleared_synthetic(cleared_manifest, mols, yreg, tmp_path):
     c = cfg("SynthReg", "regression", n_members=20)
-    root = TE.run_training(c, manifest_path=cleared_manifest, loader=loader_for(mols, yreg, "SynthReg"), artifacts_root=tmp_path)
+    root = TE.run_training(
+        c, manifest_path=cleared_manifest, loader=loader_for(mols, yreg, "SynthReg"), artifacts_root=tmp_path
+    )
     meta = json.loads((root / "meta.json").read_text())
     assert meta["member_seeds"] == [3000 + k for k in range(20)] and meta["n_members"] == 20
     assert meta["split"] == "scaffold" and meta["default_range"][0] < meta["default_range"][1]
@@ -102,12 +125,28 @@ def test_end_to_end_with_cleared_synthetic(cleared_manifest, mols, yreg, tmp_pat
     assert set(cal["conformal"]) == {"3", "5", "10", "20"}
     # kind mismatch is refused
     with pytest.raises(ValueError):
-        TE.run_training(cfg("SynthReg", "classification"), manifest_path=cleared_manifest, loader=lambda c: [], artifacts_root=tmp_path)
+        TE.run_training(
+            cfg("SynthReg", "classification"),
+            manifest_path=cleared_manifest,
+            loader=lambda c: [],
+            artifacts_root=tmp_path,
+        )
 
 
 def test_config_validation(tmp_path):
     p = tmp_path / "c.yaml"
-    p.write_text(yaml.safe_dump({"endpoint": "x", "version": "v", "datasets": ["hERG"], "kind": "classification", "backend": "sklearn", "split": "random"}))
+    p.write_text(
+        yaml.safe_dump(
+            {
+                "endpoint": "x",
+                "version": "v",
+                "datasets": ["hERG"],
+                "kind": "classification",
+                "backend": "sklearn",
+                "split": "random",
+            }
+        )
+    )
     with pytest.raises(ValueError):
         TE.load_config(p)
     p.write_text(yaml.safe_dump({"endpoint": "x"}))
@@ -118,8 +157,10 @@ def test_config_validation(tmp_path):
 def test_chemprop_adapter_imports_and_trains_tiny(tmp_path):
     pytest.importorskip("chemprop")
     from ml.train.chemprop_member import ChempropMember
+
     assert get_member_cls("chemprop") is ChempropMember
     from ml_synth import make_molecules, regression_labels
+
     m = make_molecules(20, 5)
     y = regression_labels(m)
     mem = ChempropMember("regression", max_epochs=1, hidden_dim=16, batch_size=8).fit(m, y, 0)
