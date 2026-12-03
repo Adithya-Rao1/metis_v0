@@ -75,7 +75,7 @@ def test_main_exit_codes(factory, su, monkeypatch):
     _seed(su)
     monkeypatch.setattr(runner, "make_engine", lambda **_kw: factory.kw["bind"])
     assert runner.main([]) == 0
-    steps = ((("rate_limit_buckets", "SELECT no_such_function_for_test()"),))
+    steps = (("rate_limit_buckets", "SELECT no_such_function_for_test()"),)
     monkeypatch.setattr(runner, "_STEPS", steps)
     assert runner.main([]) == 1
 
