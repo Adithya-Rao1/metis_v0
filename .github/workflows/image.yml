@@ -1,0 +1,86 @@
+name: image
+# Builds deploy/Dockerfile, scans it, produces a CycloneDX SBOM, audits the image requirements and smoke-tests the container.
+# Authored without a docker daemon: the first CI run is the first real build (see docs/runbooks/IMAGE_AND_CI.md).
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  IMAGE: metis-app:ci
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install pip-audit==2.10.1
+      # The runtime sets the image installs. torch is audited against the CPU index (the same index the Dockerfile uses).
+      - run: pip-audit -r requirements.txt -r ml/requirements.txt -r requirements-md.txt
+      - run: pip-audit --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple -r deploy/requirements-ml-cpu.txt
+  build-scan-smoke:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # no packages: write, no id-token: the image is never pushed from this workflow
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t "$IMAGE" .
+      - name: Image size
+        run: docker image ls "$IMAGE" --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+      - name: Trivy image scan (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: metis-app:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: metis-app:ci
+          format: cyclonedx
+          output: metis-app.cdx.json
+          scan-type: image
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metis-app-sbom-cyclonedx
+          path: metis-app.cdx.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Tools and ML stack are present in the image
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sh "$IMAGE" -c '
+            set -e
+            test "$(id -u)" = 10001
+            test ! -e /app/leadstudio
+            for t in tleap antechamber sqm parmchk2 gmx fpocket pdb2pqr; do command -v "$t"; done
+            gmx --version | head -n 3
+            python -c "import torch, chemprop, rdkit, numpy; assert torch.version.cuda is None, torch.version.cuda; print(torch.__version__, chemprop.__version__, numpy.__version__)"
+            python -c "from backend.mdprep import tools; print(tools.availability())"
+          '
+      - name: Smoke test, container answers /health
+        run: |
+          # Dummy values only: nothing here is a real credential. The app does not connect to the database at startup.
+          docker run -d --name metis-smoke --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 127.0.0.1:8000:8000 \
+            -e METIS_ENV=production \
+            -e METIS_DATABASE_URL=postgresql+psycopg://metis_app_login:ci-only-not-a-secret@127.0.0.1:5432/metis \
+            -e METIS_SECRET_KEY=ci-smoke-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz \
+            -e METIS_REDIS_URL=redis://127.0.0.1:6379/0 \
+            -e METIS_OBJECT_STORE_ENDPOINT=http://127.0.0.1:9000 \
+            -e METIS_OBJECT_STORE_ACCESS_KEY=dummyaccess \
+            -e METIS_OBJECT_STORE_SECRET_KEY=dummysecretvalue \
+            "$IMAGE"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then echo; ok=1; break; fi
+            sleep 2
+          done
+          docker logs metis-smoke 2>&1 | tail -n 30
+          test "${ok:-0}" = 1
+          docker stop metis-smoke
