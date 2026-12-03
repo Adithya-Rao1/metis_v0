@@ -8,9 +8,9 @@ from leadstudio.binding.scorer import binding_desirability, tanimoto
 from leadstudio.binding.stage import BindingEngine, binding_config
 from leadstudio.schema import RunConfig
 
-SEED = "CC(=O)Nc1ccc(O)cc1"                 # paracetamol
-SIMILAR = "CC(=O)Nc1ccc(OC)cc1"             # methoxy analogue
-DISSIMILAR = "CCCCCCCCCC"                   # alkane, Tanimoto ~0
+SEED = "CC(=O)Nc1ccc(O)cc1"  # paracetamol
+SIMILAR = "CC(=O)Nc1ccc(OC)cc1"  # methoxy analogue
+DISSIMILAR = "CCCCCCCCCC"  # alkane, Tanimoto ~0
 HEAVY = "CC(=O)Nc1ccc(OCCCCCCCCCCCCCCCCCCCCCC)cc1"  # same core, MW far over cap
 STUB = types.SimpleNamespace(sequence="MKTVRQERLKSIVRILERSKEPVSGAQLAEELSVSRQ")
 
@@ -107,6 +107,7 @@ def test_stage_forces_pure_ga():
 
 def test_engine_integration_small_run():
     from leadstudio.wiring import build_engine
+
     s = scorer()
     eng = BindingEngine(build_engine(s), s)
     events = list(eng.run("t", cfg(generations=2, population_size=6)))
