@@ -90,6 +90,9 @@ services:
       METIS_ACCOUNTS_RL_RESET_IP: ${METIS_ACCOUNTS_RL_RESET_IP:-[20,900]}
       METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER: ${METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER:-[5,900]}
       METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER: ${METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER:-[10,900]}
+      METIS_ACCOUNTS_RL_DOCKPREP_USER: ${METIS_ACCOUNTS_RL_DOCKPREP_USER:-[30,900]}
+      # MD prep job folders (same volume as the maintenance service, which purges expired jobs).
+      METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
       # Docking-prep switches and tool paths.
       METIS_DOCKPREP_FETCH: ${METIS_DOCKPREP_FETCH:-}
       METIS_PDB2PQR: ${METIS_PDB2PQR:-}
@@ -127,7 +130,9 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     read_only: true
     tmpfs: [/tmp]
-    volumes: [studiocache:/var/lib/metis/cache]  # adapter files and model caches (the root filesystem is read-only)
+    volumes:  # the root filesystem is read-only
+      - studiocache:/var/lib/metis/cache  # adapter files and model caches
+      - mdjobs:/var/lib/metis/md  # MD prep job folders
     restart: unless-stopped
     mem_limit: 2g
     memswap_limit: 2g
@@ -147,10 +152,30 @@ services:
       minio: {condition: service_started}
     networks: [backend]
 
+  maintenance:
+    # Hourly purge of expired rows and MD prep job folders (python -m backend.maintenance, see docs/OPERATIONS.md section 4).
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    command: ["python", "-m", "backend.maintenance", "--loop", "3600"]
+    environment:  # only the app database login and the MD job folder; no secret key, Redis or object-store variables
+      METIS_ENV: ${METIS_ENV:-production}
+      METIS_DATABASE_URL: ${METIS_DATABASE_URL:?set METIS_DATABASE_URL (metis_app_login role)}
+      METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: [mdjobs:/var/lib/metis/md]
+    restart: unless-stopped
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [backend]
+
 volumes:
   pgdata: {}
   miniodata: {}
   studiocache: {}
+  mdjobs: {}
 
 networks:
   backend: {}
