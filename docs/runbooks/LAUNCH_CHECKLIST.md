@@ -96,15 +96,16 @@ from `alice@example.org` (no plus folding); `@example.org` and `*@example.org` m
 
 There are two places for entries (`backend/accounts/config.py`, merged by the app):
 
-- **Inline** `METIS_INVITE_ALLOWLIST` in `deploy/.env` (comma, semicolon, space or newline separated). This is what compose
-  wires today. A change needs `dc up -d app`, which restarts the API: prediction jobs running in it end as "interrupted by
-  restart" (`OPERATIONS.md` section 5), so do it between jobs.
+- **Inline** `METIS_INVITE_ALLOWLIST` in `deploy/.env` (comma, semicolon, space or newline separated). A change needs
+  `dc up -d app`, which restarts the API: prediction jobs running in it end as "interrupted by restart"
+  (`OPERATIONS.md` section 5), so do it between jobs.
 - **File** `METIS_INVITE_ALLOWLIST_FILE`, parsed again whenever its modification time or size changes, so an edit applies to
-  the next sign-up **without a restart**. Compose passes the variable (`docker-compose.yml`) but **mounts no volume for the
-  file**, so today a path would point at nothing and the file would be ignored (the app fails closed and logs a warning).
-  **[unverified]** To use it, add a read-only bind mount of a **directory** (not of the single file: `scripts/invites.py`
-  replaces the file by rename, and a single-file bind mount keeps showing the old file) to the `app` service, set the
-  variable to the path inside the container, and test it with a real sign-up. Until you do that, use the inline value.
+  the next sign-up **without a restart**. Compose mounts the directory `deploy/invites/` read-only at `/etc/metis/invites`
+  (a directory, not one file, because `scripts/invites.py` replaces the file by rename and a single-file bind mount would keep
+  showing the old one). To use it: put `invites.txt` in `deploy/invites/` with mode 0644 (the app runs as an unprivileged
+  user and must be able to read it; the directory is git-ignored), set `METIS_INVITE_ALLOWLIST_FILE=/etc/metis/invites/invites.txt`
+  in `deploy/.env`, `dc up -d app` once, and then test with a real sign-up. **[unverified]** The mount has never run on a host.
+  If the app cannot read the file it fails closed and logs a warning.
 
 `scripts/invites.py` edits the file format (it uses the app's own parser from `backend.accounts.config`). Run it on a
 machine with the repository and its Python environment, never anything that sends mail or touches the network.
@@ -131,13 +132,16 @@ app. `check` looks at the file only, not the inline value.
 4. Confirm with `check`, and when the person has signed up, ask them for confirmation; do not look up accounts by email in the
    database as a routine.
 
-**To remove someone** (before sign-up): `remove`, then apply as above. **After** they have an account, removing the entry does
-not delete the account or end its session (`DEPLOY.md` section 11); there is no suspend feature in the code. Your options are to ask
-them to delete the account, or to rotate `METIS_SECRET_KEY`, which signs **everyone** out (`OPERATIONS.md` section 1), which
-does not stop them signing in again. If you need to block an existing user, that is a code change; do not edit database rows by hand.
+**To remove someone**: `remove`, then apply as above. **Before** they have an account this stops the sign-up. **After** they
+have one, the account and its data stay, but every part of Metis that uses data or compute (projects, predictions, docking
+and MD prep, QSAR) answers 403 `invite_withdrawn` and the web page says the invitation was withdrawn. They can still sign in,
+open their account page, download their data and delete their account. Adding the address back restores access with
+nothing lost. This applies in `allowlist` mode only; in `open` mode nobody is withdrawn. Their running MD or QSAR jobs
+and stored files are not removed until they delete them or the 14-day retention purge runs.
 
-Never paste the allowlist into chat, tickets or logs. The file holds personal data: keep it mode 0600 and out of git (`.env`
-already is; add the file to `.gitignore` or keep it outside the checkout).
+Never paste the allowlist into chat, tickets or logs. The file holds personal data: keep it out of git (`.env`
+and everything in `deploy/invites/` already are) and mode 0644 only because the container must read it; the host directory
+itself should be readable by the operator only.
 
 ## 4. Monitoring: day 0 and week 1
 
