@@ -67,10 +67,12 @@ def _running(d: Path) -> bool:
 
 def slots_in_use() -> int:
     n = 0
-    for owner in store.root().iterdir():
-        for d in owner.iterdir() if owner.is_dir() else ():
+    for d in store._job_dirs():  # generated-id folders only: not *.deleting leftovers or the bilayer cache
+        try:
             if (d / "run_state.json").exists() and _running(d):
                 n += 1
+        except (OSError, ValueError, KeyError):
+            continue
     return n
 
 
