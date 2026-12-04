@@ -44,6 +44,11 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 # argv); fix at the source and delete the entry.
 "backend/mdprep/*.py" = ["E501"]
 "backend/mdprep/router.py" = ["B008"]
+# qsar: E501 = long docstrings/messages; B008 = FastAPI Depends() defaults (idiomatic).
+"backend/qsar/*.py" = ["E501"]
+"backend/qsar/router.py" = ["B008"]
+# qsarkit/: the owner's toolkit, vendored (see qsarkit/UPSTREAM.md); upstream uses a 120 column limit.
+"qsarkit/*.py" = ["E501"]
 "backend/mdprep/{build,gromacs,inspect,ligand,membrane,protein,report,viewer}.py" = ["E741", "E702", "E731", "B905", "B023", "B007", "S603", "S607", "F841"]
 "backend/exports/formats.py" = ["E501", "UP045"]
 "backend/exports/routes.py" = ["B008", "B905", "E501"]
@@ -98,6 +103,12 @@ no_implicit_optional = true
 # the registry wraps and the tests only cover through the registry, so it is excluded until it is reworked (BACKLOG).
 [[tool.mypy.overrides]]
 module = "leadstudio.molmods.*"
+ignore_errors = true
+
+# qsarkit is the owner's toolkit, vendored as it came (see qsarkit/UPSTREAM.md); its RDKit/pandas typing findings are
+# not ours to rewrite. backend/qsar is checked normally.
+[[tool.mypy.overrides]]
+module = "qsarkit.*"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
