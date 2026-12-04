@@ -34,13 +34,13 @@ reported clean.
 
 | ID | Sev | Finding | Status |
 |---|---|---|---|
-| C1 | medium | Invalid `METIS_SIGNUP_MODE` or `RL_*` values do not refuse startup (the config is built on the first request, so every request fails with 500 including `/health`). The docs say startup is refused. | OPEN. Fix: build `AccountsConfig` in `create_app()`. |
-| C2/S3 | low-medium | Allowlist file: a BOM makes the first invitee never match; a non-UTF-8 file turns every sign-up into a 500; no size cap; re-read on every request. | OPEN. Fix: `utf-8-sig`, catch `(OSError, ValueError)`, cap size. |
-| C9 | low | No comment syntax in the allowlist: `# invited by carol@x.com` admits `carol@x.com`. | OPEN. Fix: ignore `#` lines and document it. |
+| C1 | medium | Invalid `METIS_SIGNUP_MODE` or `RL_*` values do not refuse startup (the config is built on the first request, so every request fails with 500 including `/health`). The docs say startup is refused. | FIXED-PENDING (w11). |
+| C2/S3 | low-medium | Allowlist file: a BOM makes the first invitee never match; a non-UTF-8 file turns every sign-up into a 500; no size cap; re-read on every request. | FIXED-PENDING (w11). |
+| C9 | low | No comment syntax in the allowlist: `# invited by carol@x.com` admits `carol@x.com`. | FIXED-PENDING (w11). |
 | C8 | low | Sign-up mail timing leaks the allowlist. | FIXED-PENDING (Wave 9, now in this branch). |
-| C10 | low | `Settings.enable_lead_studio` is unused and parses booleans differently from `lead_studio_enabled()`. | OPEN. Remove the field or delegate. |
-| W10 | medium | Session lasts 1 hour with no refresh; long MD sessions lose their page. | DECISION: 8 to 12 hours proposed. |
-| C3/C4 | low | `scripts/demo.py`: a `noqa` edit made `url` a URL object (works by accident); the demo banner still says sign-up works but the default is allowlist. | OPEN. |
+| C10 | low | `Settings.enable_lead_studio` is unused and parses booleans differently from `lead_studio_enabled()`. | FIXED-PENDING (w11). |
+| W10 | medium | Session lasts 1 hour with no refresh; long MD sessions lose their page. | FIXED-PENDING (w11): 10 hours (`METIS_ACCOUNTS_SESSION_TTL_S=36000`), no refresh. |
+| C3/C4 | low | `scripts/demo.py`: a `noqa` edit made `url` a URL object (works by accident); the demo banner still says sign-up works but the default is allowlist. | FIXED-PENDING (w11). |
 
 ## D. Web and notices
 
