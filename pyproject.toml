@@ -46,6 +46,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 "backend/mdprep/router.py" = ["B008"]
 # qsar: E501 = long docstrings/messages; B008 = FastAPI Depends() defaults (idiomatic).
 "backend/qsar/*.py" = ["E501"]
+# burst: long docstrings and comments, like qsar.
+"backend/burst/*.py" = ["E501"]
 "backend/qsar/router.py" = ["B008"]
 # qsarkit/: the owner's toolkit, vendored (see qsarkit/UPSTREAM.md); upstream uses a 120 column limit.
 "qsarkit/*.py" = ["E501"]
