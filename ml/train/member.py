@@ -13,6 +13,10 @@ class MemberModel(ABC):
     """One ensemble member. predict() returns values (regression) or P(class 1) (classification)."""
 
     backend: str = "abstract"
+    # Target scaling (regression); set by members that standardise y, restored by ml.train.bundle for older bundles.
+    # Annotation only: no class default, so `getattr(m, "y_mean", 0.0)` still tells members that have none.
+    y_mean: float | None
+    y_std: float | None
 
     def __init__(self, kind: str, **params):
         if kind not in ("regression", "classification"):
