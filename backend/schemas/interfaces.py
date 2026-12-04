@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Literal, Optional, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .contracts import Prediction
 
@@ -47,6 +47,20 @@ class ModelCard(BaseModel):
         str, float
     ] = {}  # regression only; ranking confidence uses it (spec 7)
     weights_sha256: str
+
+    @model_validator(mode="after")
+    def _every_dataset_carries_a_credit_line(self) -> ModelCard:
+        """Each dataset dict gets an `attribution` line (the manifest's, else one built from name, licence and source),
+        so every surface that shows a model's predictions or card can credit the training data from the card alone."""
+        for d in self.datasets:
+            if not str(d.get("attribution") or "").strip():
+                parts = [str(d.get("name") or "Training data")]
+                if d.get("license"):
+                    parts.append(f"Licence: {d['license']}")
+                if d.get("url"):
+                    parts.append(f"Source: {d['url']}")
+                d["attribution"] = ". ".join(parts) + "."
+        return self
 
 
 class FragmentShare(BaseModel):
