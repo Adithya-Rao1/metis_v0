@@ -1,7 +1,7 @@
 // MD preparation and analysis: /mdprep. Jobs live on the server (owner-scoped); this page polls them and shows the results.
 // Server text is only ever shown through textContent; figures arrive as blobs.
-import { el, qs, renderChrome, say } from "./chrome.js";
-import { api, authed, bytesToB64, describeError, get, post, requireSession, saveBlob } from "./api.js";
+import { confirmDialog, el, qs, renderChrome, say } from "./chrome.js";
+import { api, authed, bytesToB64, del, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 
 const $ = (id) => document.getElementById(id);
@@ -97,7 +97,8 @@ async function followPrep(id) {
     el("h2", { text: "Change log" }),
     boxes(j.result.entries, "changelog"),
     el("p", {}, el("button", { class: "btn primary", type: "button", id: "dl-bundle", text: "Download GROMACS bundle (zip)",
-      onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } })));
+      onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } }),
+      " ", el("button", { class: "btn", type: "button", id: "delete-prep", text: "Delete this job", onclick: deletePrep })));
   $("run-panel").hidden = false; $("results-panel").hidden = false;
   await refreshRun();
   await refreshFiles();
@@ -212,6 +213,28 @@ function showTrajectory(info, pdb) {
   };
   go(0);
   $("viewer-cap").textContent = `${info.frames} frames, ${info.atoms} atoms. Frame 0 is the starting pose; ligand drawn as sticks. Atoms are fitted on the protein backbone near the ligand.`;
+}
+
+// ---- delete the job (files, results and the analyses made from it) ---------------------------------------------
+async function deletePrep() {
+  const id = state.prep;
+  if (!id) return;
+  const ok = await confirmDialog({ title: "Delete this job?", body: "The prepared system, the files you uploaded, and the analyses and 3D views made from it are removed from the server. This cannot be undone.", okLabel: "Delete job" });
+  if (!ok) { $("delete-prep").focus(); return; }
+  try {
+    await authed(() => del(`/mdprep/jobs/${id}`));
+  } catch (e) {
+    // 409 while something is running: the server says what to do (wait, or stop the simulation first)
+    say($("prep-msg"), describeError(e).message, "error");
+    $("delete-prep").focus();
+    return;
+  }
+  clearTimeout(state.timer); clearInterval(state.playing);
+  state.prep = null;
+  history.replaceState(null, "", location.pathname);
+  $("prep-out").replaceChildren();
+  $("run-panel").hidden = true; $("results-panel").hidden = true;
+  say($("prep-msg"), "Job deleted.", "ok");
 }
 
 // ---- reopen a job from the address bar -------------------------------------------------------------------------
