@@ -98,14 +98,16 @@ def main() -> int:
             c.execute("UPDATE app_user SET email_verified_at = now() WHERE id = %s", (uid,))
 
     u = make_url(uri.replace("postgresql://", "postgresql+psycopg://", 1))
-    url = u.set(username="demo_app_login", password="local-demo-only")  # noqa: S106 - throwaway local demo DB role.render_as_string(hide_password=False)
+    url = u.set(username="demo_app_login", password="local-demo-only").render_as_string(hide_password=False)  # noqa: S106 - throwaway local demo DB role
     get_settings.cache_clear()
     engine = make_engine(url)
     factory = make_session_factory(engine)
 
     app = create_app()
     app.state.session_factory = factory
-    app.state.accounts_config = AccountsConfig(cookie_secure=False)  # plain http on localhost
+    app.state.accounts_config = AccountsConfig(
+        cookie_secure=False, signup_mode="open"
+    )  # plain http on localhost; the demo is open sign-up
     app.state.mailer = ConsoleMailer()  # verification / reset links are printed here
     queue = InProcessJobQueue(max_workers=2, factory=factory)
     registry = FileModelRegistry(registry_root)
