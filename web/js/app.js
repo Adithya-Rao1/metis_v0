@@ -1,5 +1,5 @@
 // Projects list and the project table with the ranking panel. All data comes from the API (see docs/WEB_WIRING.md).
-import { el, qsId, renderChrome, showEmpty, showError, showLoading, stateBox, say, confirmDialog, askName, fmtDate } from "./chrome.js";
+import { el, qsId, renderChrome, showCredits, showEmpty, showError, showLoading, stateBox, say, confirmDialog, askName, fmtDate } from "./chrome.js";
 import { authed, del, depictionUrl, describeError, get, patch, post, put, requireSession } from "./api.js";
 import { SharedViewer, CONFORMER_LABEL } from "./viewer.js";
 import { cellText, limitText, num } from "./format.js";
@@ -199,6 +199,7 @@ async function projectTable(projectId) {
     eps.map((e) => el("th", { scope: "col" }, el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), el("small", { text: cards[e]?.units || "" }))),
     el("th", { scope: "col" }, "Measured", el("small", { text: "your assay values" }))));
 
+  showCredits($("data-credit"), eps.map((e) => cards[e]));
   const name = (c) => c.label || `Compound ${compounds.indexOf(c) + 1}`;
 
   async function showCompound(id, with3d) {
