@@ -20,7 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.accounts import security
-from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, CSRF_HEADER, AccountsConfig
+from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, CSRF_HEADER, AccountsConfig, signup_allowed
 from backend.accounts.mailer import ConsoleMailer, Mailer
 from backend.core.db import make_engine, make_session_factory, request_session
 from backend.schemas.interfaces import UserCtx
@@ -121,6 +121,7 @@ class Session_:
     user: UserCtx
     jti: uuid.UUID
     exp: int
+    email: str = ""  # normalised address, for the invite check on domain routes
 
 
 def _authenticate(request: Request) -> Session_:
@@ -137,7 +138,7 @@ def _authenticate(request: Request) -> Session_:
     with request_session(factory, uid) as s:
         row = s.execute(
             text(
-                "SELECT tier, email_verified_at IS NOT NULL AS v, password_hash FROM app_user "
+                "SELECT tier, email_verified_at IS NOT NULL AS v, password_hash, email_lower FROM app_user "
                 "WHERE id = :u AND deleted_at IS NULL"
             ),
             {"u": uid},
@@ -147,7 +148,9 @@ def _authenticate(request: Request) -> Session_:
     pwv = claims.get("pwv")  # absent only on tokens we no longer issue; present tokens die on password change
     if pwv is not None and not hmac.compare_digest(str(pwv), security.pw_version(row.password_hash)):
         raise HTTPException(401, "not_authenticated")
-    return Session_(UserCtx(id=uid, tier=row.tier, email_verified=row.v), jti, int(claims["exp"]))
+    return Session_(
+        UserCtx(id=uid, tier=row.tier, email_verified=row.v), jti, int(claims["exp"]), row.email_lower
+    )
 
 
 def authed_session(request: Request) -> Session_:
@@ -179,7 +182,22 @@ def current_user(request: Request) -> UserCtx:
     or `authed_session` instead.
     """
     sess = authed_session(request)
-    required = get_config(request).terms_version
-    if not terms_current(get_factory(request), sess.user.id, required):
+    if not signup_allowed(get_config(request), sess.email):
+        # Invite-only mode and the address was taken off the list: the account and its data stay, but every domain route
+        # is closed. Login, the account page, the data export (current_user_any_invite) and DELETE /account/data
+        # (authed_session) still work, so the person can leave and take or erase their data. Adding the address back
+        # restores access.
+        raise HTTPException(403, "invite_withdrawn")
+    return _require_terms(request, sess)
+
+
+def current_user_any_invite(request: Request) -> UserCtx:
+    """Like `current_user` (terms and CSRF enforced) but without the invite check: the data export, which a person whose
+    invitation was withdrawn must still be able to use."""
+    return _require_terms(request, authed_session(request))
+
+
+def _require_terms(request: Request, sess: Session_) -> UserCtx:
+    if not terms_current(get_factory(request), sess.user.id, get_config(request).terms_version):
         raise HTTPException(403, "terms_reacceptance_required")
     return sess.user
