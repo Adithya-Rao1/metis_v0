@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 
 from . import limits
+from .errors import MdprepError
 from .limits import RETENTION_DAYS, STALE_AFTER_S
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
@@ -354,6 +355,57 @@ def purge_old(now: float | None = None) -> int:
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return n + _sweep_leftovers(now)
+
+
+def _children(owner: str, jid: str) -> list[Path]:
+    """The owner's analysis and viewer jobs that read from prep job `jid`."""
+    out = []
+    for d in _owner_jobs(owner):
+        try:
+            if str((read_meta(d).get("params") or {}).get("prep_job")) == jid:
+                out.append(d)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return out
+
+
+def delete_job(owner: str, jid: str) -> int:
+    """User-requested delete of one prep job and the analysis/viewer jobs made from it. Refused with 409 `busy` while
+    the job or any of those is queued or running, or while its simulation is running (stop it first); nothing is
+    removed in that case. Returns the number of job folders removed. Missing or foreign ids are 404."""
+    d = job_dir(owner, jid)
+    if d is None:
+        raise MdprepError("not_found", "Job not found.", 404)
+    from . import simulation
+
+    group = [d, *_children(owner, jid)]
+    for g in group:
+        try:
+            active = read_meta(g)["state"] in ("queued", "running")
+        except (OSError, ValueError, KeyError):
+            active = False
+        if active:
+            raise MdprepError(
+                "busy", "This job is still running. Wait for it to finish, then delete it.", 409
+            )
+    try:
+        sim = simulation._running(d)
+    except (OSError, ValueError, KeyError):
+        sim = False
+    if sim:
+        raise MdprepError(
+            "busy", "A simulation is running for this job. Stop it first, then delete the job.", 409
+        )
+    n = 0
+    for g in reversed(group):  # children first, then the prep job
+        try:
+            _remove(g)
+            n += 1
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            log.warning("mdprep job delete left a folder for the next sweep (%s)", type(exc).__name__)
+    return n
 
 
 def delete_owner(owner: str) -> int:
