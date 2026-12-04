@@ -1,0 +1,23 @@
+[Unit]
+Description=Metis burst worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=metis
+Group=metis
+WorkingDirectory=/opt/metis
+EnvironmentFile=/etc/metis-burst.env
+Environment=METIS_BURST_MODE=off
+Environment=METIS_BURST_WORK_ROOT=/var/lib/metis-worker
+Environment=PATH=/opt/metis/mdenv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/metis/venv/bin/python -m backend.burst.worker_main --host 0.0.0.0 --port 8443 --ssl-keyfile /etc/metis/worker-key.pem --ssl-certfile /etc/metis/worker-cert.pem
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/metis-worker
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
