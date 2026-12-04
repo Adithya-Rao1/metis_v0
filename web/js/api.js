@@ -115,7 +115,7 @@ export function describeError(err) {
     case 401: out.message = CODES[err.code] || "You are signed out. Sign in to continue."; break;
     case 403: out.message = CODES[err.code] || "You do not have permission to do that."; break;
     case 404: out.message = "Not found. It may not exist, or it may belong to another account."; break;
-    case 409: out.message = (typeof d === "string" ? d : "") || "This conflicts with the current state. Reload and try again."; break;
+    case 409: out.message = (typeof d === "string" ? d : (d && typeof d === "object" && d.message) || "") || "This conflicts with the current state. Reload and try again."; break;
     case 413: out.message = (d && typeof d === "object" && d.message) || "That upload is too large."; break;
     case 422:
       if (Array.isArray(d)) {
