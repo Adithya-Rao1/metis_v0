@@ -213,3 +213,16 @@ progress{width:200px;max-width:100%;accent-color:var(--accent)}
 .st dt{color:var(--muted)}.st dd{margin:0;overflow-wrap:anywhere}
 .beta-notice{background:var(--note-bg);color:var(--fg);border-bottom:1px solid var(--note-line);padding:6px 16px;font-size:13px}
 .prediction-notice{margin:16px 0 0;color:var(--muted);font-size:12px}
+
+/* QSAR */
+.panel.one{grid-template-columns:minmax(0,1fr)}
+.verdict[data-beats="false"]{border-color:var(--err);border-width:2px}
+.verdict h3{margin-top:0}
+.attribution{margin-bottom:10px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.fig{margin:0;min-width:0}.fig img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px;background:#fff}
+.dom{display:inline-block;border:1px solid var(--line);border-radius:3px;padding:0 6px;font-size:12px;white-space:nowrap}
+.dom-out{border:2px dashed var(--err);color:var(--err);font-weight:600}
+tr.ood td{background:var(--note-bg)}
+.smi{overflow-wrap:anywhere;min-width:120px}
+#smiles-in{max-width:640px}
