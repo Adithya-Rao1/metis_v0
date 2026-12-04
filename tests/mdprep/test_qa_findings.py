@@ -120,10 +120,30 @@ class _Req:
             raise self._then
 
 
+def _run(coro):
+    """asyncio.run() in its own thread: a browser (Playwright) test that ran earlier can leave an event loop running in
+    the main thread, and asyncio.run() refuses to start inside a running loop. The coroutine's exception is re-raised."""
+    box: dict = {}
+
+    def target():
+        try:
+            box["value"] = asyncio.run(coro)
+        except BaseException as exc:  # noqa: BLE001 - handed back to the test thread below
+            box["error"] = exc
+
+    t = threading.Thread(target=target)
+    t.start()
+    t.join(60)
+    assert not t.is_alive(), "the coroutine did not finish"
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
 def test_dropped_upload_leaves_no_part_file():
     jid, d = _prep()
     with pytest.raises(ConnectionError):
-        asyncio.run(router.put_result(jid, "prod.xtc", _Req([b"a" * 10, b"b" * 10], ConnectionError()), USER))
+        _run(router.put_result(jid, "prod.xtc", _Req([b"a" * 10, b"b" * 10], ConnectionError()), USER))
     assert sorted(p.name for p in (d / "run").iterdir()) == ["run.sh"]
 
 
@@ -135,7 +155,7 @@ def test_concurrent_puts_of_one_name_do_not_interleave():
         b = router.put_result(jid, "prod.xtc", _Req([b"B" * 700] * 20), USER)
         await asyncio.gather(a, b)
 
-    asyncio.run(both())
+    _run(both())
     data = (d / "run" / "prod.xtc").read_bytes()
     assert data in (b"A" * 20000, b"B" * 14000)
     assert sorted(p.name for p in (d / "run").iterdir()) == ["prod.xtc", "run.sh"]
