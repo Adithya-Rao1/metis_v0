@@ -140,3 +140,9 @@ def test_the_worker_entry_point_refuses_to_run_with_burst_on_or_without_a_secret
     assert worker_main.main(["--port", "1"]) == 1 and "METIS_BURST_SECRET" in capsys.readouterr().err
     monkeypatch.setenv("METIS_BURST_SECRET", SECRET.decode())
     assert worker_main.build() is not None
+
+
+def test_empty_numeric_settings_mean_the_default(monkeypatch):
+    for k in ("IDLE_S", "BOOT_S", "MAX_UPTIME_S", "MAX_BOOTS_PER_DAY"):
+        monkeypatch.setenv(f"METIS_BURST_{k}", "")
+    assert settings.idle_s() == 600 and settings.boot_s() == 240 and settings.max_boots_per_day() == 12
