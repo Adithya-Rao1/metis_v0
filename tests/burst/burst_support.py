@@ -1,0 +1,110 @@
+"""Shared helpers for the burst tests: a fake registry, a fake MD runner, a signed-request builder and a live server."""
+
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import uvicorn
+
+from backend.burst import signing
+from backend.schemas.interfaces import PredictionDetail
+
+SECRET = b"s" * 40
+JOB = "0123456789abcdef0123456789abcdef"
+
+
+def detail(endpoint="logd_oadmet", n=20, value=1.25) -> PredictionDetail:
+    return PredictionDetail.model_validate(
+        {
+            "prediction": {
+                "endpoint": endpoint,
+                "kind": "regression",
+                "model_version_id": str(uuid.uuid4()),
+                "ensemble_n": n,
+                "value": value,
+                "interval_low": value - 1,
+                "interval_high": value + 1,
+                "coverage": 0.9,
+                "sample_size": 100,
+                "method_note": "test",
+                "breakdown": {
+                    "ensemble_disagreement": 0.3,
+                    "similarity_to_training": 0.3,
+                    "assay_noise": 0.4,
+                },
+            },
+            "runtime_seconds": 0.5,
+        }
+    )
+
+
+class FakeRegistry:
+    def __init__(self):
+        self.calls = []
+
+    def predict(self, endpoint, smiles, n):
+        self.calls.append((endpoint, smiles, n))
+        if endpoint == "missing_oadmet":
+            from ml.registry.registry import NotTrained
+
+            raise NotTrained(endpoint)
+        if smiles == "boom":
+            raise RuntimeError("secret structure text must never be echoed")
+        return detail(endpoint, n)
+
+    # the local (API host) side of RemoteModelRegistry
+    def list_models(self):
+        return []
+
+    def model_card(self, endpoint):
+        raise KeyError(endpoint)
+
+    def time_estimate_seconds(self, endpoint, n, count):
+        return 1.0
+
+
+def fake_md_run(op: str, folder: Path) -> None:
+    """Stands in for backend.mdprep.runner._run: writes a result file and marks the job done in meta.json."""
+    (folder / "run").mkdir(exist_ok=True)
+    (folder / "run" / "system.top").write_text(f"top for {op}")
+    meta = json.loads((folder / "meta.json").read_text())
+    meta.update(state="done", result={"entries": [op]})
+    (folder / "meta.json").write_text(json.dumps(meta))
+
+
+def signed(
+    method: str, path: str, body: bytes = b"", extra: dict | None = None, secret: bytes = SECRET
+) -> dict:
+    return {**signing.sign(secret, method, path, signing.body_sha256(body)), **(extra or {})}
+
+
+class LiveServer:
+    def __init__(self, app):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.server = uvicorn.Server(
+            uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning", lifespan="off")
+        )
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def __enter__(self):
+        self.thread.start()
+        for _ in range(200):
+            if self.server.started:
+                return self
+            time.sleep(0.05)
+        raise RuntimeError("test server did not start")
+
+    def __exit__(self, *exc):
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
