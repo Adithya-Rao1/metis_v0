@@ -1,6 +1,6 @@
 """POST /dockprep/ligands, /dockprep/proteins, /dockprep/sites. Stateless: nothing is stored; the result is returned
 as JSON (files base64) or as a zip with ?bundle=zip. Auth is required on every route; POST /ligands, /proteins and /sites are rate limited per user (ratelimit.py);
-/depiction is cheap and exempt."""
+/depiction has its own higher per-user limit (rl_depiction_user)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .bundle import change_log_text, files_b64, make_zip
 from .errors import DockprepError
 from .fetch import RcsbFetcher, StructureFetcher, urllib_http_get, validate_pdb_id
 from .limits import MAX_BODY_BYTES, MAX_UPLOAD_BYTES, sanitize_name
-from .ratelimit import dockprep_limit
+from .ratelimit import depiction_limit, dockprep_limit
 from .sandbox import run_sandboxed
 
 log = logging.getLogger("metis.dockprep")
@@ -187,8 +187,8 @@ def _depict_svg(smiles: str) -> str:
     return str(out["svg"])
 
 
-@router.post("/depiction")
-@router.post("/ligands/depiction")
+@router.post("/depiction", dependencies=[Depends(depiction_limit)])
+@router.post("/ligands/depiction", dependencies=[Depends(depiction_limit)])
 async def post_ligand_depiction(request: Request, user=Depends(current_user)):
     """SVG of the ligand SMILES the user typed (stateless; the SMILES travels in the body, never in a URL or a log)."""
     try:

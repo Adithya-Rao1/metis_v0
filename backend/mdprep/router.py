@@ -10,6 +10,9 @@ import binascii
 import io
 import json
 import logging
+import os
+import shutil
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Annotated, Literal
@@ -21,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.accounts.hooks import on_account_deleted
 
-from . import runner, simulation, store, tools
+from . import limits, runner, simulation, store, tools
 from .auth import current_user
 from .errors import MdprepError
 from .fetch import check_pdb_id
@@ -70,12 +73,14 @@ def _owner(user) -> str:
     return str(user.id)
 
 
-def _stage_input(req: StructReq, d: Path) -> None:
+def _validate_input(req: StructReq) -> tuple[str, bytes] | None:
+    """Check the structure source BEFORE any job folder exists; returns (file name, bytes) to stage, or None for a
+    PDB id (fetched by the worker)."""
     if bool(req.pdb_id) == bool(req.file_b64):
         raise MdprepError("bad_request", "Provide exactly one of pdb_id or file_b64.", 422)
     if req.pdb_id:
         check_pdb_id(req.pdb_id)
-        return
+        return None
     try:
         raw = base64.b64decode(req.file_b64 or "", validate=True)
     except (binascii.Error, ValueError):
@@ -83,7 +88,12 @@ def _stage_input(req: StructReq, d: Path) -> None:
     if not raw or len(raw) > MAX_UPLOAD_BYTES:
         raise MdprepError("bad_request", "Structure file is empty or too large.", 422)
     ext = ".pdb" if (req.filename or "").lower().endswith(".pdb") else ".cif"
-    (d / f"input{ext}").write_bytes(raw)
+    return f"input{ext}", raw
+
+
+def _discard(d: Path) -> None:
+    """Remove a job folder that was created for a request that then failed, so it never counts against the quota."""
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def _public(meta: dict) -> dict:
@@ -97,6 +107,12 @@ def _public(meta: dict) -> dict:
 def _quota(owner: str) -> None:
     if store.count_active(owner) >= MAX_ACTIVE_PER_USER:
         raise MdprepError("quota", "Too many jobs are queued or running; wait for one to finish.", 429)
+    if store.count_jobs(owner) >= limits.MAX_JOBS_PER_USER:
+        raise MdprepError(
+            "job_limit", f"You hold {limits.MAX_JOBS_PER_USER} jobs; they expire after 14 days.", 429
+        )
+    if store.user_bytes(owner) >= limits.MAX_USER_BYTES:
+        raise MdprepError("storage_quota", "Your MD job storage limit is reached.", 429)
 
 
 def _need(needs: tuple[str, ...]) -> None:
@@ -119,11 +135,17 @@ async def post_inspect(req: StructReq, user=Depends(current_user)):
     try:
         _need(("gemmi",))
         owner = _owner(user)
+        staged = _validate_input(req)
         _quota(owner)
         jid, d = store.new_job(
             owner, "inspect", {"pdb_id": (req.pdb_id or "").upper(), "strip_glycans": req.strip_glycans}
         )
-        _stage_input(req, d)
+        try:
+            if staged:
+                (d / staged[0]).write_bytes(staged[1])
+        except BaseException:
+            _discard(d)
+            raise
         await anyio.to_thread.run_sync(runner._run, "inspect", d)
         return _public(store.read_meta(d))
     except MdprepError as e:
@@ -135,12 +157,20 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
     try:
         _need(tools.PREP_NEEDS)
         owner = _owner(user)
+        staged = _validate_input(req)  # a rejected request must leave no job folder and use no quota
         _quota(owner)
+        if not runner.has_room():
+            raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
         params = req.model_dump(exclude={"file_b64", "filename"})
         params["pdb_id"] = (req.pdb_id or "").upper()
         jid, d = store.new_job(owner, "prepare", params)
-        _stage_input(req, d)
-        runner.submit("prepare", d)
+        try:
+            if staged:
+                (d / staged[0]).write_bytes(staged[1])
+            runner.submit("prepare", d)
+        except BaseException:
+            _discard(d)
+            raise
         return {"id": jid, "state": "queued"}
     except MdprepError as e:
         raise _err(e) from None
@@ -172,7 +202,12 @@ def get_bundle(jid: str, user=Depends(current_user)):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for f in sorted((d / "run").iterdir()):
-                if f.is_file() and f.name not in RESULT_FILES and f.stat().st_size < 200 * 1024**2:
+                if (
+                    f.is_file()
+                    and f.name not in RESULT_FILES
+                    and not f.name.endswith(".part")
+                    and f.stat().st_size < 200 * 1024**2
+                ):
                     z.write(f, f.name)
         return Response(
             buf.getvalue(),
@@ -192,17 +227,29 @@ async def put_result(
         d = _get_job(user, jid)
         if store.read_meta(d)["state"] != "done" or not (d / "run").is_dir():
             raise MdprepError("not_ready", "Prepare the system first.", 409)
-        cap = RESULT_FILES[name]
-        tmp, n = d / "run" / (name + ".part"), 0
-        with tmp.open("wb") as f:
-            async for chunk in request.stream():
-                n += len(chunk)
-                if n > cap:
-                    f.close()
-                    tmp.unlink(missing_ok=True)
-                    raise MdprepError("too_large", "Upload is too large.", 413)
-                f.write(chunk)
-        tmp.replace(d / "run" / name)
+        cap, owner = RESULT_FILES[name], _owner(user)
+        target = d / "run" / name
+        replaced = target.stat().st_size if target.is_file() else 0  # an overwrite frees the old file
+        job_used = store.tree_bytes(d) - replaced
+        user_used = store.user_bytes(owner) - replaced
+        if user_used >= limits.MAX_USER_BYTES:
+            raise MdprepError("storage_quota", "Your MD job storage limit is reached.", 429)
+        # unique temp name: concurrent uploads of the same file never write to one .part; the rename is atomic
+        tmp, n = d / "run" / f"{name}.{uuid.uuid4().hex}.part", 0
+        try:
+            with tmp.open("wb") as f:
+                async for chunk in request.stream():
+                    n += len(chunk)
+                    if n > cap:
+                        raise MdprepError("too_large", "Upload is too large.", 413)
+                    if job_used + n > limits.MAX_JOB_BYTES:
+                        raise MdprepError("job_too_large", "This job's storage limit is reached.", 413)
+                    if user_used + n > limits.MAX_USER_BYTES:
+                        raise MdprepError("storage_quota", "Your MD job storage limit is reached.", 429)
+                    f.write(chunk)
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)  # a rejected or dropped upload leaves no partial data
         return Response(status_code=204)
     except MdprepError as e:
         raise _err(e) from None
@@ -231,8 +278,14 @@ async def post_analysis(jid: str, req: AnalyzeReq, user=Depends(current_user)):
             raise MdprepError("not_ready", "Upload these files first: " + ", ".join(missing) + ".", 409)
         owner = _owner(user)
         _quota(owner)
+        if not runner.has_room():
+            raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
         aid, d = store.new_job(owner, "analyze", {"prep_job": jid, "max_frames": req.max_frames})
-        runner.submit("analyze", d)
+        try:
+            runner.submit("analyze", d)
+        except BaseException:
+            _discard(d)
+            raise
         return {"id": aid, "state": "queued"}
     except MdprepError as e:
         raise _err(e) from None
@@ -307,8 +360,14 @@ async def post_viewer(jid: str, user=Depends(current_user)):
             raise MdprepError("not_ready", "Upload these files first: " + ", ".join(missing) + ".", 409)
         owner = _owner(user)
         _quota(owner)
+        if not runner.has_room():
+            raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
         vid, d = store.new_job(owner, "viewer", {"prep_job": jid, "max_frames": 25})
-        runner.submit("viewer", d)
+        try:
+            runner.submit("viewer", d)
+        except BaseException:
+            _discard(d)
+            raise
         return {"id": vid, "state": "queued"}
     except MdprepError as e:
         raise _err(e) from None

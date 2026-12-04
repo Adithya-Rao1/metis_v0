@@ -26,3 +26,14 @@ def dockprep_limit(request: Request, user: Annotated[UserCtx, Depends(current_us
         raise HTTPException(status_code=401, detail="Authentication unavailable")
     cfg = get_config(request)
     rate_limit(get_factory(request), security.rl_key("user", "dockprep", str(user.id)), *cfg.rl_dockprep_user)
+
+
+def depiction_limit(request: Request, user: Annotated[UserCtx, Depends(current_user)]) -> None:
+    """Own, higher per-user bucket for the cheap SMILES depiction (METIS_ACCOUNTS_RL_DEPICTION_USER, default 300 per
+    900 s); separate from the work bucket so typing in the editor never spends the prep budget."""
+    if security is None:  # pragma: no cover
+        raise HTTPException(status_code=401, detail="Authentication unavailable")
+    cfg = get_config(request)
+    rate_limit(
+        get_factory(request), security.rl_key("user", "depiction", str(user.id)), *cfg.rl_depiction_user
+    )
