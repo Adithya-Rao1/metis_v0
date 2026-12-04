@@ -84,12 +84,20 @@ def signed(
 
 
 class LiveServer:
-    def __init__(self, app):
+    def __init__(self, app, ssl=None):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         self.server = uvicorn.Server(
-            uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning", lifespan="off")
+            uvicorn.Config(
+                app,
+                host="127.0.0.1",
+                port=self.port,
+                log_level="warning",
+                lifespan="off",
+                ssl_keyfile=ssl[0] if ssl else None,
+                ssl_certfile=ssl[1] if ssl else None,
+            )
         )
         self.thread = threading.Thread(target=self.server.run, daemon=True)
 
