@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     # Launch flag (METIS_ENABLE_LEAD_STUDIO): Lead Studio and molecular generation are OFF unless true.
     # backend/main.py reads it through lead_studio_enabled() when the app is built.
     enable_lead_studio: bool = False
+    # Launch flag (METIS_ENABLE_ATTRIBUTION): fragment attribution is OFF unless true (unvalidated, gate G3).
+    # Off = never computed, absent from API responses, notes and the web. Read through attribution_enabled().
+    enable_attribution: bool = False
 
     db_pool_size: int = 5
     db_statement_timeout_ms: int = 30000
@@ -132,6 +135,12 @@ def lead_studio_enabled() -> bool:
     """Launch flag, default OFF. Read straight from the environment (not cached, no secrets needed) so
     building the app never fails on unrelated settings; create_app() fixes the value at app start."""
     return os.environ.get("METIS_ENABLE_LEAD_STUDIO", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def attribution_enabled() -> bool:
+    """Launch flag, default OFF: fragment attribution has not passed validation gate G3. Read from the
+    environment on every call (cheap, no secrets) so the model code, the API and GET /config agree."""
+    return os.environ.get("METIS_ENABLE_ATTRIBUTION", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @lru_cache
