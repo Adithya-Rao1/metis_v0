@@ -44,12 +44,14 @@ RUN mkdir -p /opt/metis-tools/bin \
 WORKDIR /app
 COPY --chown=root:root backend/ /app/backend/
 COPY --chown=root:root ml/ /app/ml/
+# qsarkit/ (the vendored QSAR toolkit, MIT, with its LICENSE) is imported by backend/qsar's worker child interpreters.
+COPY --chown=root:root qsarkit/ /app/qsarkit/
 # leadstudio/ is deliberately NOT copied: Lead Studio is not part of the deployed preview (backend.main skips it on ImportError).
 # The exports module reads docs/legal/DISCLAIMER.md at runtime (fails closed without it).
 COPY --chown=root:root docs/legal/ /app/docs/legal/
 COPY --chown=root:root deploy/uvicorn_log_config.json /app/uvicorn_log_config.json
-# Writable cache and MD prep job folders for the read-only root filesystem (compose mounts a volume at each); initial ownership is copied to the volume.
-RUN mkdir -p /var/lib/metis/cache /var/lib/metis/md && chown 10001:10001 /var/lib/metis/cache /var/lib/metis/md
+# Writable cache, MD prep and QSAR job folders for the read-only root filesystem (compose mounts a volume at each); initial ownership is copied to the volume.
+RUN mkdir -p /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar && chown 10001:10001 /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
