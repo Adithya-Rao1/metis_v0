@@ -27,9 +27,23 @@ def _sha_file(p: Path) -> str:
     return h.hexdigest()
 
 
+class _NamedHTTPS(http.client.HTTPSConnection):
+    """HTTPS to an IP address with the certificate checked against `tls_name` (the worker has no public DNS name)."""
+
+    def __init__(self, host: str, port: int, tls_name: str, **kw) -> None:
+        super().__init__(host, port, **kw)
+        self._tls_name, self._ctx = tls_name, kw["context"]
+
+    def connect(self) -> None:
+        http.client.HTTPConnection.connect(self)
+        self.sock = self._ctx.wrap_socket(self.sock, server_hostname=self._tls_name)
+
+
 class BurstClient:
-    def __init__(self, secret: bytes, url: Callable[[], str], ca_file: str | None = None) -> None:
-        self._secret, self._url, self._ca = secret, url, ca_file
+    def __init__(
+        self, secret: bytes, url: Callable[[], str], ca_file: str | None = None, tls_name: str | None = None
+    ) -> None:
+        self._secret, self._url, self._ca, self._tls_name = secret, url, ca_file, tls_name
         self._nonces = signing.NonceCache()
 
     def _conn(self, timeout: float) -> http.client.HTTPConnection:
@@ -39,6 +53,8 @@ class BurstClient:
             raise BurstError("config", "no worker address")
         if u.scheme == "https":
             ctx = ssl.create_default_context(cafile=self._ca)  # verifies the certificate and the host name
+            if self._tls_name:  # connect by address, verify the certificate against a fixed name
+                return _NamedHTTPS(host, u.port or 443, self._tls_name, timeout=timeout, context=ctx)
             return http.client.HTTPSConnection(host, u.port or 443, timeout=timeout, context=ctx)
         return http.client.HTTPConnection(host, u.port or 80, timeout=timeout)
 
