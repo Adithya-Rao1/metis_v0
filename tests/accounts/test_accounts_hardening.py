@@ -31,7 +31,9 @@ def test_csrf_bound_to_session(client, client2):
 def test_csrf_expired_rejected(client, monkeypatch):
     tok = client.csrf()
     real = __import__("time").time
-    monkeypatch.setattr("backend.accounts.security.time.time", lambda: real() + 7200)
+    monkeypatch.setattr(
+        "backend.accounts.security.time.time", lambda: real() + 40000
+    )  # beyond the 10 h session TTL
     assert (
         client.http.post(
             "/auth/login", json={"email": "x@example.com", "password": "y" * 12}, headers={CSRF_HEADER: tok}
