@@ -1,5 +1,6 @@
 // Auth screen: register, verify, log in, forgot/reset password, resend verification, re-accept changed terms.
-import { el, qs, say, showFieldErrors } from "./chrome.js";
+import { el, qs, say as sayBase, showFieldErrors } from "./chrome.js";
+import { addSiteNotices } from "./site_notices.js";
 import { describeError, get, post, safeNext } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,28 @@ function showPanel(id, heading) {
   if (heading) $("auth-h").textContent = heading;
 }
 function banner(msg) { $("auth-banner").textContent = msg; $("auth-banner").hidden = !msg; }
+
+addSiteNotices();
+
+// Errors are announced assertively (role=alert), everything else politely (role=status). The role is set before the text changes.
+function say(node, message, kind = "ok") {
+  const err = kind === "error";
+  node.setAttribute("role", err ? "alert" : "status");
+  node.setAttribute("aria-live", err ? "assertive" : "polite");
+  sayBase(node, message, kind);
+}
+// Move focus to the first invalid field, or to the message when no field is to blame.
+function focusProblem(form, msgNode) {
+  const first = form.querySelector('[aria-invalid="true"]');
+  if (first) { first.focus(); return; }
+  msgNode.tabIndex = -1; msgNode.focus();
+}
+// A client-side check failed: mark the field, say why, and put the user there. No request is made.
+function invalid(form, msgNode, name, message) {
+  showFieldErrors(form, { [name]: message }, { alert: false });
+  say(msgNode, message, "error");
+  focusProblem(form, msgNode);
+}
 
 // ---- tabs ----
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -34,29 +57,37 @@ tabs.forEach((t, i) => {
 // ---- helpers ----
 async function submitting(form, msgNode, fn) {
   const btn = form.querySelector('button[type="submit"]');
-  const was = btn.disabled;
-  btn.disabled = true; showFieldErrors(form, {}); say(msgNode, "Working...", "ok");
+  const was = btn.disabled, label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Working..."; form.setAttribute("aria-busy", "true");
+  showFieldErrors(form, {}); say(msgNode, "Working...", "ok");
   try { await fn(); } catch (e) {
     const d = describeError(e);
-    say(msgNode, d.message, "error"); showFieldErrors(form, d.fields);
+    showFieldErrors(form, d.fields, { alert: false });
+    say(msgNode, d.message, "error");
+    focusProblem(form, msgNode);
     return false;
-  } finally { btn.disabled = was; }
+  } finally { btn.disabled = was; btn.textContent = label; form.removeAttribute("aria-busy"); }
   return true;
 }
 // ---- sign up ----
 const accept = $("accept"), submit = $("signup-submit");
-const sync = () => { submit.disabled = !accept.checked || !termsVersion; };
+const sync = () => {
+  submit.disabled = !accept.checked || !termsVersion;
+  $("signup-hint").hidden = !submit.disabled;
+  $("signup-hint").textContent = !termsVersion ? "The button is off until the terms have loaded." : "The button is off until you tick the box above.";
+};
 accept.checked = false; sync();
 accept.addEventListener("change", sync);
 $("signup").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget, msg = $("signup-msg");
-  if (!accept.checked) { say(msg, "You must accept the Terms, Privacy Policy and Disclaimer to continue.", "error"); return; }
+  if (!accept.checked) { say(msg, "You must accept the Terms, Privacy Policy and Disclaimer to continue.", "error"); accept.setAttribute("aria-invalid", "true"); accept.focus(); return; }
+  accept.removeAttribute("aria-invalid");
   const email = form.elements.email.value.trim();
   const ok = await submitting(form, msg, () => post("/auth/register", { email, password: form.elements.password.value, accepted_terms_version: termsVersion }));
   if (ok) {
     form.elements.password.value = "";
-    say(msg, "Check your email. We sent a verification link; your account works once you open it. The link expires after 24 hours.", "ok");
+    say(msg, "If this address is on the invite list, we have sent a verification link. Check your email; the link expires after 24 hours. If nothing arrives, the beta is invite only: write to adithya_rao@outlook.com.", "ok");
   }
 });
 
@@ -97,9 +128,10 @@ function startReset(token) {
   $("reset").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget, msg = $("reset-msg");
+    if (form.elements.password.value !== form.elements.confirm.value) return invalid(form, msg, "confirm", "The two passwords do not match.");
     const ok = await submitting(form, msg, () => post("/auth/reset", { token, password: form.elements.password.value }));
     if (ok) {
-      form.elements.password.value = "";
+      form.elements.password.value = ""; form.elements.confirm.value = "";
       say(msg, "Password changed. You were signed out everywhere. Log in with the new password.", "ok");
       form.querySelector('button[type="submit"]').disabled = true;
       msg.after(el("a", { class: "btn", href: "auth.html", text: "Go to log in" }));
@@ -114,13 +146,14 @@ function startVerify(token) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const password = form.elements.password.value;
-    if (!password) { say(msg, "Enter your password to finish verifying your email.", "error"); form.elements.password.focus(); return; }
+    if (!password) return invalid(form, msg, "password", "Enter your password to finish verifying your email.");
+    if (password !== form.elements.confirm.value) return invalid(form, msg, "confirm", "The two passwords do not match.");
     let failed = null;
     const ok = await submitting(form, msg, async () => {
       try { await post("/auth/verify", { token, password }); } catch (err) { failed = err; throw err; }
     });
     if (ok) {
-      form.elements.password.value = "";
+      form.elements.password.value = ""; form.elements.confirm.value = "";
       form.querySelector('button[type="submit"]').disabled = true;
       say(msg, "Your email is verified. You can log in now.", "ok");
       $("auth-h").textContent = "Email verified";
@@ -143,7 +176,7 @@ async function showReaccept() {
   $("reaccept-version").textContent = t.version;
   const box = $("reaccept-box"), btn = $("reaccept-submit");
   box.checked = false; btn.disabled = true;
-  box.onchange = () => { btn.disabled = !box.checked; };
+  box.onchange = () => { btn.disabled = !box.checked; $("reaccept-hint").hidden = box.checked; };
   $("reaccept").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.currentTarget, msg = $("reaccept-msg");
