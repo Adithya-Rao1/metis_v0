@@ -29,14 +29,15 @@ def test_lead_source_is_kept_and_still_excluded_from_the_build():
     assert "--exclude='./lead'" in (ROOT / "scripts" / "build_web.sh").read_text()
 
 
-def test_nav_has_no_lead_link_and_no_config_call_even_when_the_server_says_lead_is_on(make_page):
+def test_nav_has_no_lead_link_even_when_the_server_says_lead_is_on(make_page):
     pg = make_page(1280, 800, api=MockApi(lead_studio=True))
     pg.goto(pg.base + "/app.html")
     pg.wait_for_selector("nav.nav a")
     pg.wait_for_load_state("networkidle")
     assert [a.strip() for a in pg.locator("nav.nav a").all_inner_texts()] == ["Projects", "Models", "Docking prep", "MD prep", "Account"]
     assert "lead" not in pg.inner_html("nav.nav").lower()
-    assert not [c for c in pg.api.calls if c[1] == "/config"]
+    # the nav reads /config only for optional pages (QSAR, shown only on qsar: true); it never reads lead_studio
+    assert "lead_studio" not in (ROOT / "web" / "js" / "chrome.js").read_text()
 
 
 def test_post_login_next_refuses_lead_pages(make_page):

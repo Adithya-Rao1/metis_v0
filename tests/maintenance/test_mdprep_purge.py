@@ -110,7 +110,7 @@ def test_runner_invokes_the_purge(md_root, monkeypatch):
     monkeypatch.setattr(store, "purge_old", lambda: calls.append(1) or real())
     monkeypatch.setattr(runner, "_STEPS", ())
     counts = runner.run_once(None)  # no database steps, so no factory is touched
-    assert calls == [1] and counts == {"mdprep_jobs": 1} and not d.exists()
+    assert calls == [1] and counts == {"mdprep_jobs": 1, "qsar_jobs": 0} and not d.exists()
 
 
 def test_purge_failure_does_not_stop_the_other_steps(monkeypatch, caplog):

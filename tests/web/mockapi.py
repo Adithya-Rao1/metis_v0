@@ -61,8 +61,9 @@ def prediction(ep: str, i: int, n: int = 5) -> dict:
 
 
 class MockApi:
-    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True, lead_studio=False, attribution=False):
+    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True, lead_studio=False, attribution=False, qsar=False, qsar_fetch=False):
         self.attribution = attribution               # METIS_ENABLE_ATTRIBUTION: the server omits `fragments` entirely when off (default)
+        self.qsar, self.qsar_fetch = qsar, qsar_fetch      # what GET /config reports for the QSAR page (nav entry, ChEMBL option)
         self.lead_studio = lead_studio               # what GET /config reports (the server flag; Lead tests switch it on)
         self.models, self.projects, self.predicted, self.signed_in = models, projects, predicted, signed_in
         self.project_name = "Series A (mock)"
@@ -126,7 +127,7 @@ class MockApi:
 
     def dispatch(self, method, path, body):
         if path == "/config":
-            return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution}, {}
+            return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution, "qsar": self.qsar, "qsar_fetch": self.qsar_fetch}, {}
         if path == "/auth/csrf":
             return 200, {"csrf_token": "x"}, {"set-cookie": "metis_csrf=testtoken; Path=/"}
         if path == "/auth/terms":
@@ -361,3 +362,101 @@ def install_lead(page, lead: LeadMockApi):
     """Route /lead/{api,library,profiles}/** to `lead`. Call after `install` (Metis MockApi) so these routes take precedence over `**/api/**`."""
     page.route(LEAD_PATH, lead.handler)
     page.lead = lead
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# QSAR (web/qsar.html): a stand-in for the /qsar routes the backend implements (contract in the task for W10). LAYOUT DATA,
+# never a model result. Install AFTER the Metis MockApi: `install_qsar(page, QsarMockApi(...))`.
+PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0000003010100c9fe92ef0000000049454e44ae426082")
+QSAR_PATH = "**/api/qsar/**"
+QSAR_ID = "q0000000000000000000000000000001"
+
+
+class QsarMockApi:
+    """`script`: the state each successive GET of a new job answers (the last one repeats). `fail`: the job ends failed.
+    `beats`: result.beats_baseline. `attribution`: result.attribution. Predictions are outside the domain when the SMILES is longer than 20 characters."""
+
+    def __init__(self, script=("queued", "running", "done"), fail=False, beats=True, attribution=None, create_error=None, seed=(), warnings=("Duplicate structures were merged.",), figures=("fig_parity", "fig_models")):
+        self.figures = list(figures)
+        self.script, self.fail, self.beats, self.attribution, self.create_error = list(script), fail, beats, attribution, create_error
+        self.warnings = list(warnings)
+        self.jobs: dict[str, dict] = {}
+        self.polls: dict[str, int] = {}
+        self.calls: list[tuple[str, str, object]] = []
+        self.n = 0
+        for jid in seed:
+            self.jobs[jid] = {"id": jid, "state": "done", "created": "2026-01-02T03:04:05Z", "source": "csv", "preset": "fast", "n_rows": 120}
+            self.polls[jid] = 99
+
+    def result(self):
+        return {"n_train": 96, "n_test": 24,
+                "metrics": {"rmse": 0.61 if self.beats else 0.98, "r2": 0.55 if self.beats else -0.02, "baseline_rmse": 0.95 if self.beats else 0.97, "y_random_r2": -0.04},
+                "beats_baseline": self.beats, "coverage": 0.83, "domain_threshold": 0.35,
+                "curation": [{"step": "Invalid SMILES", "removed": 3}, {"step": "Duplicates merged", "removed": 5}],
+                "attribution": self.attribution, "warnings": self.warnings}
+
+    def handler(self, route):
+        req = route.request
+        path = re.sub(r"^.*?/api", "", req.url.split("?")[0])
+        try:
+            body = req.post_data_json
+        except Exception:
+            body = None
+        self.calls.append((req.method, path, body))
+        status, payload, headers = self.dispatch(req.method, path, body)
+        if isinstance(payload, (bytes, str)):
+            return route.fulfill(status=status, body=payload, headers=headers)
+        route.fulfill(status=status, body=json.dumps(payload) if payload is not None else "", headers={"content-type": "application/json", **headers})
+
+    def dispatch(self, method, path, body):
+        if path == "/qsar/jobs" and method == "POST":
+            if self.create_error:
+                st, code, msg = self.create_error
+                return st, {"detail": {"code": code, "message": msg}}, {}
+            self.n += 1
+            jid = f"q{self.n:031d}"
+            self.jobs[jid] = {"id": jid, "state": "queued", "created": "2026-01-02T03:04:05Z", "source": body.get("source"), "preset": body.get("preset"), "n_rows": 120}
+            self.polls[jid] = 0
+            return 202, {"id": jid}, {}
+        if path == "/qsar/jobs" and method == "GET":
+            return 200, {"jobs": [{k: v for k, v in j.items()} for j in self.jobs.values()]}, {}
+        m = re.fullmatch(r"/qsar/jobs/([0-9a-z]+)(/.*)?", path)
+        if not m or m.group(1) not in self.jobs:
+            return 404, {"detail": "not found"}, {}
+        jid, rest = m.group(1), m.group(2)
+        if rest is None and method == "DELETE":
+            del self.jobs[jid]
+            return 204, None, {}
+        if rest is None and method == "GET":
+            i = self.polls[jid]
+            self.polls[jid] += 1
+            st = self.script[min(i, len(self.script) - 1)] if i < 99 else "done"
+            if st == "done" and self.fail:
+                st = "failed"
+            self.jobs[jid]["state"] = st
+            out = {"id": jid, "state": st}
+            if st == "running":
+                out["stage"] = "fitting"
+            if st == "failed":
+                out.update(error_code="bad_csv", error="No valid structures were found in the file.")
+            if st == "done":
+                out["result"] = self.result()
+            return 200, out, {}
+        if rest == "/report.md":
+            return 200, "# QSAR report\n", {"content-type": "text/markdown"}
+        if rest and rest.startswith("/figure/"):
+            return (200, PNG_1PX, {"content-type": "image/png"}) if rest[len("/figure/"):-len(".png")] in self.figures else (404, {"detail": "not found"}, {})
+        if rest == "/predict" and method == "POST":
+            preds = []
+            for s in body["smiles"]:
+                far = len(s) > 20
+                preds.append({"smiles": s, "canonical": s, "prediction": 6.1, "lower": 5.2, "upper": 7.0, "in_domain": not far,
+                              "nearest_similarity": 0.12 if far else 0.71, "note": "Far from the training set." if far else None})
+            return 200, {"predictions": preds}, {}
+        return 404, {"detail": "not found"}, {}
+
+
+def install_qsar(page, qsar: QsarMockApi):
+    """Route /api/qsar/** to `qsar`. Call after `install` so these routes take precedence over `**/api/**`."""
+    page.route(QSAR_PATH, qsar.handler)
+    page.qsar = qsar

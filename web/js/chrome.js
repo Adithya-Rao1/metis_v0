@@ -37,10 +37,24 @@ export function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// GET /config, once per page. Fails closed: any error gives {} (no optional feature is shown).
+let configPromise = null;
+export function getConfig() {
+  if (!configPromise) configPromise = api("GET", "/config").then((c) => (c && typeof c === "object" ? c : {}), () => ({}));
+  return configPromise;
+}
+
 export function renderChrome({ current, crumb, user = null }) {
   const skip = el("a", { class: "skip", href: "#main", text: "Skip to content" });
   const nav = el("nav", { class: "nav", "aria-label": "Main" },
     NAV.map(([href, label]) => el("a", { href, text: label, ...(href === current ? { "aria-current": "page" } : {}) })));
+  // Optional pages appear only when the server says so (strict true).
+  getConfig().then((c) => {
+    if (c.qsar !== true) return;
+    const a = el("a", { href: "qsar.html", text: "QSAR", ...(current === "qsar.html" ? { "aria-current": "page" } : {}) });
+    const account = [...nav.querySelectorAll("a")].find((x) => x.getAttribute("href") === "account.html");
+    if (account) account.before(a); else nav.append(a);
+  });
   const bar = el("header", { class: "appbar" },
     el("a", { class: "brand", href: "index.html", text: "Metis" }),
     el("span", { class: "crumb", text: crumb || "" }), el("span", { class: "sp" }), nav);
