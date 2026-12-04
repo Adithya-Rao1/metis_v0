@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import hmac
+import logging
 import re
+import threading
 import unicodedata
 from pathlib import Path
 from typing import Literal
@@ -14,6 +15,8 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from backend.core.settings import get_settings
+
+log = logging.getLogger("metis.accounts")
 
 COOKIE_SESSION = "metis_session"
 COOKIE_CSRF = "metis_csrf"
@@ -29,11 +32,15 @@ RATE_LIMIT_PURGE_FLOOR_S = 7200
 class AccountsConfig(BaseSettings):
     """Tunables (env prefix METIS_ACCOUNTS_). The required terms version is METIS_TERMS_VERSION."""
 
-    model_config = SettingsConfigDict(env_prefix="METIS_ACCOUNTS_", extra="ignore", populate_by_name=True)
+    model_config = SettingsConfigDict(
+        env_prefix="METIS_ACCOUNTS_", extra="ignore", populate_by_name=True, hide_input_in_errors=True
+    )
 
     terms_version: str = Field(default="2026-01", validation_alias="METIS_TERMS_VERSION")
     bcrypt_cost: int = Field(default=12, ge=4, le=16)
-    session_ttl_s: int = Field(default=3600, ge=60)
+    session_ttl_s: int = Field(
+        default=36000, ge=60
+    )  # 10 hours, no sliding refresh; also the CSRF cookie lifetime
     verify_ttl_hours: int = Field(default=24, ge=1, le=24)
     cookie_secure: bool = True
     trust_proxy: bool = False  # honour the last X-Forwarded-For hop only behind our own proxy
@@ -62,8 +69,10 @@ class AccountsConfig(BaseSettings):
     # METIS_INVITE_ALLOWLIST: comma/semicolon/whitespace/newline separated exact emails. Case-insensitive,
     # NFKC-normalised. No wildcards or domain entries: "@example.org" or "*@x" never match anything.
     invite_allowlist: str = Field(default="", validation_alias="METIS_INVITE_ALLOWLIST")
-    # METIS_INVITE_ALLOWLIST_FILE: path to a file with the same format; merged with the inline value, read per
-    # call so edits apply without a restart. An unreadable file yields nothing from it (fail closed).
+    # METIS_INVITE_ALLOWLIST_FILE: path to a file with the same format (UTF-8, BOM allowed, at most 1 MB;
+    # lines starting with '#' and trailing ' # comment' parts are ignored); merged with the inline value.
+    # Re-parsed only when the file's mtime or size changes, so edits apply without a restart. An unreadable,
+    # non-UTF-8 or oversized file yields nothing from it (fail closed).
     invite_allowlist_file: str = Field(default="", validation_alias="METIS_INVITE_ALLOWLIST_FILE")
 
     @model_validator(mode="after")
@@ -83,21 +92,60 @@ class AccountsConfig(BaseSettings):
 
 
 _SPLIT = re.compile(r"[,;\s]+")
+_COMMENT = re.compile(r"(?:^|\s)#.*$")  # a '#' that starts a line or follows whitespace, to end of line
+INVITE_FILE_MAX_BYTES = 1_000_000
+_file_cache: dict[str, tuple[object, frozenset[str]]] = {}
+_file_lock = threading.Lock()
 
 
 def _norm_invite(e: str) -> str:
     return unicodedata.normalize("NFKC", e).strip().lower()
 
 
+def _parse_invites(raw: str) -> frozenset[str]:
+    lines = (_COMMENT.sub("", line) for line in raw.splitlines())
+    out = {_norm_invite(t) for line in lines for t in _SPLIT.split(line) if t}
+    return frozenset(e for e in out if "@" in e and not e.startswith("@") and "*" not in e)
+
+
+def _read_invite_file(path: str) -> frozenset[str]:
+    """Parsed entries of the allowlist file, cached by (mtime, size). Fail closed: any problem yields nothing
+    and is logged once per change of state (never with addresses)."""
+    try:
+        st = Path(path).stat()
+        sig: object = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        sig = ("unreadable",)
+    with _file_lock:
+        hit = _file_cache.get(path)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+        entries: frozenset[str] = frozenset()
+        problem = None
+        if sig == ("unreadable",):
+            problem = "cannot be read"
+        else:
+            try:
+                with open(path, "rb") as fh:
+                    data = fh.read(INVITE_FILE_MAX_BYTES + 1)
+                if len(data) > INVITE_FILE_MAX_BYTES:
+                    problem = "is larger than 1 MB and was ignored"
+                else:
+                    entries = _parse_invites(data.decode("utf-8-sig"))
+            except (OSError, ValueError):
+                problem = "cannot be read as UTF-8 text"
+        if problem:
+            log.warning("invite allowlist file %s; nothing was added from it", problem)
+        _file_cache[path] = (sig, entries)
+        return entries
+
+
 def invite_entries(cfg: AccountsConfig) -> frozenset[str]:
     """The normalised exact-email allowlist (inline value plus file). Entries without an '@' are ignored."""
-    raw = cfg.invite_allowlist
+    out = _parse_invites(cfg.invite_allowlist)
     if cfg.invite_allowlist_file:
-        # fail closed: nothing is added from an unreadable file
-        with contextlib.suppress(OSError):
-            raw += "\n" + Path(cfg.invite_allowlist_file).read_text(encoding="utf-8")
-    out = {_norm_invite(t) for t in _SPLIT.split(raw) if t}
-    return frozenset(e for e in out if "@" in e and not e.startswith("@") and "*" not in e)
+        out |= _read_invite_file(cfg.invite_allowlist_file)
+    return out
 
 
 def signup_allowed(cfg: AccountsConfig, email: str) -> bool:
