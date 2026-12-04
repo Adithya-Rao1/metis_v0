@@ -9,7 +9,7 @@ from a11y import audit, axe_audit
 from mockapi import MockApi, QsarMockApi, install_qsar
 
 NOISE = ("GL Driver", "GPU stall", "WebGL", "swiftshader", "SwiftShader")
-CSV = "smiles,ic50_nM,name\n" + "\n".join(f"{'C' * (i % 5 + 1)}O,{10 + i},c{i}" for i in range(40)) + "\n"
+CSV = "smiles,ic50_nM,name\n" + "\n".join(f"{'C' * (i % 5 + 1)}O,{10 + i},c{i}" for i in range(60)) + "\n"
 SEEDED = "q0000000000000000000000000000099"
 
 
