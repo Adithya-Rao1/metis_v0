@@ -25,6 +25,7 @@ from backend.accounts.deps import (
     csrf_bind,
     csrf_protect,
     current_user,
+    current_user_any_invite,
     current_user_no_terms,
     get_config,
     get_factory,
@@ -579,7 +580,7 @@ _OWNED = {
 
 
 @router.get("/account/data")
-def export_data(user: Annotated[UserCtx, Depends(current_user)], request: Request) -> Response:
+def export_data(user: Annotated[UserCtx, Depends(current_user_any_invite)], request: Request) -> Response:
     uid = user.id
     out: dict[str, Any] = {"exported_at": datetime.now(UTC).isoformat()}
     with request_session(get_factory(request), uid) as s:
