@@ -176,6 +176,11 @@ def lead_studio_enabled() -> bool:
     return os.environ.get("METIS_ENABLE_LEAD_STUDIO", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def qsar_enabled() -> bool:
+    """QSAR launch flag (METIS_ENABLE_QSAR), default OFF, read the same way as the Lead Studio flag."""
+    return os.environ.get("METIS_ENABLE_QSAR", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 @lru_cache
 def get_settings() -> Settings:
     try:
