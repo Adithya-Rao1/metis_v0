@@ -198,6 +198,7 @@ services:
       - mdjobs:/var/lib/metis/md  # MD prep job folders
       - qsarjobs:/var/lib/metis/qsar  # QSAR job folders (uploads, fitted models, reports)
       - pgca:/run/pgtls:ro  # Postgres CA certificate (sslmode=verify-full)
+      - ./invites:/etc/metis/invites:ro  # invite list directory (a directory, not one file: edits replace the file by rename)
     restart: unless-stopped
     # Sized for the API plus MD prep (the MD child defaults to 8 GiB, METIS_MD_MEM; GROMACS and sqm are multi-threaded).
     # Adjust to the real host after measuring.
