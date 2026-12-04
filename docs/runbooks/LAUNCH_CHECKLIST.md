@@ -61,10 +61,11 @@ anything else is a defect, stop and fix it.
    deliberately invalid string). Expect the valid ones accepted, the invalid one refused with a message, no server error.
 5. **Prediction.** Run a prediction for the shipped ADMET endpoints and wait for the job to finish. Expect results with
    uncertainty and the "prediction, not a measurement" notice, and `GET https://<METIS_DOMAIN>/api/models` to list the shipped
-   models. **[unverified]** The model files are not in this branch (`ml/registry/artifacts` holds only a `.gitignore` here) and
-   no model name appears in this branch's code, so what the deployed image serves is whatever the release commit adds; confirm
-   it is exactly LogD, KSOL and MPPB and that CPU inference works in the image (chemprop and torch pins are not known to match
-   the training environment, `IMAGE_AND_CI.md` section 7).
+   models. **[unverified]** The weights are not in git (`ml/registry/artifacts` is git-ignored). Before building the image, copy the
+   preview registry (exactly LogD, KSOL and MPPB; built by `scripts/build_preview_registry.py`, see `MODEL_SHIP_DECISION.md`)
+   into `ml/registry/`, then confirm `/api/models` lists only those three and that CPU inference works in the image (chemprop and
+   torch pins are not known to match the training environment, `IMAGE_AND_CI.md` section 7). On the Lambda box the same registry
+   already loaded and predicted on CPU.
 6. **Docking prep.** On `docking.html` prepare a small ligand (SMILES), and a protein by **uploading a PDB file** (PDB-ID
    fetch only works if `METIS_DOCKPREP_FETCH=1`). Expect the prepared outputs and, if `fpocket` is on `PATH` in the image, pockets.
    The shared docking-prep budget is 30 requests per 15 minutes per
