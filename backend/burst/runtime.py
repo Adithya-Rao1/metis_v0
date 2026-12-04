@@ -31,7 +31,10 @@ def validate() -> None:
 @lru_cache(maxsize=1)
 def client() -> BurstClient:
     return BurstClient(
-        settings.secret(), lambda: get_launcher().url(), os.environ.get("METIS_BURST_CA_FILE") or None
+        settings.secret(),
+        lambda: get_launcher().url(),
+        os.environ.get("METIS_BURST_CA_FILE") or None,
+        os.environ.get("METIS_BURST_TLS_NAME") or None,
     )
 
 
