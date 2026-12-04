@@ -34,10 +34,13 @@ def molblock(smi: str) -> str:
     return Chem.MolToMolBlock(m)
 
 
+MOCK_CREDIT = "Data: Mock dataset (Mock Authors), CC BY 4.0, https://example.org/mock."
+
+
 def card(ep: str) -> dict:
     c = CARDS[ep]
     return dict(endpoint=ep, version="mock-1", kind=c["kind"], units=c["units"],
-                datasets=[{"name": "Mock dataset", "url": "https://example.org/mock", "license": "CC0 (mock)", "size": 1000, "split": "scaffold"}],
+                datasets=[{"name": "Mock dataset", "url": "https://example.org/mock", "license": "CC0 (mock)", "size": 1000, "split": "scaffold", "attribution": MOCK_CREDIT}],
                 limitations="Mock model card used by browser layout tests only.", split_type="scaffold", benchmark={"rmse": {"model": 0.9, "baseline": 1.1}, "n_test": 120},
                 coverage_by_n={"3": 0.88, "5": 0.9, "10": 0.9, "20": 0.91}, runtime_by_n_seconds={"3": 0.5, "5": 1.0, "10": 2.0, "20": 4.0},
                 default_range=list(c["default_range"]), median_calibration_width_by_n=c["mw"], weights_sha256="0" * 64,
@@ -58,7 +61,8 @@ def prediction(ep: str, i: int, n: int = 5) -> dict:
 
 
 class MockApi:
-    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True, lead_studio=False):
+    def __init__(self, models=True, projects=True, predicted=True, signed_in=True, tier="free", ranked=None, measured=False, depiction_route=True, lead_studio=False, attribution=False):
+        self.attribution = attribution               # METIS_ENABLE_ATTRIBUTION: the server omits `fragments` entirely when off (default)
         self.lead_studio = lead_studio               # what GET /config reports (the server flag; Lead tests switch it on)
         self.models, self.projects, self.predicted, self.signed_in = models, projects, predicted, signed_in
         self.project_name = "Series A (mock)"
@@ -122,7 +126,7 @@ class MockApi:
 
     def dispatch(self, method, path, body):
         if path == "/config":
-            return 200, {"lead_studio": self.lead_studio}, {}
+            return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution}, {}
         if path == "/auth/csrf":
             return 200, {"csrf_token": "x"}, {"set-cookie": "metis_csrf=testtoken; Path=/"}
         if path == "/auth/terms":
@@ -204,8 +208,10 @@ class MockApi:
         if m := re.fullmatch(r"/predictions/([^/]+)/uncertainty", path):
             ep = list(CARDS)[int(m.group(1)[-1])]
             i = int(m.group(1)[-2])
-            return 200, {"prediction": prediction(ep, i), "fragments": [{"atom_indices": [0, 1], "share": 0.6, "share_low": 0.5, "share_high": 0.7, "train_frequency": 0.1}],
-                         "nearest_training": [{"smiles": "CC", "similarity": 0.5, "label": 1.0}], "runtime_seconds": 0.12}, {}
+            detail = {"prediction": prediction(ep, i), "nearest_training": [{"smiles": "CC", "similarity": 0.5, "label": 1.0}], "runtime_seconds": 0.12}
+            if self.attribution:
+                detail["fragments"] = [{"atom_indices": [0, 1], "share": 0.6, "share_low": 0.5, "share_high": 0.7, "train_frequency": 0.1}]
+            return 200, detail, {}
         if path == f"/projects/{PID}/export":
             return 200, "# disclaimer\n# line two\n# line three\ncompound,label\n1,a\n", {"content-type": "text/csv", "content-disposition": 'attachment; filename="metis_export.csv"'}
         if path == "/consents":
