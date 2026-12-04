@@ -1098,7 +1098,7 @@ def test_no_verdict_or_traffic_light_language_on_built_screens():
     assert not hits, hits
 
 
-def test_fixture_fragment_atom_indices_match_smarts_in_the_conformer(synth_registry):
+def test_fixture_fragment_atom_indices_match_smarts_in_the_conformer(synth_registry, monkeypatch):
     """Spec 4.2: the 2D and 3D highlight come from one atom-index map. Now checked on the real path: the fragment indices the
     uncertainty route returns (registry.predict) must address the same atoms in the SMILES mol, the 2D depiction and the
     3D conformer molblock the conformer route returns (both are built from the stored canonical SMILES)."""
@@ -1106,6 +1106,7 @@ def test_fixture_fragment_atom_indices_match_smarts_in_the_conformer(synth_regis
 
     from backend.compounds.standardize import depict, embed_3d
 
+    monkeypatch.setenv("METIS_ENABLE_ATTRIBUTION", "1")  # attribution is off by default (gate G3)
     reg, _ = synth_registry
     smis = ["CCOc1ccccc1C(=O)N", "c1ccc2c(c1)CCN2C(=O)C", "CC(C)Cc1ccc(cc1)C(C)C(=O)O", "OC(=O)c1ccccc1O"]
     seen = 0

@@ -14,7 +14,7 @@ from backend.accounts.config import AccountsConfig
 from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
 from backend.accounts.mailer import build_mailer
-from backend.core.settings import get_settings, lead_studio_enabled, qsar_enabled
+from backend.core.settings import attribution_enabled, get_settings, lead_studio_enabled, qsar_enabled
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
 # Mounted only when METIS_ENABLE_LEAD_STUDIO is true (default off, invite-only preview).
@@ -72,7 +72,19 @@ def create_app() -> FastAPI:
     def public_config(response: Response) -> dict:
         """Public, no session: which optional features are switched on (the web hides the rest)."""
         response.headers["Cache-Control"] = "no-store"
-        return {"lead_studio": lead_on, "qsar": qsar_on}
+        config = {
+            "lead_studio": lead_on,
+            "attribution": attribution_enabled(),
+            "qsar": qsar_on,
+            "qsar_fetch": False,
+        }
+        if qsar_on:
+            from backend.qsar.chembl import fetch_enabled
+
+            config["qsar_fetch"] = (
+                fetch_enabled()
+            )  # the ChEMBL option on the QSAR page, off unless METIS_QSAR_FETCH=1
+        return config
 
     for mod in ROUTERS + (LEAD_ROUTERS if lead_on else ()) + (QSAR_ROUTERS if qsar_on else ()):
         try:

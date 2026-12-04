@@ -149,6 +149,7 @@ def test_no_personal_email_addresses_are_tracked():
             r"@(?:example\.(?:com|org|net)|users\.noreply\.github\.com|x\.com|metis\.example|localhost)$",
             h[2],
         )
+        and h[2] != "adithya_rao@outlook.com"  # the owner's published contact address for the preview
         and not re.search(r"@(?:types|babel|rollup|vitejs|emotion|mui)", h[2])
         and not h[2].startswith("@")
     ]

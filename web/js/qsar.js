@@ -5,10 +5,10 @@ import { API_BASE, ApiError, authed, bytesToB64, del, describeError, get, post, 
 
 const $ = (id) => document.getElementById(id);
 // Client-side limits. They mirror the API's (backend QSAR limits); the server enforces its own and answers too_large / bad_csv.
-export const LIMITS = { csvBytes: 5 * 1024 * 1024, csvRows: 50000, minRows: 20, smiles: 50, smilesChars: 1000 };
+export const LIMITS = { csvBytes: 1_200_000, csvRows: 10000, minRows: 50, smiles: 50, smilesChars: 400 }; // the server's own limits (backend/qsar/limits.py)
 const JOB_RE = /^[0-9A-Za-z_-]{6,64}$/;
 // Figure names served by GET /qsar/jobs/{id}/figure/{name}.png. A figure the server does not have is left out.
-const FIGURES = [["parity", "Predicted against measured values on the test set"], ["residuals", "Residuals on the test set"], ["domain", "Test compounds by similarity to the training set"]];
+const FIGURES = [["fig_parity", "Predicted against measured values on the test set"], ["fig_models", "Error of each candidate model: grouped cross-validation on the training part (bars) and on the test set (dots)"]];
 const POLL = { start: 1000, factor: 1.5, max: 15000, maxErrors: 5 };
 
 const user = await requireSession();
@@ -23,7 +23,7 @@ const enabled = cfg.qsar === true;
 if (!enabled) unavailable();
 
 const state = { job: null, timer: null, token: 0, fetchOk: cfg.qsar_fetch === true, headers: null, file: null };
-$("lim-mb").textContent = String(LIMITS.csvBytes / 1024 / 1024);
+$("lim-mb").textContent = String(LIMITS.csvBytes / 1e6);
 $("lim-rows").textContent = LIMITS.csvRows.toLocaleString("en-US");
 $("lim-smiles").textContent = String(LIMITS.smiles);
 $("chembl-opt").hidden = !state.fetchOk;
@@ -70,7 +70,7 @@ $("csv-file").addEventListener("change", async () => {
   const f = $("csv-file").files[0];
   state.file = f || null; state.headers = null; resetColumns(); say($("csv-info"), "");
   if (!f) return;
-  if (f.size > LIMITS.csvBytes) { say($("csv-info"), `This file is ${(f.size / 1024 / 1024).toFixed(1)} MB; the limit is ${LIMITS.csvBytes / 1024 / 1024} MB.`, "error"); return; }
+  if (f.size > LIMITS.csvBytes) { say($("csv-info"), `This file is ${(f.size / 1e6).toFixed(1)} MB; the limit is ${LIMITS.csvBytes / 1e6} MB.`, "error"); return; }
   const text = await f.text();
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   const headers = lines.length ? splitLine(lines[0].replace(/^﻿/, "")).filter(Boolean) : [];
@@ -85,7 +85,7 @@ function validateForm() {
   const errs = {};
   if (source() === "csv") {
     if (!state.file) errs.csv_file = "Choose a CSV file.";
-    else if (state.file.size > LIMITS.csvBytes) errs.csv_file = `The file is over the ${LIMITS.csvBytes / 1024 / 1024} MB limit.`;
+    else if (state.file.size > LIMITS.csvBytes) errs.csv_file = `The file is over the ${LIMITS.csvBytes / 1e6} MB limit.`;
     else if (!state.headers) errs.csv_file = "The file has no usable header row.";
     else if (state.rows > LIMITS.csvRows) errs.csv_file = `The file has ${state.rows.toLocaleString("en-US")} rows; the limit is ${LIMITS.csvRows.toLocaleString("en-US")}.`;
     else if (state.rows < LIMITS.minRows) errs.csv_file = `The file has ${state.rows} data rows; at least ${LIMITS.minRows} are needed.`;

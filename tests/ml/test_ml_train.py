@@ -186,3 +186,13 @@ def test_higher_is_better_config_key_is_bool_or_absent_and_shipped_configs_obey(
     for f in sorted((Path(TE.__file__).parent / "configs").glob("*.yaml")):
         v = TE.load_config(f).get("higher_is_better")
         assert v is None or isinstance(v, bool), f.name
+
+
+def test_chemprop_sidecar_does_not_collide_with_ensemble_sidecar(tmp_path):
+    """Regression: EnsemblePool writes member_XX.json (seed/subset); the chemprop adapter's own metadata
+    (kind, params, y_mean, y_std) must live in a different file or it is overwritten and load() fails."""
+    from ml.train.chemprop_member import meta_path
+
+    ckpt = tmp_path / "member_00.ckpt"
+    assert meta_path(ckpt) != ckpt.with_suffix(".json")
+    assert meta_path(ckpt).name == "member_00.chemprop.json"

@@ -233,7 +233,7 @@ def test_chembl_attribution_is_always_shown_when_set(make_page, beats):
 
 
 def test_a_figure_the_server_does_not_have_is_left_out(make_page):
-    pg = _page(make_page, qsar=QsarMockApi(script=("done",), figures=("parity",)))
+    pg = _page(make_page, qsar=QsarMockApi(script=("done",), figures=("fig_parity",)))
     _done(pg)
     pg.wait_for_function("document.querySelectorAll('#figures figure').length === 1")
     assert pg.get_attribute("#figures img", "alt")

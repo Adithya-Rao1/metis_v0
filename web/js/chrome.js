@@ -7,6 +7,23 @@ import { api, describeError } from "./api.js";
 const NAV = [
   ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Docking prep"], ["mdprep.html", "MD prep"], ["account.html", "Account"],
 ];
+// Training-data credit lines taken from model cards (card.datasets[].attribution, written by the registry from the dataset
+// manifest). Nothing is hard-coded per dataset: no card, or a card without one, means no line.
+export function creditLines(cards) {
+  const out = [];
+  for (const c of cards) for (const d of c?.datasets ?? []) {
+    const t = typeof d?.attribution === "string" ? d.attribution.trim() : "";
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+// Fills `host` with "Training data: ..." (or leaves it empty and hidden when there is nothing to credit).
+export function showCredits(host, cards) {
+  const lines = creditLines(cards);
+  host.hidden = !lines.length;
+  host.replaceChildren(...(lines.length ? [el("b", { text: "Training data: " }), lines.join(" | ")] : []));
+}
+
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {

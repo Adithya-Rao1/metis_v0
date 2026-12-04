@@ -150,6 +150,7 @@ datasets:
     date_checked: "2026-11-05"
     confirmed_by: "Adithya Rao (owner)"
     notes: "Owner verified CC-BY-4.0 on 2026-11-05 (an earlier note here said CC BY-NC-SA; that was not verified and is superseded). Credit Mobley and Guthrie (FreeSolv) in model cards."
+    attribution: "Data: FreeSolv (D. L. Mobley and J. P. Guthrie), CC BY 4.0, https://github.com/MobleyLab/FreeSolv."
   - id: Biogen_KineticSolubility
     name: Biogen kinetic solubility
     source_url: https://doi.org/10.1021/acs.jcim.3c00200
@@ -174,6 +175,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Plain LogD, not log-transformed."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_KSOL
     name: "OpenADMET-ExpansionRx: Kinetic solubility"
@@ -186,6 +188,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value is uM; trained on log10."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_HLM
     name: "OpenADMET-ExpansionRx: Human liver microsome CLint"
@@ -198,6 +201,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: human microsomes."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_MLM
     name: "OpenADMET-ExpansionRx: Mouse liver microsome CLint"
@@ -210,6 +214,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: mouse microsomes; label it so on the model card."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_Caco2_Papp
     name: "OpenADMET-ExpansionRx: Caco-2 permeability Papp A>B"
@@ -222,6 +227,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value in 1e-6 cm/s; trained on log10."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_Caco2_Efflux
     name: "OpenADMET-ExpansionRx: Caco-2 efflux ratio"
@@ -234,6 +240,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Raw value is a ratio; trained on log10."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_MPPB
     name: "OpenADMET-ExpansionRx: Mouse plasma protein binding (% unbound)"
@@ -246,6 +253,7 @@ datasets:
     date_checked: "2026-12-02"
     confirmed_by: "Adithya Rao (owner)"
     notes: "OpenADMET-ExpansionRx challenge data (train + test files combined; 7,608 compounds). Owner confirmed CC BY 4.0 on 2026-12-02 from OpenADMET's licence statement ('Unless otherwise noted, OpenADMET content is licensed under CC BY 4.0, which allows commercial use with attribution') and the Hugging Face card metadata (license: cc-by-4.0). The card's license_link LICENSE.md returned 404 on 2026-12-02. Attribute OpenADMET and Expansion Therapeutics in model cards. Data come from one company's RNA-targeting series, so the applicability domain is narrow. Species: mouse plasma; label it so on the model card."
+    attribution: "Data: OpenADMET-ExpansionRx challenge data (OpenADMET and Expansion Therapeutics), CC BY 4.0, https://huggingface.co/datasets/openadmet/openadmet-expansionrx-challenge-data. Modelled and re-scaled by Metis."
 
   - id: OADMET_CYP1A2
     name: "OpenADMET CYP inhibition challenge: CYP1A2 direct inhibition"

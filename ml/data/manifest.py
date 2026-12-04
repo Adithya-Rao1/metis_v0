@@ -42,6 +42,7 @@ class DatasetEntry:
     date_checked: str | None
     confirmed_by: str | None
     notes: str
+    attribution: str | None = None  # credit line shown on model cards, predictions and exports (CC BY etc.)
 
 
 def load_manifest(path: Path | str = MANIFEST_PATH) -> dict[str, DatasetEntry]:
@@ -49,7 +50,10 @@ def load_manifest(path: Path | str = MANIFEST_PATH) -> dict[str, DatasetEntry]:
     out: dict[str, DatasetEntry] = {}
     for r in raw:
         e = DatasetEntry(
-            **{k: (str(r[k]) if r[k] is not None else None) for k in DatasetEntry.__dataclass_fields__}
+            **{
+                k: (str(r.get(k) if k == "attribution" else r[k]) if r.get(k) is not None else None)
+                for k in DatasetEntry.__dataclass_fields__
+            }
         )
         if e.license_status not in STATUSES:
             raise ValueError(f"{e.id}: bad license_status {e.license_status}")

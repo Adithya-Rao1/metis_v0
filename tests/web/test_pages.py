@@ -499,7 +499,8 @@ def test_predict_progress_and_busy_messages(make_page):
 
 # ---------------- uncertainty panel ----------------
 def test_uncertainty_panel_content(make_page):
-    pg = make_page(1440, 900)
+    from mockapi import MockApi
+    pg = make_page(1440, 900, api=MockApi(attribution=True))
     pg.goto(pg.base + "/" + COMPOUND)
     pg.wait_for_selector("[data-testid=panel-value]")
     assert re.search(r"-?\d+\.\d \[-?\d+\.\d, -?\d+\.\d\]", pg.inner_text("[data-testid=panel-value]"))
@@ -516,6 +517,43 @@ def test_uncertainty_panel_content(make_page):
     pg.goto(pg.base + "/" + COMPOUND.replace("e=logd", "e=ames").replace("000000000003", "000000000002"))
     pg.wait_for_selector("[data-testid=panel-value]")
     assert re.fullmatch(r"\d\.\d\d", pg.inner_text("[data-testid=panel-value]")) and "Calibrated probability" in pg.inner_text("#valcard")
+
+
+def test_uncertainty_panel_has_no_attribution_ui_when_off(make_page):
+    pg = make_page(1440, 900)  # default server flag: METIS_ENABLE_ATTRIBUTION off, `fragments` absent from the response
+    pg.goto(pg.base + "/" + COMPOUND)
+    pg.wait_for_selector("[data-testid=panel-value]")
+    pg.wait_for_selector("#nearest [data-nearest]")
+    assert not pg.locator("#fragment-section").is_visible() and pg.locator("#fragments button").count() == 0
+    text = pg.inner_text("main").lower()
+    assert "fragment" not in text and "attribution" not in text and "highlight" not in text
+    assert "Nearest training compounds" in pg.inner_text("main")
+
+
+def test_training_data_attribution_shown_from_the_card_on_every_prediction_surface(make_page):
+    from mockapi import MOCK_CREDIT, MockApi
+    pg = make_page(1440, 900)
+    pg.goto(pg.base + "/" + COMPOUND)
+    pg.wait_for_selector("[data-testid=panel-value]")
+    assert MOCK_CREDIT in pg.inner_text("#data-credit")
+    pg.goto(pg.base + "/" + PROJECT)
+    pg.wait_for_selector("#ptable tbody tr")
+    assert MOCK_CREDIT in pg.inner_text("#data-credit")
+    pg.goto(pg.base + "/model.html?e=logd")
+    pg.wait_for_selector("#datasets-table")
+    assert MOCK_CREDIT in pg.inner_text("#data-attribution")
+    assert "attribution" not in pg.inner_text("#datasets-table").lower()  # a note below the table, not a column
+    api = MockApi()
+    # a card without a credit line (older manifests) shows no heading and no empty line
+    import mockapi
+    nocredit = mockapi.card("logd")
+    for d in nocredit["datasets"]:
+        d.pop("attribution")
+    api.overrides[("GET", "/models/logd$")] = (200, nocredit, {})
+    pg2 = make_page(1440, 900, api=api)
+    pg2.goto(pg2.base + "/" + COMPOUND)
+    pg2.wait_for_selector("[data-testid=panel-value]")
+    assert not pg2.locator("#data-credit").is_visible()
 
 
 def test_uncertainty_409_and_missing_prediction(make_page):

@@ -7,9 +7,11 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import Field
 from sqlalchemy import text
 
+from backend.core.settings import attribution_enabled
 from backend.jobs.deps import (
     Scope,
     get_queue,
@@ -180,12 +182,16 @@ def uncertainty(
         raise HTTPException(
             status_code=409, detail="model version has changed since this prediction was made"
         )
-    return PredictionDetail(
+    detail = PredictionDetail(
         prediction=stored,
-        fragments=fresh.fragments,
+        fragments=fresh.fragments if attribution_enabled() else [],
         nearest_training=fresh.nearest_training,
         runtime_seconds=fresh.runtime_seconds,
     )
+    if attribution_enabled():
+        return detail
+    # Attribution off (default): the field does not exist in the response at all, not even as an empty list.
+    return JSONResponse(detail.model_dump(mode="json", exclude={"fragments"}))
 
 
 @public_router.get("/models")

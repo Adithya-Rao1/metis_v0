@@ -20,6 +20,12 @@ DEFAULTS = {
 }
 
 
+def meta_path(ckpt: Path | str) -> Path:
+    """Sidecar with kind/params/y_mean/y_std. NOT `<stem>.json`: EnsemblePool writes its own seed/subset
+    sidecar there and used to overwrite this one (members then failed to load)."""
+    return Path(ckpt).with_suffix(".chemprop.json")
+
+
 def _imports():
     import torch
     from lightning import pytorch as pl
@@ -83,6 +89,8 @@ class ChempropMember(MemberModel):
 
     def predict(self, smiles):
         torch, *_ = _imports()
+        if self.y_mean is None:
+            raise RuntimeError("member has no y_mean/y_std (sidecar lacks them); load it through load_bundle")
         out = self._trainer(1).predict(self.model, self._loader(smiles, None, False, 0))
         arr = torch.cat(out).reshape(-1).numpy().astype(float)
         return arr * self.y_std + self.y_mean if self.kind == "regression" else arr
@@ -91,17 +99,22 @@ class ChempropMember(MemberModel):
         torch, *_ = _imports()
         path = Path(path)
         torch.save(self.model.state_dict(), path)
-        path.with_suffix(".json").write_text(
+        meta_path(path).write_text(
             json.dumps({"kind": self.kind, "params": self.params, "y_mean": self.y_mean, "y_std": self.y_std})
         )
 
     @classmethod
-    def load(cls, path):
+    def load(cls, path, kind: str | None = None, params: dict | None = None):
+        """Loads a member on CPU (checkpoints may have been written on a GPU host: map_location="cpu", and the
+        accelerator is forced to cpu, because serving has no GPU). kind/params fall back to the bundle meta when the
+        sidecar lacks them (bundles written before the sidecar merge fix have only member/seed/subset_sha/n_train);
+        in that case y_mean/y_std are None until ml.train.bundle restores them from the training data."""
         torch, *_ = _imports()
         path = Path(path)
-        meta = json.loads(path.with_suffix(".json").read_text())
-        m = cls(meta["kind"], **meta["params"])
-        m.y_mean, m.y_std = meta["y_mean"], meta["y_std"]
+        mp = meta_path(path)
+        side = json.loads((mp if mp.exists() else path.with_suffix(".json")).read_text())
+        m = cls(side.get("kind", kind), **{**(side.get("params") or params or {}), "accelerator": "cpu"})
+        m.y_mean, m.y_std = side.get("y_mean"), side.get("y_std")
         m.model = m._build(m._hp())
-        m.model.load_state_dict(torch.load(path, weights_only=True))
+        m.model.load_state_dict(torch.load(path, weights_only=True, map_location="cpu"))
         return m

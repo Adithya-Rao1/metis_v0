@@ -31,7 +31,7 @@ def test_lead_routes_404_when_disabled(monkeypatch, value):
     for path in LEAD_PATHS:
         for method in ("get", "post"):
             assert getattr(c, method)(path).status_code == 404, (method, path)
-    assert c.get("/config").json() == {"lead_studio": False, "qsar": False}
+    assert c.get("/config").json()["lead_studio"] is False
     assert c.get("/health").status_code == 200
 
 
@@ -41,4 +41,13 @@ def test_lead_mounted_when_enabled(monkeypatch, value):
     # mounted: these need a Metis session, so 401 (not the 404 of an unmounted path)
     assert c.get("/lead/profiles").status_code == 401
     assert c.get("/lead/api/targets").status_code == 401
-    assert c.get("/config").json() == {"lead_studio": True, "qsar": False}
+    assert c.get("/config").json()["lead_studio"] is True
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, False), ("0", False), ("1", True), ("true", True)])
+def test_config_reports_the_attribution_flag(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("METIS_ENABLE_ATTRIBUTION", raising=False)
+    else:
+        monkeypatch.setenv("METIS_ENABLE_ATTRIBUTION", value)
+    assert TestClient(create_app()).get("/config").json()["attribution"] is expected

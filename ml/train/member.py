@@ -31,7 +31,7 @@ class MemberModel(ABC):
 
     @classmethod
     @abstractmethod
-    def load(cls, path: Path) -> "MemberModel": ...
+    def load(cls, path: Path, kind: str | None = None, params: dict | None = None) -> "MemberModel": ...
 
 
 class SklearnMember(MemberModel):
@@ -68,7 +68,7 @@ class SklearnMember(MemberModel):
 
     @classmethod
     def load(
-        cls, path
+        cls, path, kind=None, params=None
     ):  # joblib files are executable-on-load: only call this on files whose sha256 was verified against the manifest
         d = joblib.load(path)
         m = cls(d["kind"], **d["params"])

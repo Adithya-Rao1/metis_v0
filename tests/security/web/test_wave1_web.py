@@ -64,18 +64,15 @@ def test_no_page_makes_a_third_party_request(make_page):
         assert not ext, (u, ext)
 
 
-def test_consents_default_off_and_do_not_leak_to_other_state(api_page):
-    """All four consents start off, toggling one changes only that scope, and nothing is kept in browser storage."""
+def test_no_consent_is_offered_or_sent_and_nothing_leaks_to_other_state(api_page):
+    """The preview offers no consent toggles (nothing reads them), the page sends no consent call, and nothing is kept
+    in browser storage."""
     pg = api_page()
     pg.goto(pg.base + "/account.html")
-    pg.wait_for_selector("[data-consent]")
-    assert pg.locator("[data-consent]").count() == 4
-    assert pg.evaluate("[...document.querySelectorAll('[data-consent]')].every(c => !c.checked)")
-    pg.check("#consent-analytics")
-    pg.wait_for_function("() => document.getElementById('cons-msg').textContent.includes('is now on')")
-    assert pg.evaluate("[...document.querySelectorAll('[data-consent]')].filter(c => c.checked).map(c => c.dataset.consent)") == ["analytics"]
-    posts = [c for c in pg.api.calls if c[0] == "POST" and c[1] == "/consents"]
-    assert [c[2] for c in posts] == [{"scope": "analytics", "granted": True}]
+    pg.wait_for_selector("#acct-tier")
+    pg.wait_for_timeout(300)
+    assert pg.locator("[data-consent]").count() == 0
+    assert [c for c in pg.api.calls if c[1] == "/consents"] == []
     assert pg.evaluate("Object.keys(localStorage).length + Object.keys(sessionStorage).length") == 0
 
 
@@ -193,7 +190,7 @@ def test_project_table_shows_2d_thumbs_3d_button_both_ranks_and_conformer_label(
 
 
 def test_uncertainty_panel_has_2d_and_3d_decomposition_ranges_and_method_note(api_page):
-    pg = api_page(api=RichApi())
+    pg = api_page(api=RichApi(attribution=True))  # fragment shares are shown only when attribution is enabled
     pg.goto(pg.base + "/" + COMPOUND)
     pg.wait_for_selector("#shares [data-share]")
     pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.includes('computed conformer')")

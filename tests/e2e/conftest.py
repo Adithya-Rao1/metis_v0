@@ -20,6 +20,8 @@ for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tes
 os.environ.setdefault("METIS_SECRET_KEY", "test-only-secret-key-0123456789abcdefghij")
 os.environ["METIS_ENV"] = "test"
 os.environ["METIS_ENABLE_LEAD_STUDIO"] = "1"  # these tests exercise Lead Studio (off by default)
+os.environ["METIS_ENABLE_QSAR"] = "1"  # the QSAR page is tested against the real backend (off by default)
+os.environ.setdefault("METIS_QSAR_ROOT", __import__("tempfile").mkdtemp(prefix="metis-e2e-qsar-"))
 
 from onesite import LiveServer, Site  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
