@@ -50,7 +50,27 @@ def get_registry() -> ModelRegistry:
         from ml.registry import get_registry as _get  # type: ignore[import-not-found]
     except ImportError:
         raise HTTPException(status_code=503, detail="model registry unavailable") from None
-    return _get()
+    local = _get()
+    from backend.burst import settings as burst
+
+    if burst.enabled():
+        return _remote_registry(local)
+    return local
+
+
+_remote: ModelRegistry | None = None
+
+
+def _remote_registry(local: ModelRegistry) -> ModelRegistry:
+    """With METIS_BURST_MODE on, cards and estimates stay local and `predict` runs on the worker VM."""
+    global _remote
+    if _remote is None:
+        from backend.burst import runtime
+        from backend.burst.launcher import get_launcher
+        from backend.burst.remote_registry import RemoteModelRegistry
+
+        _remote = RemoteModelRegistry(local, runtime.client(), get_launcher())
+    return _remote
 
 
 @dataclass
