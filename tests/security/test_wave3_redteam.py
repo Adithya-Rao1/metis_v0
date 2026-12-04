@@ -342,10 +342,11 @@ class TestMaintenanceRunner:
             "session_revocations": 0,
             "unverified_accounts": 1,
             "mdprep_jobs": 0,
+            "qsar_jobs": 0,
         }
         text = "\n".join(f"{r.name} {r.getMessage()} {r.exc_text or ''}" for r in caplog.records)
         assert (
-            "maintenance done: rate_limit_buckets=1 session_revocations=0 unverified_accounts=1 mdprep_jobs=0"
+            "maintenance done: rate_limit_buckets=1 session_revocations=0 unverified_accounts=1 mdprep_jobs=0 qsar_jobs=0"
             in text
         )
         for secret in ("zz-distinct", "example.com", str(uid), HASH, "e" * 20):

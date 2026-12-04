@@ -44,6 +44,7 @@ def test_run_once_purges_only_what_is_stale(factory, su, caplog, tmp_path, monke
         "session_revocations": 1,
         "unverified_accounts": 1,
         "mdprep_jobs": 0,
+        "qsar_jobs": 0,
     }
     assert su.execute("SELECT count(*) FROM rate_limit_bucket").fetchone()[0] == 1
     assert su.execute("SELECT count(*) FROM session_revocation").fetchone()[0] == 1
@@ -64,6 +65,7 @@ def test_run_once_is_idempotent(factory, su):
         "session_revocations": 0,
         "unverified_accounts": 0,
         "mdprep_jobs": 0,
+        "qsar_jobs": 0,
     }
 
 

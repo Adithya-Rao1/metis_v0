@@ -108,6 +108,10 @@ services:
       METIS_INVITE_ALLOWLIST_FILE: ${METIS_INVITE_ALLOWLIST_FILE:-}
       # Lead Studio and molecular generation stay off in the preview; set 1 only where they are wanted.
       METIS_ENABLE_LEAD_STUDIO: ${METIS_ENABLE_LEAD_STUDIO:-0}
+      # QSAR models (invite-only preview): off unless set to 1; ChEMBL download is a separate switch, also off.
+      METIS_ENABLE_QSAR: ${METIS_ENABLE_QSAR:-0}
+      METIS_QSAR_FETCH: ${METIS_QSAR_FETCH:-}
+      METIS_QSAR_DEBUG: ${METIS_QSAR_DEBUG:-}
       # Client-IP handling for rate limits. Default false: the socket peer address is used. Set to "true" ONLY
       # when the app is reachable exclusively through your own reverse proxy that appends the real client IP as
       # the LAST X-Forwarded-For hop (only that last hop is trusted). If the proxy is in front and this stays
@@ -133,6 +137,9 @@ services:
       METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER: ${METIS_ACCOUNTS_RL_CHANGE_PASSWORD_USER:-[5,900]}
       METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER: ${METIS_ACCOUNTS_RL_TERMS_ACCEPT_USER:-[10,900]}
       METIS_ACCOUNTS_RL_DOCKPREP_USER: ${METIS_ACCOUNTS_RL_DOCKPREP_USER:-[30,900]}
+      METIS_ACCOUNTS_RL_QSAR_USER: ${METIS_ACCOUNTS_RL_QSAR_USER:-[10,3600]}
+      METIS_ACCOUNTS_RL_QSAR_PREDICT_USER: ${METIS_ACCOUNTS_RL_QSAR_PREDICT_USER:-[60,900]}
+      METIS_ACCOUNTS_RL_QSAR_FETCH_USER: ${METIS_ACCOUNTS_RL_QSAR_FETCH_USER:-[5,3600]}
       # Outgoing mail (SMTP relay). Production refuses to start unless METIS_MAIL_BACKEND=smtp and the rest is set.
       METIS_MAIL_BACKEND: ${METIS_MAIL_BACKEND:-}
       METIS_PUBLIC_BASE_URL: ${METIS_PUBLIC_BASE_URL:-}
@@ -145,6 +152,8 @@ services:
       METIS_SMTP_TIMEOUT_S: ${METIS_SMTP_TIMEOUT_S:-10}
       # MD prep job folders (same volume as the maintenance service, which purges expired jobs).
       METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
+      # QSAR job folders (same volume as the maintenance service, which purges expired jobs).
+      METIS_QSAR_ROOT: ${METIS_QSAR_ROOT:-/var/lib/metis/qsar}
       # Docking-prep switches and tool paths.
       METIS_DOCKPREP_FETCH: ${METIS_DOCKPREP_FETCH:-}
       METIS_PDB2PQR: ${METIS_PDB2PQR:-/opt/venv/bin/pdb2pqr}
@@ -185,6 +194,7 @@ services:
     volumes:  # the root filesystem is read-only
       - studiocache:/var/lib/metis/cache  # adapter files and model caches
       - mdjobs:/var/lib/metis/md  # MD prep job folders
+      - qsarjobs:/var/lib/metis/qsar  # QSAR job folders (uploads, fitted models, reports)
       - pgca:/run/pgtls:ro  # Postgres CA certificate (sslmode=verify-full)
     restart: unless-stopped
     # Sized for the API plus MD prep (the MD child defaults to 8 GiB, METIS_MD_MEM; GROMACS and sqm are multi-threaded).
@@ -211,13 +221,14 @@ services:
     # Hourly purge of expired rows and MD prep job folders (python -m backend.maintenance, see docs/OPERATIONS.md section 4).
     image: metis-app:${METIS_IMAGE_TAG:-local}
     command: ["python", "-m", "backend.maintenance", "--loop", "3600"]
-    environment:  # only the app database login and the MD job folder; no secret key, Redis or object-store variables
+    environment:  # only the app database login and the MD and QSAR job folders; no secret key, Redis or object-store variables
       METIS_ENV: ${METIS_ENV:-production}
       METIS_DATABASE_URL: ${METIS_DATABASE_URL:?set METIS_DATABASE_URL (metis_app_login role)}
       METIS_MD_ROOT: ${METIS_MD_ROOT:-/var/lib/metis/md}
+      METIS_QSAR_ROOT: ${METIS_QSAR_ROOT:-/var/lib/metis/qsar}
     read_only: true
     tmpfs: [/tmp]
-    volumes: [mdjobs:/var/lib/metis/md, 'pgca:/run/pgtls:ro']
+    volumes: [mdjobs:/var/lib/metis/md, 'qsarjobs:/var/lib/metis/qsar', 'pgca:/run/pgtls:ro']
     restart: unless-stopped
     mem_limit: 256m
     cap_drop: [ALL]
@@ -380,6 +391,7 @@ volumes:
   miniodata: {}
   studiocache: {}
   mdjobs: {}
+  qsarjobs: {}
   caddydata: {}
   caddyconfig: {}
   backups: {}

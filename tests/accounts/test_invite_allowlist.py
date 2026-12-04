@@ -170,5 +170,5 @@ def test_lead_studio_flag_default_off_and_single_parser(monkeypatch):
     monkeypatch.delenv("METIS_ENABLE_LEAD_STUDIO", raising=False)
     assert lead_studio_enabled() is False
     c = TestClient(create_app())
-    assert c.get("/config").json() == {"lead_studio": False}
+    assert c.get("/config").json() == {"lead_studio": False, "qsar": False}
     assert c.get("/lead/anything").status_code == 404
