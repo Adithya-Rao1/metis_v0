@@ -5,6 +5,7 @@ import pytest
 from backend.accounts.config import AccountsConfig, invite_entries, signup_allowed
 
 TERMS = "2026-01"
+PW = "correct horse battery"  # the accounts conftest password
 
 
 def _app_with(app, **kw):
@@ -172,3 +173,32 @@ def test_lead_studio_flag_default_off_and_single_parser(monkeypatch):
     c = TestClient(create_app())
     assert c.get("/config").json()["lead_studio"] is False
     assert c.get("/lead/anything").status_code == 404
+
+
+def test_a_withdrawn_invite_closes_domain_routes_but_not_the_account_or_erasure(app, su, client):
+    _app_with(app, signup_mode="allowlist", invite_allowlist="in@example.test")
+    client.signup_login("in@example.test")
+    assert client.get("/_whoami").status_code == 200
+    # the operator takes the address off the list: the account and its session stay, domain routes close
+    _app_with(app, signup_mode="allowlist", invite_allowlist="someone-else@example.test")
+    r = client.get("/_whoami")
+    assert r.status_code == 403 and r.json()["detail"] == "invite_withdrawn"
+    assert client.get("/account").status_code == 200  # the person can still see their account
+    assert client.get("/account/data").status_code == 200  # export
+    # adding the address back restores access, with nothing lost
+    _app_with(app, signup_mode="allowlist", invite_allowlist="IN@example.test")
+    assert client.get("/_whoami").status_code == 200
+
+
+def test_a_withdrawn_user_can_still_erase_their_data(app, su, client):
+    _app_with(app, signup_mode="allowlist", invite_allowlist="in@example.test")
+    client.signup_login("in@example.test")
+    _app_with(app, signup_mode="allowlist", invite_allowlist="")
+    assert client.get("/_whoami").status_code == 403
+    assert client.delete("/account/data", {"password": PW}).status_code == 200
+
+
+def test_open_mode_never_withdraws(app, su, client):
+    _app_with(app, signup_mode="open")
+    client.signup_login("any@example.test")
+    assert client.get("/_whoami").status_code == 200
