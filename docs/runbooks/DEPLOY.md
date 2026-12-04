@@ -275,7 +275,7 @@ With no channel the alert is only logged (`docker compose logs monitor`). Test t
 
 ## 11. Day-two operations
 
-- Updating the invite list: edit `METIS_INVITE_ALLOWLIST`, `dc up -d app`. Withdrawing an invite does not delete an existing account.
+- Updating the invite list: edit `METIS_INVITE_ALLOWLIST`, `dc up -d app`. Withdrawing an invite does not delete an existing account: it closes the data and compute routes for it (403 `invite_withdrawn`), while the person can still sign in, export and delete their data. See `LAUNCH_CHECKLIST.md` section 3.
 - Updating the static site: `scripts/build_web.sh` and nothing else; the proxy serves the directory live.
 - Disk full: the monitor warns first. Finished MD jobs are purged after 14 days; free space by stopping new uploads (`dc stop app`) rather than deleting job folders by hand.
 - Upgrading Postgres major versions is a dump/restore job (section 7), not an image tag change.
