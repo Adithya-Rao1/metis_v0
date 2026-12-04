@@ -59,7 +59,9 @@ def app(factory, pg):
     a = FastAPI()
     a.include_router(router)
     a.state.session_factory = factory
-    a.state.accounts_config = AccountsConfig(rl_dockprep_user=(3, 600), signup_mode="open")
+    a.state.accounts_config = AccountsConfig(
+        rl_dockprep_user=(3, 600), rl_depiction_user=(5, 600), signup_mode="open"
+    )
 
     def who(x_test_user: str | None = Header(default=None)):
         if not x_test_user:
@@ -124,11 +126,31 @@ def test_unauthenticated_requests_do_not_consume_a_users_budget(client):
     assert _hit(client, u).status_code == 422
 
 
-def test_depiction_is_exempt(client):
+@pytest.mark.parametrize("path", ["depiction", "ligands/depiction"])
+def test_depiction_has_its_own_limit(client, path):
+    u = uuid4()
+    assert [_hit(client, u, path).status_code for _ in range(5)] == [422] * 5
+    r = _hit(client, u, path)
+    assert r.status_code == 429 and r.json()["detail"] == "rate_limited"
+
+
+def test_depiction_and_work_budgets_are_separate(client):
     u = uuid4()
     for _ in range(6):
-        assert _hit(client, u, "depiction").status_code != 429
+        _hit(client, u, "depiction")  # exhausts the depiction bucket (5)
+    assert _hit(client, u, "ligands").status_code == 422  # work bucket untouched
+    for _ in range(2):
+        _hit(client, u, "ligands")
+    assert _hit(client, u, "ligands").status_code == 429
+    assert _hit(client, uuid4(), "depiction").status_code == 422  # other users unaffected
 
 
 def test_default_setting():
     assert AccountsConfig().rl_dockprep_user == (30, 900)
+    assert AccountsConfig().rl_depiction_user == (300, 900)
+
+
+def test_depiction_setting_uses_the_window_validator(monkeypatch):
+    monkeypatch.setenv("METIS_ACCOUNTS_RL_DEPICTION_USER", "[10, 99999]")
+    with pytest.raises(ValueError, match="rl_depiction_user"):
+        AccountsConfig()
