@@ -45,6 +45,23 @@ _ENV_PASS = (
 
 
 def _run(op: str, d: Path) -> None:
+    """Run one op. With METIS_BURST_MODE on, the heavy ones (prepare, analyze, viewer) run on the worker VM instead;
+    the job's state, files and limits are handled the same way either way."""
+    from backend.burst import settings as burst
+
+    if burst.enabled():
+        from backend.burst import runtime
+
+        if op in runtime.REMOTE_OPS:
+            from backend.burst.launcher import get_launcher
+            from backend.burst.remote_md import run_remote
+
+            run_remote(op, d, runtime.client(), get_launcher(), TIMEOUTS[op])
+            return
+    _run_local(op, d)
+
+
+def _run_local(op: str, d: Path) -> None:
     env = {k: os.environ[k] for k in _ENV_PASS if k in os.environ}
     env["PATH"] = tools.search_path()
     env["METIS_MD_MEM"] = str(CHILD_MEM_BYTES)
