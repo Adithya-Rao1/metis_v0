@@ -48,6 +48,10 @@ def _hash_ints(a: list[int]) -> str:
     return hashlib.sha256(json.dumps(a).encode()).hexdigest()[:16]
 
 
+def _side_matches(on_disk: dict, side: dict) -> bool:
+    return all(on_disk.get(k) == v for k, v in side.items())
+
+
 class EnsemblePool:
     def __init__(
         self,
@@ -90,15 +94,18 @@ class EnsemblePool:
                 and path
                 and path.exists()
                 and side_path.exists()
-                and json.loads(side_path.read_text()) == side
+                and _side_matches(json.loads(side_path.read_text()), side)
             ):
-                self.members.append(self.member_cls.load(path))
+                self.members.append(self.member_cls.load(path, self.kind, self.params))
                 reused = True
             else:
                 m = self.member_cls(self.kind, **self.params).fit([smiles[i] for i in idx], y[idx], seed)
                 if path:
-                    m.save(path)
-                    side_path.write_text(json.dumps(side))
+                    m.save(
+                        path
+                    )  # may write its own sidecar (chemprop: kind/params/y_mean/y_std): merge, never clobber
+                    old = json.loads(side_path.read_text()) if side_path.exists() else {}
+                    side_path.write_text(json.dumps({**old, **side}))
                 self.members.append(m)
             if on_member:
                 on_member(k, reused)
