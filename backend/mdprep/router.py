@@ -191,6 +191,15 @@ def get_job(jid: str, user=Depends(current_user)):
         raise _err(e) from None
 
 
+@router.delete("/jobs/{jid}", status_code=204)
+def delete_job(jid: str, user=Depends(current_user)):
+    """Delete the job, its uploaded results and the analysis/viewer jobs made from it. 409 while anything is running."""
+    try:
+        store.delete_job(_owner(user), jid)
+    except MdprepError as e:
+        raise _err(e) from None
+
+
 @router.get("/jobs/{jid}/bundle")
 def get_bundle(jid: str, user=Depends(current_user)):
     """Zip of the prepared GROMACS inputs: topology, coordinates, .mdp files, index groups, run.sh, CHANGELOG.md."""
