@@ -13,7 +13,9 @@ from rdkit.Chem import AllChem
 
 from . import fetch
 from .changelog import ChangeLog
+from .errors import MdprepError
 from .inspect import LigandSite
+from .limits import MAX_LIGAND_HEAVY_ATOMS
 
 
 def chem_comp_smiles(comp_id: str, cache: Path) -> str:
@@ -68,6 +70,10 @@ def prepare_ligands(
     if template is None:
         raise RuntimeError(f"Could not parse ligand SMILES {smiles!r}")
     heavy = template.GetNumAtoms()
+    if not 1 <= heavy <= MAX_LIGAND_HEAVY_ATOMS:
+        raise MdprepError(
+            "ligand_too_large", f"The ligand must have 1 to {MAX_LIGAND_HEAVY_ATOMS} heavy atoms.", 422
+        )
     charge = Chem.GetFormalCharge(template)
     mols = []
     for i, s in enumerate(sites, 1):
