@@ -50,7 +50,8 @@ def defect(fid, sev, msg):
 # =============================================================================================== A. header file / CSP
 def _site_files():
     for p in sorted(WEB.rglob("*")):
-        if p.is_file() and p.name != ".DS_Store":
+        if p.is_file() and p.name != ".DS_Store" and p.relative_to(WEB).parts[0] != "lead":
+            # web/lead/ is not part of the deployed site (scripts/build_web.sh excludes it, and the proxy refuses /lead/*)
             yield "/" + p.relative_to(WEB).as_posix()
 
 
@@ -273,8 +274,7 @@ def test_storage_and_cookies_stay_empty_after_using_the_app(hpage):
         pg.goto(f"{pg.base}/{u}")
         pg.wait_for_timeout(500)
     pg.goto(f"{pg.base}/account.html")
-    pg.wait_for_selector("[data-consent]")
-    pg.check("#consent-analytics")
+    pg.wait_for_selector("#acct-tier")
     pg.wait_for_timeout(300)
     assert pg.evaluate("Object.keys(localStorage).length + Object.keys(sessionStorage).length") == 0
     assert pg.evaluate("indexedDB.databases().then(d => d.length)") == 0
@@ -481,9 +481,6 @@ def test_emailed_tokens_leave_the_url_and_never_travel_in_a_url_or_referer(hpage
 def test_every_mutating_request_carries_the_csrf_header_from_the_cookie(hpage):
     api = MockApi()
     pg = hpage(api=api)
-    pg.goto(f"{pg.base}/account.html")
-    pg.wait_for_selector("[data-consent]")
-    pg.check("#consent-analytics")
     pg.goto(f"{pg.base}/app.html")
     pg.fill("#np-name", "p1")
     pg.click("#new-project button[type=submit]")
@@ -499,7 +496,6 @@ def test_every_mutating_request_carries_the_csrf_header_from_the_cookie(hpage):
     mutating = [(m, u, h) for m, u, h in pg.sent if "/api/" in u and m not in ("GET", "HEAD", "OPTIONS")]
     kinds = {(m, re.sub(r"[0-9a-f-]{36}", "ID", u.split("/api")[1].split("?")[0])) for m, u, _ in mutating}
     assert {
-        ("POST", "/consents"),
         ("POST", "/projects"),
         ("POST", "/projects/ID/compounds"),
         ("POST", "/projects/ID/predict"),
@@ -522,7 +518,7 @@ def test_missing_csrf_cookie_is_fetched_first_and_a_stale_one_is_refreshed_once(
             self.n = 0
 
         def dispatch(self, method, path, body):
-            if path == "/consents" and method == "POST":
+            if path == "/projects" and method == "POST":
                 self.n += 1
                 return 403, {"detail": "csrf_failed"}, {}
             return super().dispatch(method, path, body)
@@ -534,13 +530,13 @@ def test_missing_csrf_cookie_is_fetched_first_and_a_stale_one_is_refreshed_once(
         install_mock(pg, api)
         seen = []
         pg.on("request", lambda r: seen.append((r.method, r.url.split("/api")[-1])))
-        pg.goto(f"{site.url}/account.html")
-        pg.wait_for_selector("[data-consent]")
-        pg.check("#consent-analytics")
-        pg.wait_for_function("() => document.getElementById('cons-msg').textContent.length > 0")
+        pg.goto(f"{site.url}/app.html")
+        pg.fill("#np-name", "p1")
+        pg.click("#new-project button[type=submit]")
+        pg.wait_for_function("() => document.getElementById('np-msg').textContent.length > 0")
         assert api.n == 2, "one retry after refreshing the token, never a loop"
-        assert seen.index(("GET", "/auth/csrf")) < seen.index(("POST", "/consents"))
-        assert "session check failed" in pg.inner_text("#cons-msg")
+        assert seen.index(("GET", "/auth/csrf")) < seen.index(("POST", "/projects"))
+        assert "session check failed" in pg.inner_text("#np-msg")
     finally:
         ctx.close()
 
