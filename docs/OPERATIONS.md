@@ -35,6 +35,8 @@ Optional tunables:
 | `METIS_ENABLE_LEAD_STUDIO` | `0` | `1`/`true` mounts Lead Studio (`/lead/*`); otherwise every `/lead/*` request is 404 and `GET /config` reports `lead_studio: false`. Read once at process start, so changing it needs a restart. The preview leaves it off. |
 | `METIS_ENABLE_ATTRIBUTION` | `0` | `1`/`true` turns on fragment-level attribution (the "Fragments" panel and the `fragments` field of `GET /predictions/{id}/uncertainty`). Off by default because attribution has not passed validation gate G3: when off it is never computed, the API response has no `fragments` key, the method note does not mention it, and the web hides the section (`GET /config` reports `attribution: false`). Read on every call, so the API workers and `/config` agree; set it identically on every process. |
 
+In `allowlist` mode the list also decides who may keep using Metis: an address taken off the list gets 403 `invite_withdrawn` on every data and compute route (projects, predictions, docking and MD prep, QSAR, Lead Studio when enabled), while sign-in, the account page, the data export and account deletion keep working. Adding it back restores access. In `open` mode nobody is withdrawn. Compose mounts `deploy/invites/` read-only at `/etc/metis/invites` for the file variant.
+
 Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not copy `leadstudio/`, and the static site is built with `scripts/build_web.sh`, which leaves out `web/lead/`. Both stay in the repo; add them back to the image and the web build when Lead Studio is trained and approved.
 | `METIS_ACCOUNTS_TRUST_PROXY` | `false` | See section 2. |
 | `METIS_ACCOUNTS_COOKIE_SECURE` | `true` | Leave `true`. Only set `false` for plain-HTTP local development. |
@@ -236,6 +238,8 @@ Fixed in `backend/mdprep/limits.py` (not environment settings; change them with 
 | Workers one user may hold at once | 1 of 2 (`MAX_RUNNING_PER_USER`, `MAX_WORKERS`) | the second job waits |
 | Jobs waiting for a worker (all users) | 8 (`MAX_QUEUED`) | 503 `busy` |
 | Ligand size for MD prep | 1 to 120 heavy atoms (`MAX_LIGAND_HEAVY_ATOMS`, same as docking prep) | the job fails with `ligand_too_large` |
+
+Users delete their own jobs with `DELETE /mdprep/jobs/{id}` (the page's "Delete this job" button). It removes the job and the analysis and 3D-view jobs made from it, and frees their slot and disk quota at once. It answers 409 `busy` while the job, one of those, or its simulation is running (stop the simulation first); another user's or an unknown id is 404. Nothing is removed on a refusal.
 
 A request that is rejected (bad input, quota, full queue) leaves no job folder and uses no quota. Result uploads write to a unique `<name>.<random>.part` file and rename it into place, so concurrent uploads of one name never mix and a dropped upload leaves nothing behind. Two parallel uploads by one user can each pass the byte check before either finishes; the overshoot is bounded by the per-file caps.
 
