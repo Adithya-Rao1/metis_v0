@@ -21,8 +21,8 @@ Anything marked **[check]** below is a point where you must look at the real out
 ## 2. Prerequisites
 
 - A Linux host with Docker Engine and the Compose v2 plugin, `git`, `python3` (for the local helper scripts) and `cron`.
-  Sizing is the owner's call (`OWNER_INPUTS.md`). Working figures from the code: the app container is capped at 2 GiB RAM and
-  2 CPUs, an MD job folder can reach 4 GiB (`backend/mdprep/limits.py`), two MD jobs may run at once, jobs are kept 14 days.
+  Sizing is the owner's call (`OWNER_INPUTS.md`). Working figures from the code: the app container is capped at 8 GiB RAM and
+  4 CPUs, an MD job folder can reach 4 GiB (`backend/mdprep/limits.py`), two MD jobs may run at once, jobs are kept 14 days.
   Plan disk as: system + images (~10 GiB) + database + backups + (2 running + a fortnight of finished jobs) x job size.
   A uploaded trajectory is at most 2 GiB. If the host has less than 50 GiB free, lower `METIS_BACKUP_MD_MODE` and watch the disk alert.
 - A domain name you control and the ability to create an A (and AAAA if you use IPv6) record for the preview host name.
@@ -283,6 +283,6 @@ With no channel the alert is only logged (`docker compose logs monitor`). Test t
 
 ## 12. Known gaps (all stated above, repeated here)
 
-1. Caddy, compose wiring and Postgres TLS success path never ran. 2. Real `age` never ran (gpg did). 3. MD folders are not removed at account deletion (drill fails until the backend adds a hook).
+1. Caddy, compose wiring and Postgres TLS success path never ran. 2. Real `age` never ran (gpg did). 3. The account-deletion removal of MD folders is covered by a test against the real app, not by a run on a deployed stack.
 4. No WAL archiving; RPO is the backup interval; RTO unmeasured. 5. Off-host backup copying is described, not provided. 6. The MinIO bucket is not backed up. 7. Body and write timeouts are unlimited by design for large uploads.
 8. No automated renewal of the Postgres server certificate beyond re-running `pg-tls-init`.
