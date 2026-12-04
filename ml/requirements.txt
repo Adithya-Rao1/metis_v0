@@ -1,4 +1,4 @@
-rdkit==2026.9.1
+rdkit==2026.9.1  # never 2026.9.3 (breaks scaffold decomposition, see requirements.txt)
 scikit-learn==1.9.1
 PyYAML==6.0.3
 numpy==2.5.4
