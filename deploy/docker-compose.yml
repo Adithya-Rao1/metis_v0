@@ -66,6 +66,8 @@ services:
       METIS_INVITE_ALLOWLIST_FILE: ${METIS_INVITE_ALLOWLIST_FILE:-}
       # Lead Studio and molecular generation stay off in the preview; set 1 only where they are wanted.
       METIS_ENABLE_LEAD_STUDIO: ${METIS_ENABLE_LEAD_STUDIO:-0}
+      # Fragment attribution is unvalidated (gate G3): off for the preview. Never computed or shown when 0.
+      METIS_ENABLE_ATTRIBUTION: ${METIS_ENABLE_ATTRIBUTION:-0}
       # Client-IP handling for rate limits. Default false: the socket peer address is used. Set to "true" ONLY
       # when the app is reachable exclusively through your own reverse proxy that appends the real client IP as
       # the LAST X-Forwarded-For hop (only that last hop is trusted). If the proxy is in front and this stays
