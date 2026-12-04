@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QSAR models | Metis</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-predictions>
+<main>
+ <div class="screen-head"><h1>QSAR: fit a model to your own activity data</h1>
+  <p class="muted">Upload a CSV of structures and measured values, or fetch a ChEMBL target if the operator enabled it. The model is fitted on this server and checked on a held-out test set against a simple baseline. Nothing in your file leaves your browser until you press Create job.</p></div>
+ <div id="page-state"></div>
+ <div class="frame" id="qsar-frame" hidden>
+  <div class="panel">
+   <div>
+    <h2 id="form-h">New job</h2>
+    <form id="qsar-form" method="post" action="#js-required" novalidate aria-labelledby="form-h">
+     <fieldset class="bare" id="source-set"><legend><b>1. Data</b></legend>
+      <div class="inline"><label for="src-csv"><input id="src-csv" type="radio" name="source" value="csv" checked> Upload CSV</label>
+       <label for="src-chembl" id="chembl-opt" hidden><input id="src-chembl" type="radio" name="source" value="chembl"> ChEMBL target</label></div>
+      <div id="csv-fields">
+       <div class="field"><label for="csv-file">CSV file (comma separated, with a header row)</label>
+        <input id="csv-file" name="csv_file" type="file" accept=".csv,text/csv" aria-describedby="csv-hint"></div>
+       <p class="legend" id="csv-hint">Up to <span id="lim-mb"></span> MB and <span id="lim-rows"></span> rows. Only the header is read in your browser to fill the column lists.</p>
+       <p class="legend" id="csv-info" role="status" aria-live="polite"></p>
+       <div class="field"><label for="smiles-col">SMILES column</label><select id="smiles-col" name="smiles_col" disabled><option value="">Choose a file first</option></select></div>
+       <div class="field"><label for="value-col">Activity value column</label><select id="value-col" name="value_col" disabled><option value="">Choose a file first</option></select></div>
+      </div>
+      <div id="chembl-fields" hidden>
+       <div class="field"><label for="chembl-target">ChEMBL target ID</label><input id="chembl-target" name="chembl_target" class="mono" maxlength="20" placeholder="CHEMBL203" autocomplete="off"></div>
+       <div class="field"><label for="activity-type">Activity type</label><select id="activity-type" name="activity_type"><option>IC50</option><option>Ki</option><option>Kd</option><option>EC50</option></select></div>
+      </div>
+     </fieldset>
+     <fieldset class="bare mt8"><legend><b>2. Values and model</b></legend>
+      <div class="field"><label for="unit">Unit of the value</label><select id="unit" name="value_unit"><option value="nM">nM</option><option value="uM">uM</option><option value="raw">raw (already on the scale to model)</option></select></div>
+      <div class="checks"><label for="logt"><input id="logt" name="log_transform" type="checkbox" checked> Log transform: model -log10 of the molar value (for nM or uM data)</label></div>
+      <div class="field mt8"><label for="preset">Preset</label><select id="preset" name="preset"><option value="fast">Fast (quicker, simpler search)</option><option value="standard" selected>Standard (slower, wider search)</option></select></div>
+      <div class="field"><label for="split">Train and test split</label><select id="split" name="split"><option value="scaffold" selected>Scaffold (test set has different ring systems)</option><option value="cluster">Cluster (test set from different similarity clusters)</option></select></div>
+     </fieldset>
+     <p class="mt8"><button class="btn primary" type="submit" id="create">Create job</button></p>
+     <p class="legend" id="form-msg" role="status" aria-live="polite"></p>
+     <p class="legend" id="form-error" role="alert" data-kind="error"></p>
+    </form>
+   </div>
+   <div>
+    <h2 id="jobs-h" tabindex="-1">Your jobs</h2>
+    <div id="jobs" aria-live="polite"></div>
+   </div>
+  </div>
+  <div class="panel one" id="detail-panel" hidden>
+   <div>
+    <h2 id="detail-h" tabindex="-1">Job</h2>
+    <p id="job-status" role="status" aria-live="polite" class="mono"></p>
+    <div id="job-result"></div>
+    <p class="mt8"><button class="btn" type="button" id="delete-job">Delete this job</button></p>
+   </div>
+  </div>
+  <div class="panel one" id="predict-panel" hidden>
+   <div>
+    <h2 id="predict-h">Predict new compounds</h2>
+    <p class="legend" id="predict-note">Up to <span id="lim-smiles"></span> SMILES, one per line. Each prediction comes with an interval and a check of whether the compound resembles the training set.</p>
+    <form id="predict-form" method="post" action="#js-required" novalidate aria-labelledby="predict-h">
+     <div class="field"><label for="smiles-in">SMILES, one per line</label><textarea id="smiles-in" name="smiles" spellcheck="false" autocomplete="off" aria-describedby="predict-note"></textarea></div>
+     <p><button class="btn primary" type="submit" id="predict-btn">Predict</button></p>
+     <p class="legend" id="predict-msg" role="status" aria-live="polite"></p>
+    </form>
+    <div id="predict-out"></div>
+   </div>
+  </div>
+ </div>
+</main>
+<script type="module" src="js/qsar.js"></script>
+</body>
+</html>
