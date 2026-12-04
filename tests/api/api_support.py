@@ -36,7 +36,7 @@ class FakeRegistry:
             units=c["units"],
             datasets=[
                 {
-                    "name": "test",
+                    "name": "Test data",
                     "url": "https://example.invalid",
                     "license": "test",
                     "size": 1,
