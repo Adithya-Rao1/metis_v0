@@ -1,5 +1,8 @@
 // Home page: spinning 1M17 EGFR + erlotinib complex. Pauses when the tab is hidden; no spin under reduced motion.
 import { webglAvailable } from "./viewer.js";
+import { addSiteNotices } from "./site_notices.js";
+
+addSiteNotices({ compact: true });
 
 const box = document.getElementById("mol3d");
 const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
