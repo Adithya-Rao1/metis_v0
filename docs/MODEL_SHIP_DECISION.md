@@ -28,3 +28,28 @@ Notes:
 - A model is shipped by publishing its bundle (ml.registry.publish.publish) into the registry. Publish only the three
   endpoints above for the preview.
 - CYP endpoints and AqSolDB remain blocked by the licence gate.
+
+## The preview registry (built 2026-12-04)
+
+The training registry on the Lambda box (`~/metis-v1-storage/train`, `manifest.json` with all seven endpoints) is never
+served. The preview registry holds only the three shipped endpoints and is built from it by
+`scripts/build_preview_registry.py` (it copies the three bundles, re-hashes each one's weights against the manifest, and
+replaces the destination only if everything matches):
+
+```
+python scripts/build_preview_registry.py --src ~/metis-v1-storage/train --dst ~/metis-v1-storage/registry_preview
+```
+
+Result on Lambda: `~/metis-v1-storage/registry_preview/` (79 MB: `manifest.json` and `artifacts/{logd,ksol,mppb}_oadmet/v1`,
+20 members each). Checked there with the training Python environment, CPU only:
+
+- the three weight hashes match the manifest, and `FileModelRegistry.list_models()` lists exactly the three endpoints;
+- a 20-member prediction for aspirin ran for each endpoint (LogD -3.87 with interval -4.98 to -2.76; KSOL 2.78 with interval 1.07 to 4.48 in the model's log10 units; MPPB 1.63 with interval 0.27 to 2.99), taking about 2 s per compound after the model load. These values are only a sanity check that the models load and answer in a plausible range, not a validation.
+
+Not checked: the same load inside the Docker image (the image has never been built; the torch and chemprop pins are not
+known to match the training environment, `IMAGE_AND_CI.md` section 7), and the database rows (`ml.registry.sync_db`
+writes them at deploy time).
+
+**To put them in the image:** copy `manifest.json` and `artifacts/` from the preview registry into `ml/registry/` of the
+release checkout before `docker compose build` (`ml/registry/artifacts/` is git-ignored on purpose: the weights are not
+committed, and `.dockerignore` does not exclude `ml/`). The training registry must never be copied there.
