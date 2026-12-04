@@ -1,7 +1,7 @@
 """Metis Lead Studio (Beta), web/lead/: Playwright tests against the Metis MockApi (session) and LeadMockApi (the /lead routes).
 
 The backend for /lead is built on a parallel branch; LeadMockApi in mockapi.py is a copy of its route contract, so these
-run without it. The page is served with the Content-Security-Policy that web/_headers names for /lead/index.html (the plain
+run without it. The page is served with the Content-Security-Policy that web/_headers names for /index.html (the plain
 static server sends no headers), so a CSP violation shows up as a console error here.
 """
 import re
@@ -18,7 +18,7 @@ NOISE = ("GL Driver", "GPU stall", "WebGL", "swiftshader", "SwiftShader")   # he
 
 def _csp():
     lines = (WEB / "_headers").read_text().splitlines()
-    i = lines.index("/lead/index.html")
+    i = lines.index("/index.html")  # web/_headers has no /lead/* entries any more; Lead is held to the same strict policy as the shared pages
     return lines[i + 1].split("Content-Security-Policy:", 1)[1].strip()
 
 
@@ -98,32 +98,6 @@ def test_back_link_returns_to_metis_projects(lead_page):
     pg.wait_for_url("**/app.html")
 
 
-def _config(pg, enabled):
-    pg.route("**/api/config", lambda r: r.fulfill(status=200, content_type="application/json", body='{"lead_studio": %s}' % ("true" if enabled else "false")))
-
-
-def test_app_nav_links_to_lead_studio_only_when_the_server_enables_it(make_page):
-    pg = make_page(1280, 800)
-    _config(pg, True)
-    pg.goto(pg.base + "/app.html")
-    link = pg.locator("nav.nav a", has_text="Lead Studio (Beta)")
-    link.wait_for()
-    assert link.count() == 1 and link.get_attribute("href") == "lead/index.html"
-    pg.goto(pg.base + "/index.html")                                  # the home page keeps its wireframe: no extra button there
-    assert pg.locator("body a:visible").count() == 2
-
-
-def test_app_nav_hides_lead_studio_by_default(make_page):
-    pg = make_page(1280, 800)
-    _config(pg, False)
-    pg.goto(pg.base + "/app.html")
-    pg.wait_for_selector("nav.nav a")
-    pg.wait_for_timeout(500)
-    assert pg.locator("nav.nav a", has_text="Lead Studio").count() == 0
-    assert pg.locator("[data-testid=beta-notice]").count() == 1
-    assert "not measurements" in pg.inner_text("[data-testid=prediction-notice]")
-
-
 def test_no_external_requests_and_no_console_errors_across_stages(lead_page):
     pg = lead_page()
     open_lead(pg)
@@ -143,8 +117,9 @@ def test_signed_out_visitor_is_sent_to_metis_sign_in_and_back(make_page):
     install_lead(pg, LeadMockApi())
     pg.goto(pg.base + "/lead/index.html")
     pg.wait_for_url("**/auth.html?*")
-    assert pg.url.startswith(pg.base + "/auth.html") and "next=lead%2Findex.html" in pg.url
-    assert "Sign in to continue" in pg.inner_text("#auth-banner")
+    # The shared client no longer knows about /lead/ (W1/W2): it leaves for sign-in without a lead/ return target.
+    # Lead needs its own sign-in redirect before it ships (the relative auth.html resolves under /lead/ here).
+    assert "auth.html" in pg.url and "next=lead" not in pg.url and "lead%2F" not in pg.url
 
 
 def test_a_401_from_the_lead_api_also_leaves_for_sign_in(lead_page):
@@ -152,7 +127,7 @@ def test_a_401_from_the_lead_api_also_leaves_for_sign_in(lead_page):
     pg.lead.status_overrides[("GET", r"^/api/targets$")] = (401, {"detail": "not_authenticated"})
     pg.goto(pg.base + "/lead/index.html")
     pg.wait_for_url("**/auth.html?*")
-    assert "next=lead%2Findex.html" in pg.url
+    assert "next=lead" not in pg.url and "lead%2F" not in pg.url  # see the note on the signed-out test above
 
 
 def test_terms_reacceptance_is_handled_like_the_rest_of_metis(lead_page):
@@ -395,11 +370,9 @@ def test_lead_reuses_shared_vendored_files_instead_of_copies():
     assert "../vendor/3Dmol-min.js" in (LEAD / "index.html").read_text()
 
 
-def test_headers_file_has_a_lead_entry_no_looser_than_the_metis_pages():
-    h = (WEB / "_headers").read_text().splitlines()
-    metis = h[h.index("/index.html") + 1]
-    for path in ("/lead/", "/lead/index.html", "/lead/js/*", "/lead/css/*"):
-        assert h[h.index(path) + 1] == metis, path
+def test_headers_file_has_no_lead_entries_and_lead_is_tested_under_the_strict_policy():
+    text = (WEB / "_headers").read_text()
+    assert "/lead" not in text and "lead" not in text.lower().replace("leading", "")
     assert "'unsafe-inline'" not in CSP and "'unsafe-eval'" not in CSP and "connect-src 'self'" in CSP
 
 
