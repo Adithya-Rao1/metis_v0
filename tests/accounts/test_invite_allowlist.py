@@ -101,3 +101,74 @@ def test_responses_byte_identical_for_allowed_not_allowed_and_already_registered
     assert ("exists", "dup@example.test") in kinds
     assert not [1 for _, e in kinds if e == "out@example.test"]
     assert count(su, "SELECT count(*) FROM app_user") == 2  # dup + in only
+
+
+def test_file_bom_comments_cap_and_non_utf8(tmp_path, caplog):
+    f = tmp_path / "invites.txt"
+    f.write_bytes(
+        "﻿# invited by carol@x.com\nFirst@Example.test  # vouched by dave@y.org\n"
+        "second@example.test;third@example.test\n#fourth@example.test\n".encode()
+    )
+    cfg = AccountsConfig(invite_allowlist_file=str(f))
+    assert invite_entries(cfg) == {"first@example.test", "second@example.test", "third@example.test"}
+    assert not signup_allowed(cfg, "carol@x.com") and not signup_allowed(cfg, "dave@y.org")
+
+    bad = tmp_path / "bad.txt"
+    bad.write_bytes(b"ok@example.test\n\xff\xfe\x00 broken")
+    with caplog.at_level("WARNING", logger="metis.accounts"):
+        assert invite_entries(AccountsConfig(invite_allowlist_file=str(bad))) == frozenset()
+    lines = [r.getMessage() for r in caplog.records if "allowlist" in r.getMessage()]
+    assert len(lines) == 1 and "@" not in lines[0]
+
+    big = tmp_path / "big.txt"
+    big.write_text("a@example.test\n" + "# pad\n" * 200_000)
+    assert big.stat().st_size > 1_000_000
+    assert invite_entries(AccountsConfig(invite_allowlist_file=str(big))) == frozenset()
+
+
+def test_file_is_cached_by_mtime_and_reparsed_on_change(tmp_path, monkeypatch):
+    import backend.accounts.config as C
+
+    f = tmp_path / "invites.txt"
+    f.write_text("a@example.test\n")
+    cfg = AccountsConfig(invite_allowlist_file=str(f))
+    calls = []
+    real = C._parse_invites
+    monkeypatch.setattr(C, "_parse_invites", lambda raw: calls.append(raw) or real(raw))
+    assert invite_entries(cfg) == {"a@example.test"}
+    n = len(calls)
+    assert invite_entries(cfg) == {"a@example.test"} and len(calls) == n + 1  # only the (empty) inline part
+    f.write_text("a@example.test\nbb@example.test\n")
+    assert invite_entries(cfg) == {"a@example.test", "bb@example.test"}
+
+
+def test_create_app_refuses_an_invalid_signup_mode_or_rate_limit(monkeypatch):
+    from pydantic import ValidationError
+
+    from backend.main import create_app
+
+    monkeypatch.setenv("METIS_SIGNUP_MODE", "wide-open")
+    with pytest.raises(ValidationError):
+        create_app()
+    monkeypatch.delenv("METIS_SIGNUP_MODE")
+    monkeypatch.setenv("METIS_ACCOUNTS_RL_LOGIN_IP", "[0,300]")
+    with pytest.raises(ValidationError):
+        create_app()
+    monkeypatch.delenv("METIS_ACCOUNTS_RL_LOGIN_IP")
+    monkeypatch.setenv("METIS_SIGNUP_MODE", "open")
+    app = create_app()
+    assert app.state.accounts_config.signup_mode == "open"
+
+
+def test_lead_studio_flag_default_off_and_single_parser(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.core.settings import Settings, lead_studio_enabled
+    from backend.main import create_app
+
+    assert not hasattr(Settings(_env_file=None), "enable_lead_studio")
+    monkeypatch.delenv("METIS_ENABLE_LEAD_STUDIO", raising=False)
+    assert lead_studio_enabled() is False
+    c = TestClient(create_app())
+    assert c.get("/config").json() == {"lead_studio": False}
+    assert c.get("/lead/anything").status_code == 404

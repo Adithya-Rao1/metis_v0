@@ -519,7 +519,7 @@ class TestOperationsDocMatchesCode:
             a.reset_ttl_s,
             a.cookie_secure,
             a.trust_proxy,
-        ) == ("2026-01", 3600, 12, 24, 3600, True, False)
+        ) == ("2026-01", 36000, 12, 24, 3600, True, False)
         assert (s.log_level, s.db_pool_size, s.db_statement_timeout_ms, s.object_store_bucket) == (
             "INFO",
             5,
@@ -528,6 +528,7 @@ class TestOperationsDocMatchesCode:
         )
         for needle in (
             "`2026-01`",
+            "`36000`",
             "`3600`",
             "`12`",
             "`24`",
@@ -624,7 +625,7 @@ class TestOperationsDocMatchesCode:
             )
             assert (
                 set(claims) == {"sub", "jti", "iat", "exp", "iss", "pwv"}
-                and claims["exp"] - claims["iat"] == 3600
+                and claims["exp"] - claims["iat"] == 36000
             )
             hs = {h.split("=", 1)[0]: h.lower() for h in r.headers.get_list("set-cookie")}
             s, x = hs[COOKIE_SESSION], hs[COOKIE_CSRF]
@@ -632,7 +633,7 @@ class TestOperationsDocMatchesCode:
                 "httponly" in s
                 and "secure" in s
                 and "samesite=lax" in s
-                and "max-age=3600" in s
+                and "max-age=36000" in s
                 and "domain" not in s
                 and "domain" not in x
             )

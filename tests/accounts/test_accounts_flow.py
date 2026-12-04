@@ -207,9 +207,9 @@ def test_login_cookie_flags_and_session(client):
     sc = [v for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith(COOKIE_SESSION)][
         0
     ].lower()
-    assert "httponly" in sc and "secure" in sc and "samesite=lax" in sc and "max-age=3600" in sc
+    assert "httponly" in sc and "secure" in sc and "samesite=lax" in sc and "max-age=36000" in sc
     claims = jwt.decode(client.http.cookies[COOKIE_SESSION], jwt_key(), algorithms=["HS256"], issuer="metis")
-    assert claims["jti"] and claims["exp"] - claims["iat"] == 3600
+    assert claims["jti"] and claims["exp"] - claims["iat"] == 36000
     assert client.get("/_whoami").status_code == 200
 
 

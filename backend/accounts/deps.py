@@ -32,6 +32,7 @@ _lock = threading.Lock()
 
 
 def get_config(request: Request) -> AccountsConfig:
+    """The config built once in create_app(); a bare app (tests) builds it on first use."""
     cfg = getattr(request.app.state, "accounts_config", None)
     if cfg is None:
         with _lock:
