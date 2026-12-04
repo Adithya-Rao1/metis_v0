@@ -1,19 +1,12 @@
 // Shared page chrome: app bar, disclaimer footer, loading/empty/error states. Builds DOM with textContent only:
 // server data never goes through innerHTML (tests/web/test_static.py enforces it).
-import { DISCLAIMER } from "./legal_text.js";
-import { BETA_NOTICE, PREDICTION_NOTICE } from "./notices.js";
+import { PREDICTION_NOTICE } from "./notices.js";
+import { betaBanner, legalFooter } from "./site_notices.js";
 import { api, describeError } from "./api.js";
 
 const NAV = [
-  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Docking prep"], ["mdprep.html", "MD prep"], ["lead/index.html", "Lead Studio (Beta)"], ["account.html", "Account"],
+  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Docking prep"], ["mdprep.html", "MD prep"], ["account.html", "Account"],
 ];
-const LEAD_HREF = "lead/index.html"; // shown only when the server reports Lead Studio as enabled (GET /api/config)
-
-// Ask the server which optional features are on. Any failure means "off", the conservative default for the preview.
-export async function leadStudioEnabled() {
-  try { return (await api("GET", "/config")).lead_studio === true; } catch (e) { return false; }
-}
-
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -30,7 +23,7 @@ export function el(tag, attrs = {}, ...kids) {
 export function renderChrome({ current, crumb, user = null }) {
   const skip = el("a", { class: "skip", href: "#main", text: "Skip to content" });
   const nav = el("nav", { class: "nav", "aria-label": "Main" },
-    NAV.filter(([href]) => href !== LEAD_HREF).map(([href, label]) => el("a", { href, text: label, ...(href === current ? { "aria-current": "page" } : {}) })));
+    NAV.map(([href, label]) => el("a", { href, text: label, ...(href === current ? { "aria-current": "page" } : {}) })));
   const bar = el("header", { class: "appbar" },
     el("a", { class: "brand", href: "index.html", text: "Metis" }),
     el("span", { class: "crumb", text: crumb || "" }), el("span", { class: "sp" }), nav);
@@ -41,22 +34,8 @@ export function renderChrome({ current, crumb, user = null }) {
         location.replace("auth.html");
       } }));
   }
-  const beta = el("div", { class: "beta-notice", role: "note", "data-testid": "beta-notice", text: BETA_NOTICE });
-  document.body.prepend(skip, beta, bar);
-  leadStudioEnabled().then((on) => {
-    if (!on) return;
-    const [href, label] = NAV.find(([h]) => h === LEAD_HREF);
-    const link = el("a", { href, text: label });
-    const account = nav.querySelector('a[href="account.html"]');
-    if (account) account.before(link); else nav.append(link);
-  });
-  const foot = el("footer", { class: "site-foot" },
-    el("p", { class: "disclaimer", "data-testid": "disclaimer", text: DISCLAIMER }),
-    el("span", {}, "Predictions are model estimates, not measurements. ",
-      el("a", { href: "legal/disclaimer.html", text: "Disclaimer (draft)" }), " | ",
-      el("a", { href: "legal/terms.html", text: "Terms (draft)" }), " | ",
-      el("a", { href: "legal/privacy.html", text: "Privacy (draft)" })));
-  document.body.append(foot);
+  document.body.prepend(skip, betaBanner(), bar);
+  document.body.append(legalFooter());
   if (document.body.dataset.predictions !== undefined) {
     const host = document.querySelector("main") || document.body;
     host.append(el("p", { class: "disclaimer prediction-notice", "data-testid": "prediction-notice", text: PREDICTION_NOTICE }));
@@ -88,11 +67,22 @@ export function say(node, message, kind = "ok") {
   node.dataset.kind = kind;
 }
 
-export function showFieldErrors(form, fields) {
+// Marks each named input invalid (aria-invalid) and ties its message to it (aria-describedby, keeping any hint it already had).
+// alert: false when the caller moves focus to the field, which then reads the message itself (avoids a double announcement).
+export function showFieldErrors(form, fields, { alert = true } = {}) {
   form.querySelectorAll(".field-error").forEach((n) => n.remove());
+  form.querySelectorAll("[aria-invalid]").forEach((i) => {
+    i.removeAttribute("aria-invalid");
+    if (i.dataset.baseDesc) i.setAttribute("aria-describedby", i.dataset.baseDesc); else i.removeAttribute("aria-describedby");
+  });
   for (const [name, msg] of Object.entries(fields || {})) {
     const input = form.querySelector(`[name="${CSS.escape(name)}"]`);
-    if (input) input.after(el("span", { class: "field-error", role: "alert", text: msg }));
+    if (!input) continue;
+    if (input.dataset.baseDesc === undefined) input.dataset.baseDesc = input.getAttribute("aria-describedby") || "";
+    const id = `${form.id || "form"}-${name}-error`;
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", [input.dataset.baseDesc, id].filter(Boolean).join(" "));
+    input.after(el("span", { class: "field-error", id, role: alert ? "alert" : false, text: msg }));
   }
 }
 

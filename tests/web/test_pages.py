@@ -31,11 +31,11 @@ def test_home_layout_1440x900(make_page):
     mx, my = center(mol)
     assert mx > 720 and my < 450 and mol["width"] >= 450 and mol["x"] + mol["width"] <= 1440   # large, top-right
     cx, cy = center(cta)
-    assert abs(cx - 720) < 2 and cy > 800                                               # bottom-center
+    assert abs(cx - 720) < 2 and cy > 780                                               # bottom-center
     assert word["x"] + word["width"] < mol["x"]                                         # no overlap
     # nothing else on the page
     visible = pg.evaluate("[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0 && !e.closest('#mol3d') && !['SCRIPT','STYLE'].includes(e.tagName)).map(e=>e.tagName)")
-    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A"])
+    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "DIV", "FOOTER", "SPAN", "A", "A", "A"])  # + beta banner and compact legal footer
     assert pg.locator("#cta").inner_text().strip() == "Sign up / Log in"
     assert pg.locator("h1").inner_text() == "Metis"
     assert "IBM Plex Sans" in pg.evaluate("getComputedStyle(document.querySelector('.word')).fontFamily")
@@ -173,6 +173,10 @@ def test_signup_sends_terms_version_and_csrf_header(make_page):
     assert req.value.post_data_json == {"email": "new@example.org", "password": "a long enough passphrase", "accepted_terms_version": "2026-01"}
     assert req.value.headers["x-csrf-token"] == "testtoken"
     pg.wait_for_function("() => document.getElementById('signup-msg').textContent.includes('Check your email')")
+    # truthful for a visitor who is not invited: the server answers the same either way, so the page must not claim a mail was sent
+    msg = pg.inner_text("#signup-msg")
+    assert msg.startswith("If this address is on the invite list, we have sent a verification link.") and "adithya_rao@outlook.com" in msg
+    assert "We sent a verification link" not in msg
 
 
 def test_auth_error_messages_are_plain_language(make_page):
@@ -216,18 +220,21 @@ def test_verify_and_reset_links_consume_tokens_and_leave_the_url(make_page):
     assert "verify=" not in pg.url
     assert not [c for c in api.calls if c[1] == "/auth/verify"]  # nothing is spent until the owner types the password
     pg.fill("#vf-pass", "the password I chose")
+    pg.fill("#vf-pass2", "the password I chose")
     pg.click("#verify-submit")
     pg.wait_for_function("() => document.getElementById('verify-msg').textContent.includes('is verified')")
     assert [c for c in api.calls if c[1] == "/auth/verify"][0][2] == {"token": "t" * 40, "password": "the password I chose"}
     assert pg.input_value("#vf-pass") == ""
     pg.goto(pg.base + "/auth.html?reset=" + "r" * 40)
     pg.fill("#rp-pass", "a brand new passphrase")
+    pg.fill("#rp-pass2", "a brand new passphrase")
     pg.click("#reset button[type=submit]")
     pg.wait_for_function("() => document.getElementById('reset-msg').textContent.includes('Password changed')")
     assert [c for c in api.calls if c[1] == "/auth/reset"][0][2] == {"token": "r" * 40, "password": "a brand new passphrase"}
     api.overrides[("POST", "/auth/verify")] = (400, {"detail": "invalid_or_expired_token"}, {})
     pg.goto(pg.base + "/auth.html?verify=" + "t" * 40)
     pg.fill("#vf-pass", "the password I chose")
+    pg.fill("#vf-pass2", "the password I chose")
     pg.click("#verify-submit")
     pg.wait_for_function("() => document.getElementById('verify-msg').textContent.includes('expired')")
     assert pg.locator("#verify-resend").count() == 1
@@ -243,6 +250,7 @@ def test_verify_page_requires_a_password_and_keeps_the_form_on_a_weak_one(make_p
     assert not [c for c in api.calls if c[1] == "/auth/verify"]
     api.overrides[("POST", "/auth/verify")] = (422, {"detail": "Password is too easy to guess"}, {})
     pg.fill("#vf-pass", "password1234")
+    pg.fill("#vf-pass2", "password1234")
     pg.click("#verify-submit")
     pg.wait_for_function("() => document.getElementById('verify-msg').dataset.kind === 'error'")
     assert pg.locator("#verify-submit").is_enabled() and pg.locator("#verify-resend").count() == 0  # token stays valid: retry allowed
@@ -438,7 +446,7 @@ def test_add_compounds_cap_ensemble_time_and_consent(make_page):
     assert pg.locator("#check .tag[data-kind=error]").count() == 6
     pg.fill("#smi", "CC(=O\nC1CC\nCC(=O)O")
     assert pg.locator("#check .tag[data-kind=error]").count() == 2
-    assert "private by default" in pg.inner_text("[data-testid=consent-line]") and "opt in" in pg.inner_text("[data-testid=consent-line]")
+    assert "are private" in pg.inner_text("[data-testid=consent-line]") and "nothing you enter is shared or used to train" in pg.inner_text("[data-testid=consent-line]")
     pg.focus("#t-paste"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight")
     assert pg.get_attribute("#t-draw", "aria-selected") == "true"
 
@@ -566,18 +574,18 @@ def test_docking_prep_form_and_errors(make_page):
 
 
 # ---------------- account ----------------
-def test_account_consents_default_off_and_delete(make_page):
+def test_account_hides_unused_consents_and_hard_coded_tier_numbers(make_page):
     pg = make_page(1280, 800)
     pg.goto(pg.base + "/account.html")
-    pg.wait_for_selector("[data-consent]")
-    boxes = pg.locator("[data-consent]")
-    assert boxes.count() == 4
-    assert all(not boxes.nth(i).is_checked() for i in range(4))
-    assert "30 days" in pg.inner_text("main") and "Delete my account" in pg.inner_text("main")
-    assert "free" in pg.inner_text("[data-testid=acct-tier]") and "N = 10" in pg.inner_text("[data-testid=acct-cap]") and ".edu" in pg.inner_text("#edu-note")
-    pg.check("#consent-analytics")
-    pg.wait_for_function("() => document.getElementById('cons-msg').textContent.includes('is now on')")
-    assert [c for c in pg.api.calls if c[1] == "/consents" and c[0] == "POST"][-1][2] == {"scope": "analytics", "granted": True}
+    pg.wait_for_selector("[data-testid=acct-email]")
+    assert pg.locator("[data-consent], #consents, input[type=checkbox]").count() == 0       # nothing that nothing uses
+    body = pg.inner_text("main")
+    for word in ("Consents", "Usage analytics", "train or improve", "shared open dataset"):
+        assert word not in body, word
+    assert not [c for c in pg.api.calls if c[1] == "/consents"]                               # the page no longer talks to /consents
+    assert "30 days" in body and "Delete my account" in body
+    assert "free" in pg.inner_text("[data-testid=acct-tier]") and ".edu" in pg.inner_text("#edu-note")
+    assert "N = " not in body and "Compounds per project" not in body                         # tier numbers are not hard-coded here
     pg.click("#del-all")
     assert pg.locator("#cd-ok").is_disabled()
     pg.fill("#cd-typed", "DELETE")

@@ -8,20 +8,16 @@
 </head>
 <body>
 <main>
- <div class="screen-head"><h1>Account, data and consents</h1>
-  <p class="muted">Nothing is shared or used to train any model unless you turn it on here. Every consent starts off and can be revoked at any time.</p></div>
+ <div class="screen-head"><h1>Account and data</h1>
+  <p class="muted">In this preview nothing you enter is shared or used to train any model, and no analytics are collected.</p></div>
  <div id="page-state"></div>
  <div class="frame" id="acct-frame" hidden>
   <div class="report">
     <section aria-labelledby="a-acct"><h2 id="a-acct">Account</h2>
       <div class="kv"><span>Email</span><span data-testid="acct-email" id="acct-email"></span>
         <span>Account type</span><span data-testid="acct-tier" id="acct-tier"></span>
-        <span>Ensemble sizes</span><span id="acct-cap" data-testid="acct-cap"></span>
-        <span>Compounds per project</span><span>10</span></div>
-      <p class="legend" id="edu-note">A verified .edu email address upgrades the account to the edu tier (ensemble sizes up to N = 20). The upgrade is applied automatically when the email is verified; there is nothing to request here.</p></section>
-    <section aria-labelledby="a-cons"><h2 id="a-cons">Consents</h2>
-      <fieldset class="checks bare" id="consents"><legend class="legend">All consents are off by default.</legend></fieldset>
-      <p class="legend" id="cons-msg" role="status" aria-live="polite"></p></section>
+        </div>
+      <p class="legend" id="edu-note">A verified .edu email address upgrades the account to the edu tier, which allows larger ensemble sizes. The upgrade is applied automatically when the email is verified; there is nothing to request here. The sizes your account can use are shown when you add compounds.</p></section>
     <section aria-labelledby="a-data"><h2 id="a-data">Your data</h2>
       <p>Download everything stored for your account as one JSON file.</p>
       <p><button class="btn" type="button" id="export-data">Download my data (JSON)</button></p>

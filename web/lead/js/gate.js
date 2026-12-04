@@ -1,6 +1,11 @@
 // Lead Studio is off in the preview. The page only starts when the server reports it as enabled (GET /api/config);
 // otherwise it shows a plain "not available" message and loads none of the studio's scripts. Any failure means off.
-import { leadStudioEnabled } from "../../js/chrome.js";
+import { api } from "../../js/api.js";
+
+// Moved here from the shared chrome: only Lead Studio asks the server whether it is on.
+async function leadStudioEnabled() {
+  try { return (await api("GET", "/config")).lead_studio === true; } catch (e) { return false; }
+}
 
 const MODULES = ["./main.js", "./boot.js", "./library/library.js", "./stopsave.js", "./adapt/adapt.js"];
 

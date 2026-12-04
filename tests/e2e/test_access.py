@@ -338,6 +338,7 @@ def test_verification_resend_and_password_reset_flow(make_page, stack):
     assert len([1 for k, e, _ in stack.mailer.outbox if k == "verify" and e == email]) == n + 1
     pg.goto(f"{pg.base}/auth.html?verify={stack.token('verify', email)}")
     pg.fill("#vf-pass", PW)
+    pg.fill("#vf-pass2", PW)
     pg.click("#verify-submit")
     pg.wait_for_function("() => document.getElementById('verify-msg').textContent.includes('is verified')")
     # forgot -> emailed link -> new password -> old password no longer works
@@ -348,6 +349,7 @@ def test_verification_resend_and_password_reset_flow(make_page, stack):
     pg.goto(f"{pg.base}/auth.html?reset={stack.token('reset', email)}")
     new_pw = "another long passphrase 42"
     pg.fill("#rp-pass", new_pw)
+    pg.fill("#rp-pass2", new_pw)
     pg.click("#reset button[type=submit]")
     pg.wait_for_function(
         "() => document.getElementById('reset-msg').textContent.includes('Password changed')"

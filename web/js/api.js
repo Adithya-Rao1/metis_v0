@@ -40,7 +40,7 @@ async function parse(resp) {
   return null;
 }
 
-// `base` (default "/api") lets a sibling app on the same origin, Lead Studio under "/api/lead", reuse this client (CSRF, retry, errors).
+// `base` (default "/api") lets a sibling app on the same origin reuse this client (CSRF, retry, errors).
 // api("POST", "/projects", { json: {...} }) -> parsed JSON; { body: file } sends a File/Blob as the raw request body. { blob: true } returns the response body as a Blob
 // (downloads); { text: true } returns text. Throws ApiError for every non-2xx answer.
 export async function api(method, path, opts = {}) {
@@ -141,20 +141,18 @@ export function formatWait(seconds) {
 }
 
 // Where an unauthenticated visitor goes. Only same-site page names are ever allowed as `next`.
-const NEXT_OK = /^(lead\/)?[a-z_]+\.html(\?[A-Za-z0-9=&_.-]*)?$/;
+const NEXT_OK = /^[a-z_]+\.html(\?[A-Za-z0-9=&_.-]*)?$/;
 export function safeNext(v) { return v && NEXT_OK.test(v) ? v : "app.html"; }
 
-// Pages under /lead/ (Lead Studio) live one level down: `next` is "lead/index.html" and auth.html is "../auth.html".
-const inLead = () => /\/lead\/[^/]*$/.test(location.pathname);
 function signInUrl(next, reason) {
   const q = new URLSearchParams({ next });
   if (reason) q.set("why", reason);
-  return `${inLead() ? "../" : ""}auth.html?${q}`;
+  return `auth.html?${q}`;
 }
 
 export function redirectToSignIn(reason) {
   const file = location.pathname.split("/").pop();
-  const here = (inLead() ? `lead/${file || "index.html"}` : file) + location.search;
+  const here = file + location.search;
   location.replace(signInUrl(safeNext(here), reason));
 }
 

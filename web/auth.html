@@ -17,6 +17,8 @@
     <button class="tab" role="tab" id="tab-login" aria-controls="p-login" aria-selected="false" tabindex="-1" type="button">Log in</button>
   </div>
   <section id="p-signup" class="pt12" role="tabpanel" aria-labelledby="tab-signup">
+    <p class="note-box" id="invite-only" data-testid="invite-only">Metis is an invite-only beta: only addresses on the invite list can create an account.
+      To ask for an invitation, write to <a href="mailto:adithya_rao@outlook.com" id="contact-mail">adithya_rao@outlook.com</a>.</p>
     <form id="signup" method="post" action="#js-required" novalidate>
       <div class="field"><label for="su-email">Email</label><input id="su-email" name="email" type="email" autocomplete="email" required>
         <span class="legend">A verification email is required before any data is stored. A .edu address unlocks the larger ensemble sizes after verification.</span></div>
@@ -30,7 +32,8 @@
         <a href="legal/terms.html" target="_blank" rel="noopener">Terms of Service (draft)</a>,
         <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy Policy (draft)</a>,
         <a href="legal/disclaimer.html" target="_blank" rel="noopener">Disclaimer (draft)</a>.</p>
-      <button class="btn primary" id="signup-submit" type="submit" disabled>Create account</button>
+      <button class="btn primary" id="signup-submit" type="submit" disabled aria-describedby="signup-hint">Create account</button>
+      <p id="signup-hint" class="legend mt8" data-testid="signup-hint">The button is off until you tick the box above.</p>
       <p id="signup-msg" class="legend mt8" role="status" aria-live="polite"></p>
     </form>
   </section>
@@ -64,8 +67,9 @@
   <section id="p-reset" class="pt12" hidden aria-labelledby="reset-h">
     <h2 id="reset-h">Choose a new password</h2>
     <form id="reset" method="post" action="#js-required" novalidate>
-      <div class="field"><label for="rp-pass">New password</label><input id="rp-pass" name="password" type="password" autocomplete="new-password" minlength="12" required>
-        <span class="legend">At least 12 characters. Resetting signs you out everywhere.</span></div>
+      <div class="field"><label for="rp-pass">New password</label><input id="rp-pass" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="rp-hint">
+        <span class="legend" id="rp-hint">At least 12 characters. Resetting signs you out everywhere.</span></div>
+      <div class="field"><label for="rp-pass2">Confirm new password</label><input id="rp-pass2" name="confirm" type="password" autocomplete="new-password" minlength="12" required></div>
       <button class="btn primary" type="submit">Set new password</button>
       <p id="reset-msg" class="legend mt8" role="status" aria-live="polite"></p>
     </form>
@@ -73,8 +77,9 @@
   <section id="p-verify" class="pt12" hidden aria-labelledby="verify-h">
     <h2 id="verify-h">Email verification</h2>
     <form id="verify" method="post" action="#js-required" novalidate>
-      <div class="field"><label for="vf-pass">Confirm your password</label><input id="vf-pass" name="password" type="password" autocomplete="current-password" minlength="12" required>
-        <span class="legend">Type the password you chose when you signed up. It becomes the password of this account, so nobody who registered this address earlier keeps theirs.</span></div>
+      <div class="field"><label for="vf-pass">Your password</label><input id="vf-pass" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="vf-hint">
+        <span class="legend" id="vf-hint">Type the password you chose when you signed up. It becomes the password of this account, so nobody who registered this address earlier keeps theirs.</span></div>
+      <div class="field"><label for="vf-pass2">Confirm your password</label><input id="vf-pass2" name="confirm" type="password" autocomplete="new-password" minlength="12" required></div>
       <button class="btn primary" id="verify-submit" type="submit">Verify email</button>
       <p id="verify-msg" class="legend mt8" role="status" aria-live="polite">Enter your password to finish verifying your email.</p>
     </form>
@@ -92,7 +97,8 @@
         <a href="legal/terms.html" target="_blank" rel="noopener">Terms of Service (draft)</a>,
         <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy Policy (draft)</a>,
         <a href="legal/disclaimer.html" target="_blank" rel="noopener">Disclaimer (draft)</a>.</p>
-      <button class="btn primary" id="reaccept-submit" type="submit" disabled>Accept and continue</button>
+      <button class="btn primary" id="reaccept-submit" type="submit" disabled aria-describedby="reaccept-hint">Accept and continue</button>
+      <p id="reaccept-hint" class="legend mt8">The button is off until you tick the box above.</p>
       <p id="reaccept-msg" class="legend mt8" role="status" aria-live="polite"></p>
     </form>
   </section>

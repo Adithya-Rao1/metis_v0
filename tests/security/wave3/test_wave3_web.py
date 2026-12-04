@@ -470,6 +470,7 @@ def test_emailed_tokens_leave_the_url_and_never_travel_in_a_url_or_referer(hpage
     )  # Referrer-Policy: no-referrer is in force
     if key == "reset":
         pg.fill("#rp-pass", "correct horse battery staple")
+        pg.fill("#rp-pass2", "correct horse battery staple")
         pg.click("#reset button[type=submit]")
         pg.wait_for_timeout(300)
         bodies = [b for m, p, b in api.calls if m == "POST" and p == "/auth/reset" and b]

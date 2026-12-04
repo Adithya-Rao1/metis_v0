@@ -1,43 +1,17 @@
-// Account: tier and caps, consents (GET/POST /consents), data export (GET /account/data), account deletion (DELETE /account/data).
-import { el, renderChrome, say, showError, showLoading, confirmDialog } from "./chrome.js";
-import { api, authed, describeError, get, post, del, requireSession, saveBlob } from "./api.js";
+// Account: email and type, data export (GET /account/data), account deletion (DELETE /account/data).
+import { el, renderChrome, say, confirmDialog } from "./chrome.js";
+import { api, authed, describeError, del, requireSession, saveBlob } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 const user = await requireSession();
-renderChrome({ current: "account.html", crumb: "Account / Data and consents", user });
+renderChrome({ current: "account.html", crumb: "Account / Data", user });
 const page = $("page-state");
-const TIER_MAX_N = { free: 10, edu: 20, paid: 20 }; // mirrors backend/schemas/contracts.py
-const CONSENTS = [
-  ["train_models", "Use my compounds and measurements to train or improve Metis models", "Off means your data never enters training sets."],
-  ["share_dataset", "Include my data, de-identified, in a shared open dataset", "Off means nothing you enter is shared with other users or published."],
-  ["analytics", "Allow usage analytics", "Off means no analytics are collected."],
-  ["contact", "Contact me about Metis (product news, studies)", "Off means no contact beyond account email."],
-];
 
-async function load() {
-  showLoading(page, "Loading your account");
-  let state;
-  try { state = await authed(() => get("/consents")); } catch (e) { return showError(page, e, load); }
+function load() {
   page.replaceChildren();
   $("acct-frame").hidden = false;
   $("acct-email").textContent = user.email || "not available";
   $("acct-tier").textContent = `${user.tier}${user.email_verified ? ", email verified" : ""}`;
-  $("acct-cap").textContent = `up to N = ${TIER_MAX_N[user.tier] ?? 10}`;
-  const box = $("consents");
-  box.replaceChildren(box.firstElementChild);
-  for (const [scope, label, hint] of CONSENTS) {
-    box.append(el("label", {}, el("input", { type: "checkbox", id: `consent-${scope}`, "data-consent": scope, checked: !!state.consents[scope]?.granted,
-      onchange: async (ev) => {
-        const t = ev.target, want = t.checked, msg = $("cons-msg");
-        t.disabled = true;
-        try {
-          const res = await authed(() => post("/consents", { scope, granted: want }));
-          t.checked = !!res.consents[scope].granted;
-          say(msg, `"${label}" is now ${t.checked ? "on" : "off"}. The change is recorded with its time.`, "ok");
-        } catch (e) { t.checked = !want; say(msg, describeError(e).message, "error"); }
-        finally { t.disabled = false; }
-      } }), el("span", {}, label, el("br"), el("span", { class: "legend", text: hint }))));
-  }
 }
 
 $("export-data").addEventListener("click", async () => {
