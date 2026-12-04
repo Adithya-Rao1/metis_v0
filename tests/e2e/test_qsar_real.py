@@ -30,7 +30,7 @@ def test_upload_run_predict_and_delete_through_the_real_backend(make_page, stack
         "#csv-file",
         {"name": "ic50.csv", "mimeType": "text/csv", "buffer": csv_text(synthetic_rows()).encode()},
     )
-    pg.wait_for_function("document.getElementById('smiles-col').options.length > 1")
+    pg.wait_for_selector("#smiles-col option:nth-child(2)", state="attached")
     pg.select_option("#smiles-col", "SMILES")
     pg.select_option("#value-col", "IC50")
     pg.select_option("#unit", "nM")
@@ -42,9 +42,8 @@ def test_upload_run_predict_and_delete_through_the_real_backend(make_page, stack
     assert "baseline" in verdict
     assert pg.locator("#figures img").count() >= 1
     for img in pg.locator("#figures img").all():
-        assert img.evaluate(
-            "i => i.complete && i.naturalWidth > 0"
-        )  # the figure names match what the server serves
+        resp = pg.context.request.get(pg.base + "/" + img.get_attribute("src").lstrip("/"))
+        assert resp.status == 200 and resp.headers["content-type"] == "image/png"  # the names match what the server serves
     pg.fill("#smiles-in", "c1ccccc1O\nnot a smiles")
     pg.click("#predict-btn")
     pg.wait_for_selector("#pred-table tbody tr")
@@ -53,6 +52,4 @@ def test_upload_run_predict_and_delete_through_the_real_backend(make_page, stack
     assert rows.nth(1).get_attribute("data-domain") == "out"  # the unreadable one is marked, not hidden
     pg.click("#delete-job")
     pg.click("#cd-ok")
-    pg.wait_for_function(
-        "document.querySelectorAll('#jobs tbody tr').length === 0 || !document.getElementById('detail-panel') || document.getElementById('detail-panel').hidden"
-    )
+    pg.wait_for_selector("#detail-panel", state="hidden")
