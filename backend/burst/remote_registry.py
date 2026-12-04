@@ -1,0 +1,42 @@
+"""A ModelRegistry whose `predict` runs on the worker. Cards, the model list and time estimates still come from the local
+manifest (they need no weights), so the API host serves /models without the worker being up."""
+
+from __future__ import annotations
+
+from backend.schemas.interfaces import ModelCard, PredictionDetail
+
+from .client import BurstClient
+from .launcher import BurstError, Launcher
+
+
+class RemoteModelRegistry:
+    def __init__(self, local, client: BurstClient, launcher: Launcher) -> None:
+        self._local, self._client, self._launcher = local, client, launcher
+
+    def list_models(self) -> list[ModelCard]:
+        return self._local.list_models()
+
+    def model_card(self, endpoint: str) -> ModelCard:
+        return self._local.model_card(endpoint)
+
+    def time_estimate_seconds(self, endpoint: str, ensemble_n: int, n_compounds: int) -> float:
+        return self._local.time_estimate_seconds(endpoint, ensemble_n, n_compounds)
+
+    def predict(self, endpoint: str, canonical_smiles: str, ensemble_n: int) -> PredictionDetail:
+        from ml.registry.registry import NotTrained
+
+        try:
+            with self._launcher.lease():
+                try:
+                    raw = self._client.predict(endpoint, canonical_smiles, ensemble_n)
+                except BurstError as exc:
+                    if exc.code not in ("unavailable", "timeout"):
+                        raise
+                    raw = self._client.predict(
+                        endpoint, canonical_smiles, ensemble_n
+                    )  # inference is idempotent: retry once
+        except BurstError as exc:
+            if exc.code == "not_trained":
+                raise NotTrained(endpoint) from None
+            raise
+        return PredictionDetail.model_validate(raw)
