@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ml.train.ensemble import EnsemblePool
+from ml.train.ensemble import EnsemblePool, _hash_ints, member_seed, member_subset, scaffold_groups
 from ml.train.member import get_member_cls
 from ml.uncertainty.conformal import ConformalByN, IsotonicRecalibrator, N_VALUES, VennAbers
 from ml.uncertainty.similarity import SimilarityErrorModel, SimilarityIndex
@@ -152,6 +152,30 @@ def save_calibration(root: Path, conformal, class_cal, err_models, extra: dict) 
     (root / "calibration.json").write_text(json.dumps(d))
 
 
+def _restore_target_scaling(pool: EnsemblePool, members_dir: Path, smiles, y, meta: dict) -> None:
+    """Regression chemprop members predict in standardised units: y_mean/y_std of the member's training subset.
+    Bundles written before the sidecar merge fix (ml.train.ensemble) lost them; recompute them from the bundle's own
+    training data and the deterministic member subset, and refuse to serve unless the subset matches the sidecar
+    (n_train + subset_sha), so a wrong reconstruction can never produce silently wrong predictions."""
+    todo = [(k, m) for k, m in enumerate(pool.members) if getattr(m, "y_mean", 0.0) is None]
+    if not todo:
+        return
+    if meta["kind"] != "regression":
+        for _, m in todo:
+            m.y_mean, m.y_std = 0.0, 1.0
+        return
+    groups = scaffold_groups(list(smiles))
+    ya = np.asarray(y, float)
+    for k, m in todo:
+        side = json.loads((Path(members_dir) / f"member_{k:02d}.json").read_text())
+        idx = member_subset(groups, member_seed(meta["base_seed"], k))
+        if len(idx) != side["n_train"] or _hash_ints(idx) != side["subset_sha"]:
+            raise ValueError(
+                f"member {k}: cannot reconstruct target scaling (training subset does not match)"
+            )
+        m.y_mean, m.y_std = float(ya[idx].mean()), float(ya[idx].std() or 1.0)
+
+
 def load_bundle(
     root: Path | str, expected_bundle_sha256: str, expected_weights_sha256: str | None = None
 ) -> Bundle:
@@ -178,7 +202,11 @@ def load_bundle(
     pool = EnsemblePool(
         cls, meta["kind"], meta.get("member_params", {}), meta["n_members"], meta["base_seed"]
     )
-    pool.members = [cls.load(root / "members" / f"member_{k:02d}.ckpt") for k in range(meta["n_members"])]
+    pool.members = [
+        cls.load(root / "members" / f"member_{k:02d}.ckpt", meta["kind"], meta.get("member_params", {}))
+        for k in range(meta["n_members"])
+    ]
+    _restore_target_scaling(pool, root / "members", td["smiles"], td["y"], meta)
     return Bundle(
         root,
         meta,
