@@ -29,9 +29,18 @@ QSAR_ROUTERS = ("backend.qsar",)
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """On a clean stop, end the Lead Studio run children and heavy workers (no process may outlive the app).
     The state exists only if a Lead Studio request built it; nothing is built here."""
+    from backend.burst import settings as burst
+
+    reaper = None
+    if burst.enabled():
+        from backend.burst import runtime
+
+        reaper = runtime.start_idle_reaper()
     try:
         yield
     finally:
+        if reaper is not None:
+            reaper.set()
         state = getattr(app.state, "lead", None)
         if state is not None:
             # shutdown must not mask the server's own exit; nothing to log
@@ -45,6 +54,12 @@ def create_app() -> FastAPI:
     # Built once, here: an invalid METIS_SIGNUP_MODE or METIS_ACCOUNTS_* value refuses startup instead of
     # failing every request (including /health) later. deps.get_config and the hardening middleware use it.
     app.state.accounts_config = AccountsConfig()
+    from backend.burst import settings as burst
+
+    if burst.enabled():  # a bad burst setting refuses startup instead of failing every heavy job later
+        from backend.burst import runtime
+
+        runtime.validate()
     install_hardening(app)
     # Production refuses to start without a real mail backend (Settings checks it); dev: console.
     app.state.mailer = build_mailer(get_settings())
