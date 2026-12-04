@@ -1,6 +1,6 @@
 """Create the worker VM on Hetzner Cloud when a heavy job arrives and delete it when idle.
 
-The server is made from a snapshot (scripts/burst/build_worker_snapshot.md describes how it is built) that already holds
+The server is made from a snapshot (docs/runbooks/BURST_WORKER.md describes how it is built) that already holds
 the worker code, its Python environment, the three model bundles and a TLS certificate whose name is METIS_BURST_TLS_NAME.
 Only the shared secret is sent at boot (cloud-init user data). Every server carries the label `metis-burst=1`, so the
 orphan reaper can find and delete servers this process lost track of, or that outlived the uptime cap.
