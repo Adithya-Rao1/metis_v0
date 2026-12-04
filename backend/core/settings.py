@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     # Empty = loopback only. Never taken from a request. See docs/OPERATIONS.md.
     lead_dock_url: str | None = None
     # The launch flag METIS_ENABLE_LEAD_STUDIO (default off) is read only by lead_studio_enabled() below.
+    # Launch flag (METIS_ENABLE_ATTRIBUTION): fragment attribution is OFF unless true (unvalidated, gate G3).
+    # Off = never computed, absent from API responses, notes and the web. Read through attribution_enabled().
+    enable_attribution: bool = False
 
     db_pool_size: int = 5
     db_statement_timeout_ms: int = 30000
@@ -174,6 +177,12 @@ def lead_studio_enabled() -> bool:
     """Launch flag, default OFF. Read straight from the environment (not cached, no secrets needed) so
     building the app never fails on unrelated settings; create_app() fixes the value at app start."""
     return os.environ.get("METIS_ENABLE_LEAD_STUDIO", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def attribution_enabled() -> bool:
+    """Launch flag, default OFF: fragment attribution has not passed validation gate G3. Read from the
+    environment on every call (cheap, no secrets) so the model code, the API and GET /config agree."""
+    return os.environ.get("METIS_ENABLE_ATTRIBUTION", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @lru_cache

@@ -147,13 +147,26 @@ def test_unknown_job_404(client):
     assert client.get("/jobs/not-a-uuid", headers=H("a")).status_code == 422
 
 
-def test_uncertainty_detail(client, queue, loaded):
+def test_uncertainty_detail(client, queue, loaded, monkeypatch):
+    monkeypatch.setenv("METIS_ENABLE_ATTRIBUTION", "1")
     pid, _ = loaded
     _, job = run_job(client, queue, pid)
     r = client.get(f"/predictions/{job['prediction_ids'][0]}/uncertainty", headers=H("a"))
     d = PredictionDetail.model_validate(r.json())
     assert d.fragments and d.nearest_training and d.prediction.method_note
     assert client.get(f"/predictions/{uuid.uuid4()}/uncertainty", headers=H("a")).status_code == 404
+
+
+def test_uncertainty_detail_has_no_attribution_field_by_default(client, queue, loaded, monkeypatch):
+    monkeypatch.delenv("METIS_ENABLE_ATTRIBUTION", raising=False)
+    pid, _ = loaded
+    _, job = run_job(client, queue, pid)
+    r = client.get(f"/predictions/{job['prediction_ids'][0]}/uncertainty", headers=H("a"))
+    assert r.status_code == 200
+    body = r.json()
+    assert "fragments" not in body and "fragment" not in r.text.lower()
+    assert body["nearest_training"] and body["prediction"]["method_note"]
+    assert PredictionDetail.model_validate(body).fragments == []
 
 
 def test_uncertainty_409_when_model_version_changed(client, queue, app, loaded):
@@ -518,3 +531,19 @@ def test_compound_sandbox_busy_is_503(client, project, monkeypatch):
         client.post(f"/projects/{project}/compounds", json={"smiles": ["CCO"]}, headers=H("a")).status_code
         == 201
     )
+
+
+# ---------- training-data attribution (CC BY) ----------
+CREDIT = "Test data. Licence: test. Source: https://example.invalid."
+
+
+def test_models_api_gives_every_dataset_a_credit_line(client):
+    models = client.get("/models").json()["models"]
+    assert models and all(d["attribution"] == CREDIT for m in models for d in m["datasets"])
+
+
+def test_exports_carry_the_training_data_attribution(client, queue, loaded):
+    pid = seeded(client, queue, loaded)
+    assert f"# {CREDIT}\n" in client.get(f"/projects/{pid}/export?format=csv", headers=H("a")).text
+    assert CREDIT in client.get(f"/projects/{pid}/export?format=sdf", headers=H("a")).text
+    assert b"Test data" in client.get(f"/projects/{pid}/export?format=pdf", headers=H("a")).content

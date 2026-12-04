@@ -61,3 +61,13 @@ def test_time_split_with_dates_and_protocol(mols, yreg, tmp_path):
     assert list(reps) == ["time"] and (tmp_path / "endpoint_time.json").exists()
     reps = run_protocol(mols, yreg, "regression", out_dir=tmp_path, run_cv=False, **KW)
     assert list(reps) == ["butina", "scaffold"]
+
+
+def test_members_dir_reuses_checkpoints(mols, yreg, tmp_path):
+    kw = dict(split_method="scaffold", run_cv=False, members_dir=tmp_path / "members", **KW)
+    a = run_benchmark(mols, yreg, "regression", **kw)
+    assert len(list((tmp_path / "members").glob("member_*.ckpt"))) == 20
+    stamp = {p.name: p.stat().st_mtime_ns for p in (tmp_path / "members").glob("*.ckpt")}
+    b = run_benchmark(mols, yreg, "regression", **kw)
+    assert stamp == {p.name: p.stat().st_mtime_ns for p in (tmp_path / "members").glob("*.ckpt")}
+    assert a["metrics"]["ensemble"] == b["metrics"]["ensemble"]

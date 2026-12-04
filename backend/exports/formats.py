@@ -6,6 +6,7 @@ import csv
 import io
 import pathlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Optional
@@ -46,12 +47,19 @@ def _cell(v: object) -> object:
     return v
 
 
-def to_csv(project_name: str, compounds: list[ExportCompound], endpoints: list[str]) -> str:
+def to_csv(
+    project_name: str,
+    compounds: list[ExportCompound],
+    endpoints: list[str],
+    credits: Sequence[str] = (),
+) -> str:
     head, body = disclaimer()
     out = io.StringIO()
     out.write(
         f"# {head}\n# {body}\n# Values labelled predicted are computational estimates with stated uncertainty; measured values are user-entered.\n"
     )
+    for line in credits:  # training-data attribution from the model cards
+        out.write(f"# {_CTRL.sub(' ', line)}\n")
     w = csv.writer(out, lineterminator="\n")
     cols = ["compound", "label", "canonical_smiles"]
     for e in endpoints:
@@ -92,7 +100,7 @@ def _sdf_value(v: str) -> str:
     return "\n".join((" " + ln if ln.startswith(">") else ln) for ln in v.split("\n") if ln.strip())
 
 
-def to_sdf(project_name: str, compounds: list[ExportCompound]) -> str:
+def to_sdf(project_name: str, compounds: list[ExportCompound], credits: Sequence[str] = ()) -> str:
     head, body = disclaimer()
     recs = []
     for c in compounds:
@@ -110,6 +118,7 @@ def to_sdf(project_name: str, compounds: list[ExportCompound]) -> str:
             if three_d
             else "computed 2D depiction (no 3D conformer)",
             "DISCLAIMER": f"{head}. {body}",
+            **({"TRAINING_DATA_ATTRIBUTION": "\n".join(credits)} if credits else {}),
         }
         for e, p in sorted(c.predictions.items()):
             if p.kind == "regression":
@@ -128,7 +137,9 @@ def _latin(s: str) -> str:
     return s.encode("latin-1", "replace").decode("latin-1")
 
 
-def to_pdf(project_name: str, compounds: list[ExportCompound], endpoints: list[str]) -> bytes:
+def to_pdf(
+    project_name: str, compounds: list[ExportCompound], endpoints: list[str], credits: Sequence[str] = ()
+) -> bytes:
     from fpdf import FPDF
 
     head, body = disclaimer()
@@ -158,6 +169,8 @@ def to_pdf(project_name: str, compounds: list[ExportCompound], endpoints: list[s
         new_x="LMARGIN",
         new_y="NEXT",
     )
+    for line in credits:
+        pdf.multi_cell(0, 4, _latin(line), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
     for c in compounds:
         pdf.set_font("Helvetica", "B", 10)

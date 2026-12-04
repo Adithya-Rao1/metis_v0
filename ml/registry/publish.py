@@ -99,6 +99,9 @@ def build_card(
             "license": e.license_as_stated,
             "size": next(d["n"] for d in meta["datasets"] if d["id"] == e.id),
             "split": f"{meta['split']} (train/cal/test = {split_sizes[0]}/{split_sizes[1]}/{split_sizes[2]})",
+            **(
+                {"attribution": e.attribution} if e.attribution else {}
+            ),  # else ModelCard derives a credit line
         }
         for e in entries.values()
     ]

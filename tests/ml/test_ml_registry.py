@@ -159,13 +159,17 @@ def test_time_estimate_formula(pub):
         reg.time_estimate_seconds("synreg", 4, 3)
 
 
-def test_predict_regression_and_classification(pub):
+def test_predict_regression_and_classification(pub, monkeypatch):
+    monkeypatch.setenv(
+        "METIS_ENABLE_ATTRIBUTION", "1"
+    )  # attribution is off by default (unvalidated, gate G3)
     reg = FileModelRegistry(pub["root"])
     d = reg.predict("synreg", "CCOc1ccccc1C", 5)
     assert isinstance(d, PredictionDetail)
     p = d.prediction
     assert p.interval_low <= p.value <= p.interval_high and p.ensemble_n == 5 and p.sample_size > 0
     assert "split conformal" in p.method_note and p.breakdown.assay_noise == 0
+    assert "Fragment shares" in p.method_note
     assert (
         abs(sum(f.share for f in d.fragments) - 1) < 1e-6
         and len(d.nearest_training) == 3
@@ -208,3 +212,38 @@ def test_publish_refuses_mismatched_benchmark(pub, cleared_manifest):
     b, rep, _ = pub["synreg"]
     with pytest.raises(PublishRefused):
         publish(b, {**rep, "split": "butina"}, registry_root=pub["root"], manifest_path=cleared_manifest)
+
+
+def test_attribution_off_by_default_computes_nothing_and_says_nothing(pub, monkeypatch):
+    monkeypatch.delenv("METIS_ENABLE_ATTRIBUTION", raising=False)
+    import ml.uncertainty.attribution as attr
+
+    def boom(*a, **k):
+        raise AssertionError("attribute() must not run when attribution is off")
+
+    monkeypatch.setattr(attr, "attribute", boom)
+    reg = FileModelRegistry(pub["root"])
+    for ep in ("synreg", "syncls"):
+        d = reg.predict(ep, "CCOc1ccccc1C", 5)
+        assert d.fragments == [] and "ragment" not in d.prediction.method_note
+        assert len(d.nearest_training) == 3
+
+
+def test_manifest_attribution_reaches_the_card_and_falls_back_to_a_derived_line(tmp_path):
+    from backend.schemas.interfaces import ModelCard
+    from ml.data.manifest import load_manifest
+
+    shipped = load_manifest()
+    assert (
+        "Expansion Therapeutics" in shipped["OADMET_KSOL"].attribution
+        and "CC BY 4.0" in shipped["OADMET_KSOL"].attribution
+    )
+    assert "Mobley" in shipped["FreeSolv"].attribution and "Guthrie" in shipped["FreeSolv"].attribution
+    base = dict(
+        endpoint="e", version="v", kind="regression", units="u", limitations="l", split_type="scaffold", benchmark={},
+        coverage_by_n={"5": 0.9}, runtime_by_n_seconds={"5": 1.0}, default_range=(0.0, 1.0), weights_sha256="0" * 64,
+    )  # fmt: skip
+    own = ModelCard(**base, datasets=[{"name": "A", "attribution": "Credit A (CC BY 4.0)"}])
+    assert own.datasets[0]["attribution"] == "Credit A (CC BY 4.0)"
+    derived = ModelCard(**base, datasets=[{"name": "B", "license": "CC BY 4.0", "url": "https://x.org/b"}])
+    assert derived.datasets[0]["attribution"] == "B. Licence: CC BY 4.0. Source: https://x.org/b."

@@ -14,7 +14,7 @@ from backend.accounts.config import AccountsConfig
 from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
 from backend.accounts.mailer import build_mailer
-from backend.core.settings import get_settings, lead_studio_enabled
+from backend.core.settings import attribution_enabled, get_settings, lead_studio_enabled
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
 # Mounted only when METIS_ENABLE_LEAD_STUDIO is true (default off, invite-only preview).
@@ -68,7 +68,7 @@ def create_app() -> FastAPI:
     def public_config(response: Response) -> dict:
         """Public, no session: which optional features are switched on (the web hides the rest)."""
         response.headers["Cache-Control"] = "no-store"
-        return {"lead_studio": lead_on}
+        return {"lead_studio": lead_on, "attribution": attribution_enabled()}
 
     for mod in ROUTERS + (LEAD_ROUTERS if lead_on else ()):
         try:

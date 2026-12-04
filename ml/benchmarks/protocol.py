@@ -132,6 +132,7 @@ def run_benchmark(
     rf_trees: int = 50,
     cv_members: int = 3,
     run_cv: bool = True,
+    members_dir: Path | str | None = None,
     out_path: Path | str | None = None,
 ) -> dict:
     if split_method not in SPLIT_METHODS:
@@ -141,7 +142,11 @@ def run_benchmark(
         split_method, smiles, dates=dates, frac=frac, **({} if split_method == "time" else {"seed": seed})
     )
     tr_s, ca_s, te_s = ([smiles[i] for i in ix] for ix in (tr, ca, te))
-    pool = EnsemblePool(member_cls, kind, member_params, n_members, seed).train(tr_s, y[tr])
+    # members_dir: reuse a trained bundle's member checkpoints (resumable; seed + subset hash are checked) so the
+    # report describes the bundle's own weights instead of retraining the pool
+    pool = EnsemblePool(member_cls, kind, member_params, n_members, seed).train(
+        tr_s, y[tr], ckpt_dir=members_dir, resume=True
+    )
     idx = SimilarityIndex(tr_s)
     sim_cal, sim_te = idx.max_similarity(ca_s), idx.max_similarity(te_s)
     Pc, Pt = pool.predict_members(ca_s), pool.predict_members(te_s)

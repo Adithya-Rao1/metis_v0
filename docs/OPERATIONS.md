@@ -33,6 +33,7 @@ Optional tunables:
 | `METIS_SMTP_FROM` | unset | From address (`noreply@your-domain` or `Metis <noreply@your-domain>`); required for `smtp`. Needs SPF/DKIM/DMARC set up at the provider. |
 | `METIS_SMTP_TIMEOUT_S` | `10` | Socket timeout in seconds (1 to 60) for connect and each SMTP step. |
 | `METIS_ENABLE_LEAD_STUDIO` | `0` | `1`/`true` mounts Lead Studio (`/lead/*`); otherwise every `/lead/*` request is 404 and `GET /config` reports `lead_studio: false`. Read once at process start, so changing it needs a restart. The preview leaves it off. |
+| `METIS_ENABLE_ATTRIBUTION` | `0` | `1`/`true` turns on fragment-level attribution (the "Fragments" panel and the `fragments` field of `GET /predictions/{id}/uncertainty`). Off by default because attribution has not passed validation gate G3: when off it is never computed, the API response has no `fragments` key, the method note does not mention it, and the web hides the section (`GET /config` reports `attribution: false`). Read on every call, so the API workers and `/config` agree; set it identically on every process. |
 
 Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not copy `leadstudio/`, and the static site is built with `scripts/build_web.sh`, which leaves out `web/lead/`. Both stay in the repo; add them back to the image and the web build when Lead Studio is trained and approved.
 | `METIS_ACCOUNTS_TRUST_PROXY` | `false` | See section 2. |

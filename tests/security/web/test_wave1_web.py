@@ -190,7 +190,7 @@ def test_project_table_shows_2d_thumbs_3d_button_both_ranks_and_conformer_label(
 
 
 def test_uncertainty_panel_has_2d_and_3d_decomposition_ranges_and_method_note(api_page):
-    pg = api_page(api=RichApi())
+    pg = api_page(api=RichApi(attribution=True))  # fragment shares are shown only when attribution is enabled
     pg.goto(pg.base + "/" + COMPOUND)
     pg.wait_for_selector("#shares [data-share]")
     pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.includes('computed conformer')")

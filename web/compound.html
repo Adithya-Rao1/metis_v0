@@ -9,7 +9,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1 id="h">Uncertainty panel</h1>
-  <p class="muted">Opens from any value. Shows the number, where it comes from, what drives it, and which regions contribute.</p>
+  <p class="muted">Opens from any value. Shows the number, where it comes from, and what drives it.</p>
   <p class="legend"><a id="back" href="app.html">Back to project table</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="panel-frame" hidden>
@@ -24,11 +24,13 @@
     <div>
       <div class="pair">
         <div><div id="d2"></div><p class="legend" id="d2cap"></p></div>
-        <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D viewer, same fragment highlighted"></div><p class="caption" id="viewer-cap"></p></div>
+        <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D viewer of the compound"></div><p class="caption" id="viewer-cap"></p></div>
       </div>
-      <h2>Fragments</h2>
-      <div id="fragments" class="checks"></div>
-      <p class="legend">Attribution masks each fragment and re-runs the ensemble. It describes model behavior, not chemistry.</p>
+      <div id="fragment-section" hidden>
+        <h2>Fragments</h2>
+        <div id="fragments" class="checks"></div>
+        <p class="legend">Attribution masks each fragment and re-runs the ensemble. It describes model behavior, not chemistry.</p>
+      </div>
       <h2>Nearest training compounds</h2>
       <div id="nearest" class="checks"></div>
       <h2>Re-run</h2>
@@ -37,6 +39,7 @@
     </div>
   </div>
   <section class="notes" id="notes" aria-labelledby="notes-h"></section>
+  <p class="legend" id="data-credit" data-testid="data-attribution" hidden></p>
   <div class="foot"><span>Model, training data and limitations: <a id="modellink" href="model.html">model page</a></span><span id="runtime"></span></div>
  </div>
 </main>
