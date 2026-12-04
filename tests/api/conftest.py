@@ -94,6 +94,10 @@ def app(factory, users, queue):
     application.dependency_overrides[deps.get_factory] = lambda: factory
     application.dependency_overrides[deps.get_registry] = lambda: FakeRegistry()
     application.dependency_overrides[deps.get_queue] = lambda: queue
+    # the depiction limiter needs the accounts Postgres buckets; it is covered in tests/dockprep/test_dockprep_ratelimit.py
+    from backend.dockprep.ratelimit import depiction_limit
+
+    application.dependency_overrides[depiction_limit] = lambda: None
     return application
 
 
