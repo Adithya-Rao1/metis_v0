@@ -191,7 +191,7 @@ def uncertainty(
     if attribution_enabled():
         return detail
     # Attribution off (default): the field does not exist in the response at all, not even as an empty list.
-    return JSONResponse(detail.model_dump(mode="json", exclude={"fragments"}))
+    return JSONResponse(detail.model_dump(mode="json", exclude={"fragments"}))  # type: ignore[return-value]  # a Response is returned as is; FastAPI skips response_model
 
 
 @public_router.get("/models")
