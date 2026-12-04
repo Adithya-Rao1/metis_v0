@@ -98,6 +98,7 @@ const CODES = {
   terms_reaccept_required: "The terms changed. Accept the current version to continue.",
   password_incorrect: "That password is not correct.",
   not_authenticated: "You are signed out.",
+  invite_withdrawn: "Your invitation to the preview has been withdrawn, so this part of Metis is closed to you. You can still open your account page to download or delete your data. Contact the address in the footer if you think this is a mistake.",
 };
 
 function pydanticLoc(e) {
