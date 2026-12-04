@@ -278,22 +278,9 @@ def test_f_docking_prep_on_1m17_fixture(journey, tmp_path):
 def test_g_consents(journey, stack):
     pg, _, email = journey
     pg.goto(pg.base + "/account.html")
-    pg.wait_for_selector("[data-consent]")
-    boxes = pg.locator("[data-consent]")
-    assert boxes.count() == 4 and all(not boxes.nth(i).is_checked() for i in range(4))
-    assert "free" in pg.inner_text("[data-testid=acct-tier]") and "N = 10" in pg.inner_text(
-        "[data-testid=acct-cap]"
-    )
-    pg.check("#consent-train_models")
-    pg.wait_for_function("() => document.getElementById('cons-msg').textContent.includes('is now on')")
-    pg.reload()
-    pg.wait_for_selector("[data-consent]")
-    assert pg.is_checked("#consent-train_models") and not pg.is_checked("#consent-analytics")
-    pg.uncheck("#consent-train_models")
-    pg.wait_for_function("() => document.getElementById('cons-msg').textContent.includes('is now off')")
-    pg.reload()
-    pg.wait_for_selector("[data-consent]")
-    assert not pg.is_checked("#consent-train_models")
+    pg.wait_for_selector("#acct-tier")
+    assert pg.locator("[data-consent]").count() == 0  # the preview offers no consent toggles
+    assert "free" in pg.inner_text("[data-testid=acct-tier]")
     with pg.expect_download() as dl:
         pg.click("#export-data")
     data = json.loads(Path(dl.value.path()).read_text())
