@@ -5,6 +5,8 @@ Plain HTML, CSS and ES modules. No build step. Serve this directory as the site 
 
 All server calls go through `js/api.js`. Fixture data remains only for the public home-page demo (`fixtures/structures/`).
 
+`qsar.html` (QSAR models, `js/qsar.js`) is part of the invite-only preview. Its nav entry is added by `js/chrome.js` only when `GET /config` answers `"qsar": true`, and the page itself shows a "not available in this preview" state when the flag is off or `/qsar/jobs` answers 404. The ChEMBL source option appears only when `/config` has `"qsar_fetch": true`. It has its own entry in `_headers`.
+
 ## Content Security Policy
 
 The pages carry no inline scripts, inline event handlers or inline `style=` attributes (bar widths are set through the
