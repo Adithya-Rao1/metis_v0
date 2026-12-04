@@ -1,5 +1,5 @@
 // Model and data page, from GET /models (public). Nothing is invented: if no model is published the page says so.
-import { el, qs, renderChrome, showEmpty, showError, showLoading } from "./chrome.js";
+import { creditLines, el, qs, renderChrome, showEmpty, showError, showLoading } from "./chrome.js";
 import { get } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
@@ -58,7 +58,8 @@ const tbl = (cap, heads, rows, id) => el("div", { class: "tablewrap" }, el("tabl
 
 function render(m) {
   const ns = Object.keys(m.coverage_by_n).sort((a, b) => Number(a) - Number(b));
-  const keys = [...new Set(m.datasets.flatMap((d) => Object.keys(d)))];
+  const keys = [...new Set(m.datasets.flatMap((d) => Object.keys(d)))].filter((k) => k !== "attribution"); // the credit line is shown below the table, not as a column
+  const credits = creditLines([m]);
   rep.replaceChildren(
     el("div", { class: "rgrid" },
       el("div", { class: "rcard" }, el("span", { class: "t", text: "Endpoint and version" }), el("span", { class: "n", text: m.endpoint }), el("span", { class: "legend", text: `version ${m.version} | ${m.kind}${m.units ? " | " + m.units : ""}` })),
@@ -71,6 +72,7 @@ function render(m) {
       if (k === "url" || k === "source_url") { const h = safeUrl(v); return h ? el("a", { href: h, rel: "noopener noreferrer", target: "_blank", text: String(v) }) : fmt(v); }
       return fmt(v);
     })), "datasets-table"),
+    credits.length ? el("div", { class: "note-box", id: "data-attribution", "data-testid": "data-attribution" }, el("b", { text: "Data attribution" }), credits.map((t) => el("p", { class: "legend", text: t }))) : null,
     el("h2", { id: "how-computed", text: "Benchmark against baselines" }),
     flatten(m.benchmark).length ? tbl(`Held-out ${m.split_type} split. Every metric the publisher recorded is listed; if the model does not beat its baseline, this table shows that.`, ["Metric", "Value"], flatten(m.benchmark), "benchmark-table") : el("p", { class: "legend", text: "No benchmark metrics were recorded for this model." }),
     el("h2", { id: "coverage", text: "Coverage and runtime at each ensemble size" }),
