@@ -32,6 +32,9 @@ def _job(owner, state, age_days):
 def test_old_finished_job_is_removed(md_root):
     d = _job(str(uuid4()), "done", 30)
     (d / "big.bin").write_bytes(b"x" * 10)
+    os.utime(
+        d / "big.bin", (time.time() - 30 * DAY,) * 2
+    )  # old content: not in use (a fresh file would protect it)
     assert store.purge_old() == 1
     assert not d.exists()
 
