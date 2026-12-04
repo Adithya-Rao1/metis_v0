@@ -1,5 +1,5 @@
 // Uncertainty panel for one prediction: GET /predictions/{id}/uncertainty (PredictionDetail) plus the compound's depiction and conformer.
-import { el, qs, qsId, renderChrome, showError, showLoading, stateBox } from "./chrome.js";
+import { el, qs, qsId, renderChrome, showCredits, showError, showLoading, stateBox } from "./chrome.js";
 import { authed, depictionUrl, describeError, get, post, requireSession, smilesPicture } from "./api.js";
 import { SharedViewer, CONFORMER_LABEL } from "./viewer.js";
 import { fmtInt, fmtVal } from "./format.js";
@@ -54,6 +54,7 @@ async function load() {
   }
   $("methodnote").textContent = `Method: ${p.method_note}`;
   $("runtime").textContent = `This detail view took ${detail.runtime_seconds.toFixed(2)} s to compute.`;
+  showCredits($("data-credit"), [card]);
   $("modellink").href = `model.html?e=${encodeURIComponent(ep)}`;
 
   const b = p.breakdown;
@@ -80,13 +81,18 @@ async function load() {
     const mb = await ensureConformer();
     if (mb) { viewer.showMolblock(mb, hl); cap.textContent = `${cname}${frag ? ", highlighted fragment" : ""}. ${CONFORMER_LABEL}.`; }
   }
+  // Fragment attribution is shown only if the server sent the field at all (it is omitted unless METIS_ENABLE_ATTRIBUTION is on).
   const fr = $("fragments");
-  if (!detail.fragments.length) fr.replaceChildren(stateBox("empty", "No fragment attribution was returned for this prediction."));
+  if (!Array.isArray(detail.fragments)) { /* attribution off: the whole section stays hidden */ }
   else {
-    fr.replaceChildren(...detail.fragments.map((f, i) => el("div", { class: "inline", "data-fragment": i },
-      el("button", { class: "btn small", type: "button", "aria-label": `Highlight fragment ${i + 1}`, text: "Highlight", onclick: () => show(f) }),
-      el("span", { class: "hl", text: `${Math.round(f.share * 100)}%` }),
-      el("span", { class: "legend", text: `range ${Math.round(f.share_low * 100)} to ${Math.round(f.share_high * 100)}% | atoms ${f.atom_indices.join(", ")} | in ${Math.round(f.train_frequency * 100)}% of training compounds` }))));
+    $("fragment-section").hidden = false;
+    if (!detail.fragments.length) fr.replaceChildren(stateBox("empty", "No fragment attribution was returned for this prediction."));
+    else {
+      fr.replaceChildren(...detail.fragments.map((f, i) => el("div", { class: "inline", "data-fragment": i },
+        el("button", { class: "btn small", type: "button", "aria-label": `Highlight fragment ${i + 1}`, text: "Highlight", onclick: () => show(f) }),
+        el("span", { class: "hl", text: `${Math.round(f.share * 100)}%` }),
+        el("span", { class: "legend", text: `range ${Math.round(f.share_low * 100)} to ${Math.round(f.share_high * 100)}% | atoms ${f.atom_indices.join(", ")} | in ${Math.round(f.train_frequency * 100)}% of training compounds` }))));
+    }
   }
   const nb = $("nearest");
   if (!detail.nearest_training.length) nb.replaceChildren(stateBox("empty", "No nearest training compounds were returned."));
