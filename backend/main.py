@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import text
 
+from backend.accounts.config import AccountsConfig
 from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
 from backend.accounts.mailer import build_mailer
@@ -38,6 +39,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="Metis", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 
+    # Built once, here: an invalid METIS_SIGNUP_MODE or METIS_ACCOUNTS_* value refuses startup instead of
+    # failing every request (including /health) later. deps.get_config and the hardening middleware use it.
+    app.state.accounts_config = AccountsConfig()
     install_hardening(app)
     # Production refuses to start without a real mail backend (Settings checks it); dev: console.
     app.state.mailer = build_mailer(get_settings())
