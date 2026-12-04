@@ -10,15 +10,34 @@ from sqlalchemy import text
 
 from backend.compounds import sandbox
 from backend.exports.formats import ExportCompound, to_csv, to_pdf, to_sdf
-from backend.jobs.deps import Scope, require_project, scope
+from backend.jobs.deps import Scope, get_registry, require_project, scope
 from backend.ranking.service import latest_predictions
+from backend.schemas.interfaces import ModelRegistry
 
 router = APIRouter(tags=["exports"])
 
 
+def _training_data_credits(registry: ModelRegistry, endpoints: list[str]) -> list[str]:
+    """Unique training-data attribution lines (CC BY etc.) from the model cards of the predicted endpoints."""
+    out: list[str] = []
+    for ep in endpoints:
+        try:
+            card = registry.model_card(ep)
+        except (LookupError, RuntimeError):  # not published (any more): nothing to credit
+            continue
+        for d in card.datasets:
+            line = str(d.get("attribution") or "").strip()
+            if line and line not in out:
+                out.append(line)
+    return out
+
+
 @router.get("/projects/{project_id}/export")
 def export_project(
-    project_id: uuid.UUID, format: Literal["pdf", "sdf", "csv"] = Query(...), sc: Scope = Depends(scope)
+    project_id: uuid.UUID,
+    format: Literal["pdf", "sdf", "csv"] = Query(...),
+    sc: Scope = Depends(scope),
+    registry: ModelRegistry = Depends(get_registry),
 ) -> Response:
     with sc.session() as s:
         proj = require_project(s, sc.user.id, project_id)
@@ -51,11 +70,12 @@ def export_project(
         if cid in pos:
             pos[cid].measured.setdefault(ep, []).append(val)
     endpoints = sorted({e for it in items for e in it.predictions} | {e for it in items for e in it.measured})
+    credits = _training_data_credits(registry, sorted({e for it in items for e in it.predictions}))
     if format == "csv":
-        body: str | bytes = to_csv(proj["name"], items, endpoints)
+        body: str | bytes = to_csv(proj["name"], items, endpoints, credits)
         media, ext = "text/csv; charset=utf-8", "csv"
     elif format == "pdf":
-        body = to_pdf(proj["name"], items, endpoints)
+        body = to_pdf(proj["name"], items, endpoints, credits)
         media, ext = "application/pdf", "pdf"
     else:
         if items:
@@ -78,7 +98,7 @@ def export_project(
                     m = Chem.MolFromSmiles(it.canonical_smiles)
                     rdDepictor.Compute2DCoords(m)
                     it.molblock = Chem.MolToMolBlock(m)
-        body = to_sdf(proj["name"], items)
+        body = to_sdf(proj["name"], items, credits)
         media, ext = "chemical/x-mdl-sdfile; charset=utf-8", "sdf"
     return Response(
         content=body,
