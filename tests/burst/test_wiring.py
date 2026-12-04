@@ -127,3 +127,16 @@ def test_the_idle_reaper_stops_an_idle_worker_and_can_be_ended(monkeypatch):
     stop = runtime.start_idle_reaper(interval_s=0.05)
     assert done.wait(5) and fake.stops == 1
     stop.set()
+
+
+def test_the_worker_entry_point_refuses_to_run_with_burst_on_or_without_a_secret(monkeypatch, capsys):
+    from backend.burst import worker_main
+
+    monkeypatch.setenv("METIS_BURST_SECRET", SECRET.decode())
+    monkeypatch.setenv("METIS_BURST_MODE", "static")
+    assert worker_main.main(["--port", "1"]) == 1 and "must be off" in capsys.readouterr().err
+    monkeypatch.setenv("METIS_BURST_MODE", "off")
+    monkeypatch.delenv("METIS_BURST_SECRET")
+    assert worker_main.main(["--port", "1"]) == 1 and "METIS_BURST_SECRET" in capsys.readouterr().err
+    monkeypatch.setenv("METIS_BURST_SECRET", SECRET.decode())
+    assert worker_main.build() is not None
