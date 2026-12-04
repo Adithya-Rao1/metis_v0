@@ -1,0 +1,85 @@
+"""Run one MD prep op on the worker: send the job folder, run the same worker code there, merge the changed files and the
+worker's meta back. The job's lifecycle on the API host (queued, running, done, failed, stale rules, purge, quotas) is
+untouched; only where the child process runs changes."""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from backend.mdprep import store
+from backend.mdprep.limits import MAX_JOB_BYTES
+
+from . import tarsafe
+from .client import BurstClient
+from .launcher import BurstError, Launcher
+
+log = logging.getLogger("metis.burst")
+SLACK_S = 600  # boot, transfer in and out, on top of the op's own timeout
+_KEEP_LOCAL = {"id", "kind", "created", "params"}
+_MESSAGES = {
+    "busy": "Compute is busy right now. Try again in a few minutes.",
+    "timeout": "The job exceeded the time limit.",
+}
+
+
+def _fail(d: Path, code: str) -> None:
+    store.update_meta(
+        d,
+        state="failed",
+        error_code="timeout" if code == "timeout" else "compute_unavailable",
+        error=_MESSAGES.get(code, "Compute is unavailable right now. Try again in a few minutes."),
+    )
+
+
+def run_remote(op: str, d: Path, client: BurstClient, launcher: Launcher, op_timeout_s: float) -> None:
+    """Never raises for a burst failure: the job is marked failed with a fixed code instead."""
+    job_id = d.name
+    scratch = Path(tempfile.mkdtemp(prefix="metis-burst-"))
+    sent = False
+    try:
+        store.update_meta(d, state="running", started=time.time())
+        archive, result = scratch / "in.tar", scratch / "out.tar"
+        tarsafe.pack_dir(d, archive)
+        with launcher.lease():
+            sent = True
+            client.run_mdprep(op, job_id, archive, result, op_timeout_s + SLACK_S, MAX_JOB_BYTES)
+        _merge(d, result, scratch / "x")
+    except BurstError as exc:
+        log.warning("mdprep burst %s failed (%s)", op, exc.code)
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            _fail(d, exc.code)
+    except (tarsafe.UnsafeArchive, OSError, ValueError, KeyError) as exc:
+        log.warning("mdprep burst %s failed (%s)", op, type(exc).__name__)
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            _fail(d, "unavailable")
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+        if sent:
+            client.purge(job_id)  # the worker deletes its copy itself; this covers a dropped connection
+
+
+def _merge(d: Path, result_tar: Path, scratch: Path) -> None:
+    scratch.mkdir()
+    tarsafe.extract_safe(result_tar, scratch, MAX_JOB_BYTES)
+    meta_file = scratch / "meta.json"
+    if not meta_file.is_file():
+        raise ValueError("the worker returned no meta")
+    import json
+
+    remote = json.loads(meta_file.read_text())
+    for p in sorted(scratch.rglob("*")):
+        if not p.is_file() or p == meta_file:
+            continue
+        rel = p.relative_to(scratch)
+        target = d / rel
+        if target.is_symlink():
+            raise ValueError("refusing to write through a link")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(p, target)
+    store.update_meta(d, **{k: v for k, v in remote.items() if k not in _KEEP_LOCAL})
