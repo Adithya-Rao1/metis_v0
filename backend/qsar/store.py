@@ -109,6 +109,10 @@ def update_meta(d: Path, **fields) -> dict:
         return meta
 
 
+def owner_job_dirs(owner: str) -> list[Path]:
+    return _owner_jobs(owner)
+
+
 def _owner_jobs(owner: str) -> list[Path]:
     """Real job folders (generated id names; never *.deleting or the bilayer cache) of one owner."""
     od = _owner_dir(owner)
