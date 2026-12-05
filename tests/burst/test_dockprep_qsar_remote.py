@@ -163,7 +163,7 @@ def test_training_runs_on_the_worker_and_the_model_file_is_made_safe_locally(bur
     meta = store.read_meta(d)
     assert meta["state"] == "done" and meta["params"] == {"source": "csv", "preset": "fast"}
     f = d / "run" / "model.joblib"
-    assert f.read_bytes() == b"not really a pickle" and stat.S_IMODE(f.stat().st_mode) == 0o644
+    assert f.read_bytes() == b"not really a pickle" and stat.S_IMODE(f.stat().st_mode) == 0o600
     assert trust.check_model_file(OWNER, jid, meta)[0] == d / "run"  # passes the API's own pre-check
     assert list(burst_on.work.iterdir()) == []
 
