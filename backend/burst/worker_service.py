@@ -1,5 +1,5 @@
 """The worker VM's service. Authenticated by signed requests (signing.py); holds no database access, session secret or
-user data. Routes: GET /health, POST /v1/predict, POST /v1/mdprep/{op}, DELETE /v1/mdprep/{job id}. Everything else is 404.
+user data. Routes: GET /health, POST /v1/predict, POST /v1/mdprep/{op}, POST /v1/qsar/{op}, POST /v1/dockprep/{op}, DELETE /v1/mdprep/{job id}. Everything else is 404.
 
 Uploads are streamed to disk, hashed and size-capped, and the signature is checked BEFORE the body is read. Job folders
 live under the work root only for the run and are deleted when the response has been sent; `sweep` removes leftovers.
@@ -26,13 +26,15 @@ from starlette.background import BackgroundTask
 from . import signing, tarsafe
 
 log = logging.getLogger("metis.burst.worker")
-OPS = ("inspect", "prepare", "analyze", "viewer")
+OPS = {"mdprep": ("inspect", "prepare", "analyze", "viewer"), "qsar": ("train", "predict")}
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 ENDPOINT = re.compile(r"^[a-z0-9_]{1,40}$")
 ENSEMBLE_NS = (3, 5, 10, 20)
 MAX_JSON_BYTES = 64 * 1024
 MAX_SMILES = 2000
 MAX_JOB_BYTES = 4 * 1024**3
+DOCK_OPS = ("ligand", "protein", "sites")
+MAX_DOCK_BYTES = 24 * 1024 * 1024  # the API's own request cap is 22 MiB
 SWEEP_AFTER_S = 4 * 3600  # longer than the longest job timeout (3 h)
 
 
@@ -63,6 +65,8 @@ def create_worker_app(
     work_root: Path | str | None = None,
     md_slots: int = 2,
     max_job_bytes: int = MAX_JOB_BYTES,
+    qsar_run: Callable[[str, Path], None] | None = None,
+    dock_run: Callable[[str, dict], dict] | None = None,
 ) -> FastAPI:
     """`registry` has `predict(endpoint, smiles, n)` (default: the registry in ml/registry); `md_run(op, folder)` runs one
     MD op in place (default: backend.mdprep.runner._run_local, the same code the API host runs when burst is off)."""
@@ -134,9 +138,52 @@ def create_worker_app(
 
     @app.post("/v1/mdprep/{op}")
     async def mdprep(op: str, request: Request):
+        return await folder_job("mdprep", op, request)
+
+    @app.post("/v1/qsar/{op}")
+    async def qsar(op: str, request: Request):
+        return await folder_job("qsar", op, request)
+
+    @app.post("/v1/dockprep/{op}")
+    async def dockprep(op: str, request: Request) -> Response:
+        claimed = _auth(request)
+        if op not in DOCK_OPS:
+            raise _fail(422, "bad_request")
+        if int(request.headers.get("content-length", "0") or 0) > MAX_DOCK_BYTES:
+            raise _fail(413, "too_large")
+        body = await request.body()
+        if len(body) > MAX_DOCK_BYTES or signing.body_sha256(body) != claimed:
+            raise _fail(400, "bad_body")
+        import json
+
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            raise _fail(400, "bad_request") from None
+        if not isinstance(payload, dict):
+            raise _fail(422, "bad_request")
+        from fastapi.concurrency import run_in_threadpool
+
+        run = dock_run or _default_dock_run()
+        try:
+            msg = {"ok": await run_in_threadpool(run, op, payload)}
+        except Exception as exc:  # noqa: BLE001 - DockprepError carries a fixed code; anything else is reduced to one
+            if hasattr(exc, "to_dict"):
+                msg = {"error": exc.to_dict()}
+            else:
+                log.error("worker dockprep %s failed (%s)", op, type(exc).__name__)
+                raise _fail(500, "job_failed") from None
+        out = json.dumps(msg).encode()
+        return Response(
+            out,
+            media_type="application/json",
+            headers=signing.sign(secret, "RESPONSE", request.url.path, signing.body_sha256(out)),
+        )
+
+    async def folder_job(kind: str, op: str, request: Request):
         claimed = _auth(request)
         jid = request.headers.get("x-metis-job", "")
-        if op not in OPS or not JOB_ID.match(jid):
+        if op not in OPS[kind] or not JOB_ID.match(jid):
             raise _fail(422, "bad_request")
         sweep(root)
         upload = root / f"{uuid.uuid4().hex}.upload"
@@ -170,7 +217,7 @@ def create_worker_app(
             before = tarsafe.snapshot(folder)
             from fastapi.concurrency import run_in_threadpool
 
-            run = md_run or _default_md_run()
+            run = (md_run or _default_md_run()) if kind == "mdprep" else (qsar_run or _default_qsar_run())
             await run_in_threadpool(run, op, folder)
             after = tarsafe.snapshot(folder)
             changed = {k for k, v in after.items() if before.get(k) != v}
@@ -178,7 +225,7 @@ def create_worker_app(
         except HTTPException:
             raise
         except Exception as exc:  # noqa: BLE001 - class name only
-            log.error("worker mdprep %s failed (%s)", op, type(exc).__name__)
+            log.error("worker %s %s failed (%s)", kind, op, type(exc).__name__)
             shutil.rmtree(folder, ignore_errors=True)
             out.unlink(missing_ok=True)
             raise _fail(500, "job_failed") from None
@@ -219,3 +266,15 @@ def _default_md_run() -> Callable[[str, Path], None]:
     from backend.mdprep.runner import _run_local
 
     return _run_local  # never the dispatcher: the worker must not send its own jobs anywhere
+
+
+def _default_qsar_run() -> Callable[[str, Path], None]:
+    from backend.qsar.runner import run_local
+
+    return run_local
+
+
+def _default_dock_run() -> Callable[[str, dict], dict]:
+    from backend.dockprep.sandbox import run_local
+
+    return run_local
