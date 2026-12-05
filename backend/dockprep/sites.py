@@ -132,7 +132,7 @@ def detected_sites(
                     "score": {
                         "value": sc,
                         "name": "fpocket score",
-                        "method_note": "fpocket pocket score (CLI output); druggability fields in raw info are not asserted here",
+                        "method_note": "fpocket pocket score (CLI output); other fields in the raw fpocket info are not interpreted here",
                     },
                     "citation": None,
                 }
