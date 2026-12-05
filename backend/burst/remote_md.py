@@ -95,5 +95,5 @@ def _merge(store, d: Path, result_tar: Path, scratch: Path, max_bytes: int) -> N
             raise ValueError("refusing to write through a link")
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(p, target)
-        os.chmod(target, 0o644)  # never the mode a remote archive carried
+        os.chmod(target, 0o600)  # private to this process, like files the local child writes; never a remote mode
     store.update_meta(d, **{k: v for k, v in remote.items() if k not in _KEEP_LOCAL})
