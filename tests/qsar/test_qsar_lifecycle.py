@@ -4,6 +4,7 @@ Needs RDKit, scikit-learn, pandas and matplotlib (run on the Lambda test environ
 from __future__ import annotations
 
 import json
+import os
 import random
 import subprocess
 import sys
@@ -198,6 +199,10 @@ def test_failures_have_codes_and_never_echo_the_input(client):
     assert client.get(f"/qsar/jobs/{jid}/report.md").status_code == 409
 
 
+@pytest.mark.skipif(
+    os.environ.get("METIS_BURST_MODE", "off") not in ("", "off"),
+    reason="asserts the local sandbox's own limits",
+)
 def test_a_job_over_its_time_cap_is_killed_and_failed(client, monkeypatch):
     monkeypatch.setitem(limits.TIMEOUTS_S, "fast", 1)
     jid = _run(client)
@@ -205,6 +210,10 @@ def test_a_job_over_its_time_cap_is_killed_and_failed(client, monkeypatch):
     assert j["state"] == "failed" and j["error_code"] == "timeout"
 
 
+@pytest.mark.skipif(
+    os.environ.get("METIS_BURST_MODE", "off") not in ("", "off"),
+    reason="asserts the local sandbox's own limits",
+)
 def test_a_job_over_its_memory_cap_fails_with_a_fixed_code(client, monkeypatch):
     monkeypatch.setattr(limits, "CHILD_MEM_BYTES", 150 * 1024**2)
     jid = _run(client)
