@@ -43,6 +43,18 @@ def budget_for(payload: dict, timeout: int = SANDBOX_TIMEOUT_S) -> tuple[int, in
 
 
 def run_sandboxed(op: str, payload: dict, timeout: int = SANDBOX_TIMEOUT_S) -> dict:
+    """With METIS_BURST_MODE on, ligand, protein and site preparation run on the worker VM instead."""
+    from backend.burst import settings as burst
+
+    if burst.enabled():
+        from backend.burst import remote_dockprep, runtime
+        from backend.burst.launcher import get_launcher
+
+        return remote_dockprep.run(op, payload, runtime.client(), get_launcher(), timeout)
+    return run_local(op, payload, timeout)
+
+
+def run_local(op: str, payload: dict, timeout: int = SANDBOX_TIMEOUT_S) -> dict:
     cpu_s, timeout = budget_for(payload, timeout)
     if not _slots.acquire(timeout=QUEUE_WAIT_S):
         raise DockprepError("busy", "Docking prep is busy; try again shortly.", 503)
