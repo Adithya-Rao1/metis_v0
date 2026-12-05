@@ -1,5 +1,7 @@
 # ruff: noqa: E501, E702, E741, B007, B008, B905, E402, SIM105, SIM108, SIM115, S603, S310
 
+import os
+
 import pytest
 from _fixtures import DATA, build_1m17_like
 
@@ -230,6 +232,10 @@ def test_altloc_policy_is_mean_occupancy_and_log_says_so():
     assert len(out) == 1
 
 
+@pytest.mark.skipif(
+    os.environ.get("METIS_BURST_MODE", "off") not in ("", "off"),
+    reason="asserts the local sandbox's own limits",
+)
 def test_sandbox_budget_and_queue_timeout(monkeypatch):
     import pytest
 
