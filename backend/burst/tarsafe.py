@@ -73,4 +73,14 @@ def extract_safe(archive: Path, dest: Path, max_bytes: int, max_files: int = 200
                 while chunk := src.read(1 << 20):
                     f.write(chunk)
             os.replace(tmp, target)
+    _normalise_modes(dest)
     return total
+
+
+def _normalise_modes(dest: Path) -> None:
+    """Whatever the archive or the process umask says, extracted files end up 0644 and folders 0755: nothing is
+    group- or world-writable (the QSAR model loader refuses a model file that is), nothing is executable."""
+    for p in dest.rglob("*"):
+        if p.is_symlink():
+            continue
+        os.chmod(p, 0o755 if p.is_dir() else 0o644)
