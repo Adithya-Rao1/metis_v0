@@ -6,7 +6,7 @@ Nothing in the repository is bound to a domain, a mail provider or a host provid
 ## A. Decisions (no value to type, but the deploy depends on them)
 
 - [ ] **Host provider and region.** Any Linux host with Docker Compose v2. Pick the region with the data-protection rules you promise users in mind.
-- [ ] **Host sizing.** Suggested floor: 4 vCPU, 16 GiB RAM, 100 GiB SSD (the app is capped at 8 GiB / 4 CPUs in compose; Postgres, MinIO, Redis, Caddy and the monitor need a few GiB more; MD jobs are up to 4 GiB each with two running and 14 days of finished jobs kept; backups add to this). Decide, then set the disk alert thresholds if different.
+- [ ] **Host sizing.** Suggested floor: 4 vCPU, 8 GiB RAM, 100 GiB SSD with burst compute on (16 GiB without it) (the app is capped at 3 GiB / 3 CPUs by default in compose, sized for an 8 GB host with burst compute on; raise `METIS_APP_MEM` on a bigger host or when burst is off; Postgres, MinIO, Redis, Caddy and the monitor need a few GiB more; MD jobs are up to 4 GiB each with two running and 14 days of finished jobs kept; backups add to this). Decide, then set the disk alert thresholds if different.
 - [ ] **Mail provider** (an SMTP relay or API with SPF/DKIM/DMARC support for your sending domain). Without it invited users cannot verify their address.
 - [ ] **Alert channel**: a webhook (Slack, Mattermost, Discord, ntfy, ...) or an SMTP mailbox that a human actually reads, and who is on call for it.
 - [ ] **MD data in backups**: `none`, `meta` (default: small files only) or `full` (can be tens of GB). Depends on whether you promise users that job results survive a disaster.
@@ -49,7 +49,7 @@ Nothing in the repository is bound to a domain, a mail provider or a host provid
 | `METIS_ALERT_WEBHOOK_URL` and/or `METIS_ALERT_SMTP_HOST`, `METIS_ALERT_SMTP_PORT`, `METIS_ALERT_SMTP_USER`, `METIS_ALERT_SMTP_PASSWORD`, `METIS_ALERT_FROM`, `METIS_ALERT_TO` | the alert channel from A | |
 | `METIS_PROBE_EXTERNAL_URL` | `https://<METIS_DOMAIN>/api/health/ready` once DNS works | |
 | `METIS_MONITOR_DISK_WARN_PCT`, `METIS_MONITOR_DISK_CRIT_PCT`, `METIS_MONITOR_BACKUP_MAX_AGE_H` | thresholds if you disagree with 80, 90, 36 | |
-| Mail relay values | **host, port, user, password, sender address, TLS mode** from the mail provider. The exact variable names are defined by the mailer implementation (another work item) and will be listed in `docs/OPERATIONS.md` section 1 and added to the compose allow-list there; until then the app cannot send verification mail. | |
+| `METIS_MAIL_BACKEND=smtp`, `METIS_SMTP_HOST`, `METIS_SMTP_PORT`, `METIS_SMTP_SECURITY`, `METIS_SMTP_USERNAME`, `METIS_SMTP_PASSWORD`, `METIS_SMTP_FROM` | the mail provider from A (Postmark: host `smtp.postmarkapp.com`, port 587, STARTTLS, the Server API token as both username and password, sender on `send.metis-bio.com`) | |
 | Optional | `METIS_LEAD_DOCK_URL`, `STUDIO_*` (Lead Studio stays off: `METIS_ENABLE_LEAD_STUDIO=0`) | |
 
 ## D. Backup key (do this on your own computer, not the server)
