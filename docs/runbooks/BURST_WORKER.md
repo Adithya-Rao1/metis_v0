@@ -2,7 +2,19 @@
 
 The API host stays small. Heavy work (model predictions, and the MD `prepare`, `analyze` and `viewer` steps) runs on a
 bigger Hetzner server that is created when a job arrives and deleted after `METIS_BURST_IDLE_S` (default 10 minutes).
-Design and threat model: `docs/BURST_COMPUTE.md`. MD simulation, QSAR and docking prep stay on the API host.
+Design and threat model: `docs/BURST_COMPUTE.md`.
+
+Runs on the worker: model predictions; MD `prepare`, `analyze` and `viewer`; docking prep (ligand, protein, sites); QSAR
+training and QSAR predictions. Stays on the API host: MD `inspect`, structure depictions (small and frequent), the
+optional local GROMACS run (`METIS_MD_RUN`, off by default), and the ChEMBL download.
+
+- A QSAR model is a pickle. When training ran on the worker, predictions also run on the worker (the model is sent with
+  each request) so the API host never loads a file the worker wrote. If you later turn burst off, models trained on the
+  worker would be loaded locally; delete them or retrain first.
+- Deleting a running QSAR job (or the account) tells the worker to kill its copy and delete the folder, best effort. If the
+  worker cannot be reached, the job's own time limit and the worker's hourly sweep clean up.
+- The worker enforces its own time, memory and concurrency limits (the same code as the API host); the API host's limits on
+  jobs per user and queue length are unchanged.
 
 ## What you need to do (owner)
 
