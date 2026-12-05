@@ -50,7 +50,8 @@ def worker_url() -> str:
 
 def _int(name: str, default: int, lo: int, hi: int) -> int:
     try:
-        v = int(os.environ.get(name) or default)  # empty (compose passes unset values as empty) means the default
+        # empty (compose passes unset values as empty) means the default
+        v = int(os.environ.get(name) or default)
     except ValueError:
         raise BurstConfigError(f"{name} must be an integer") from None
     if not lo <= v <= hi:
