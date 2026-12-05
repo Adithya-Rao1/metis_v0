@@ -95,6 +95,7 @@ def cancel(d: Path) -> None:
         proc = _procs.get(d)
     if proc is not None:
         _kill(proc)
+    _purge_remote([d.name])
 
 
 def cancel_owner(owner: str) -> None:
@@ -103,6 +104,32 @@ def cancel_owner(owner: str) -> None:
         victims = [p for d, p in _procs.items() if d.parent.name == oid]
     for p in victims:
         _kill(p)
+    with contextlib.suppress(OSError, ValueError, KeyError):
+        _purge_remote(
+            [
+                d.name
+                for d in store.owner_job_dirs(owner)
+                if store.read_meta(d)["state"] in ("queued", "running")
+            ]
+        )
+
+
+def _purge_remote(job_ids: list[str]) -> None:
+    """With burst on, tell the worker to stop and delete its copy of these jobs. Fire and forget: it never boots a
+    stopped worker, and a failure only means the worker's own time limit and sweep clean up instead."""
+    from backend.burst import settings as burst
+
+    if not job_ids or not burst.enabled():
+        return
+
+    def go() -> None:
+        from backend.burst import runtime
+
+        client = runtime.client()
+        for jid in job_ids:
+            client.purge(jid)
+
+    threading.Thread(target=go, name="qsar-remote-purge", daemon=True).start()
 
 
 def _fail(d: Path, code: str, message: str) -> None:
