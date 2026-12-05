@@ -144,13 +144,14 @@ class BurstClient:
         except ValueError:
             raise BurstError("bad_response") from None
 
-    def run_mdprep(
-        self, op: str, job_id: str, archive: Path, result: Path, timeout: float, max_bytes: int
+    def run_job(
+        self, kind: str, op: str, job_id: str, archive: Path, result: Path, timeout: float, max_bytes: int
     ) -> None:
-        """Send the job folder (as the tar `archive`), run `op` on the worker, write the changed files to `result`."""
+        """Send the job folder (as the tar `archive`), run `op` on the worker, write the changed files to `result`.
+        `kind` is the worker route: mdprep or qsar."""
         status, _, data = self._call(
             "POST",
-            f"/v1/mdprep/{op}",
+            f"/v1/{kind}/{op}",
             _sha_file(archive),
             archive,
             timeout,
@@ -160,6 +161,27 @@ class BurstClient:
         )
         if status != 200:
             raise self._error(status, data)
+
+    def run_mdprep(
+        self, op: str, job_id: str, archive: Path, result: Path, timeout: float, max_bytes: int
+    ) -> None:
+        self.run_job("mdprep", op, job_id, archive, result, timeout, max_bytes)
+
+    def dockprep(self, op: str, payload: bytes, timeout: float, max_bytes: int = 90 * 1024 * 1024) -> dict:
+        """Run one docking-prep op on the worker. Returns {"ok": ...} or {"error": {code, message, status}} exactly as the
+        local sandbox produces it."""
+        status, _, data = self._call(
+            "POST", f"/v1/dockprep/{op}", signing.body_sha256(payload), payload, timeout, max_bytes=max_bytes
+        )
+        if status != 200:
+            raise self._error(status, data)
+        try:
+            msg = json.loads(data or b"")
+        except ValueError:
+            raise BurstError("bad_response") from None
+        if not isinstance(msg, dict) or not ("ok" in msg or "error" in msg):
+            raise BurstError("bad_response")
+        return msg
 
     def purge(self, job_id: str, timeout: float = 15.0) -> None:
         """Ask the worker to delete its copy of a job (best effort, idempotent)."""
