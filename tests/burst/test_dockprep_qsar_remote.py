@@ -244,3 +244,71 @@ def test_a_busy_or_dead_worker_fails_a_qsar_job_cleanly(burst_on, monkeypatch):
     runner._run(d)
     meta = store.read_meta(d)
     assert meta["state"] == "failed" and meta["error_code"] == "compute_unavailable"
+
+
+def test_deleting_a_running_remote_job_stops_the_workers_copy(tmp_path, monkeypatch):
+    """The delete reaches the worker, which kills the running child and removes the folder; nothing comes back."""
+    import subprocess
+    import sys
+    import time
+
+    procs, started = [], threading.Event()
+
+    def long_running(op, folder):
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=True)  # noqa: S603
+        procs.append(p)
+        with runner._procs_lock:
+            runner._procs[folder] = p  # how the real training child is registered
+        started.set()
+        p.wait()
+
+    app = create_worker_app(SECRET, qsar_run=long_running, work_root=tmp_path / "w")  # real cancel hook
+    with LiveServer(app) as srv:
+        for k, v in dict(
+            METIS_BURST_MODE="static",
+            METIS_BURST_SECRET=SECRET.decode(),
+            METIS_BURST_WORKER_URL=srv.url,
+            METIS_QSAR_ROOT=str(tmp_path / "q"),
+        ).items():
+            monkeypatch.setenv(k, v)
+        lz.reset_launcher()
+        runtime.reset()
+        jid, d = _job()
+        t = threading.Thread(target=runner._run, args=(d,))
+        t.start()
+        assert started.wait(15)
+        runner.cancel(d)  # what DELETE /qsar/jobs/{id} does, then the folder goes
+        store.remove_job(d)
+        deadline = time.time() + 15
+        while procs[0].poll() is None and time.time() < deadline:
+            time.sleep(0.1)
+        assert procs[0].poll() is not None, "the worker's training child is still running"
+        t.join(20)
+        assert not t.is_alive() and not d.exists()
+        assert list((tmp_path / "w").iterdir()) == []
+    lz.reset_launcher()
+    runtime.reset()
+    procs[0].kill()
+
+
+def test_account_deletion_stops_the_workers_running_jobs(burst_on, monkeypatch):
+    purged = []
+    monkeypatch.setattr(BurstClient, "purge", lambda self, jid, timeout=15.0: purged.append(jid))
+    jid, d = _job()
+    store.update_meta(d, state="running")
+    done_jid, done = _job()
+    store.update_meta(done, state="done")
+    runner.cancel_owner(OWNER)
+    import time
+
+    for _ in range(50):
+        if purged:
+            break
+        time.sleep(0.1)
+    assert purged == [jid]  # only the unfinished job
+
+
+def test_cancel_does_nothing_remote_when_burst_is_off(monkeypatch, tmp_path):
+    monkeypatch.delenv("METIS_BURST_MODE", raising=False)
+    monkeypatch.setattr(BurstClient, "purge", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no")))
+    runner.cancel(tmp_path)
