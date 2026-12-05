@@ -198,3 +198,20 @@ def test_worker_url_must_be_https_unless_loopback(monkeypatch, url, ok):
     else:
         with pytest.raises(settings.BurstConfigError):
             settings.worker_url()
+
+
+def test_extracted_files_are_never_group_writable_whatever_the_umask(tmp_path):
+    src = tmp_path / "src"
+    (src / "run").mkdir(parents=True)
+    (src / "run" / "model.bin").write_text("x")
+    os.chmod(src / "run" / "model.bin", 0o777)
+    tarsafe.pack_dir(src, tmp_path / "a.tar")
+    out = tmp_path / "out"
+    out.mkdir()
+    old = os.umask(0o002)
+    try:
+        tarsafe.extract_safe(tmp_path / "a.tar", out, 1000)
+    finally:
+        os.umask(old)
+    assert oct((out / "run" / "model.bin").stat().st_mode & 0o777) == "0o644"
+    assert oct((out / "run").stat().st_mode & 0o777) == "0o755"
