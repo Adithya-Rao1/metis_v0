@@ -1,5 +1,6 @@
 # ruff: noqa: E501, E702, E741, B007, B008, B905, E402, SIM105, SIM108, SIM115, S603, S310
 import base64
+import os
 import time
 
 import pytest
@@ -84,6 +85,10 @@ def test_sandbox_rejects_binary_and_hides_content():
     assert "SECRET" not in ei.value.message and ei.value.status == 415
 
 
+@pytest.mark.skipif(
+    os.environ.get("METIS_BURST_MODE", "off") not in ("", "off"),
+    reason="asserts the local sandbox's own limits",
+)
 def test_sandbox_huge_payload_limit_enforced_by_cpu_limit(monkeypatch):
     # a worker that spins is killed by the wall-clock timeout
     code = "import time\nwhile True: time.sleep(0.05)\n"
@@ -109,6 +114,10 @@ def test_sandbox_worker_crash_is_generic(monkeypatch, tmp_path):
     assert "SECRET" not in ei.value.message
 
 
+@pytest.mark.skipif(
+    os.environ.get("METIS_BURST_MODE", "off") not in ("", "off"),
+    reason="asserts the local sandbox's own limits",
+)
 def test_sandbox_concurrency_cap(monkeypatch):
     import threading
 
