@@ -204,7 +204,7 @@ def test_extracted_files_are_never_group_writable_whatever_the_umask(tmp_path):
     src = tmp_path / "src"
     (src / "run").mkdir(parents=True)
     (src / "run" / "model.bin").write_text("x")
-    os.chmod(src / "run" / "model.bin", 0o777)
+    os.chmod(src / "run" / "model.bin", 0o777)  # noqa: S103 - the hostile mode under test
     tarsafe.pack_dir(src, tmp_path / "a.tar")
     out = tmp_path / "out"
     out.mkdir()
