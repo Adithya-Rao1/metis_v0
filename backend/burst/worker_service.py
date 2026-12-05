@@ -7,6 +7,7 @@ Nothing from a request body (SMILES, structures) is logged; errors carry fixed c
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -67,6 +68,7 @@ def create_worker_app(
     max_job_bytes: int = MAX_JOB_BYTES,
     qsar_run: Callable[[str, Path], None] | None = None,
     dock_run: Callable[[str, dict], dict] | None = None,
+    cancel_run: Callable[[Path], None] | None = None,
 ) -> FastAPI:
     """`registry` has `predict(endpoint, smiles, n)` (default: the registry in ml/registry); `md_run(op, folder)` runs one
     MD op in place (default: backend.mdprep.runner._run_local, the same code the API host runs when burst is off)."""
@@ -249,7 +251,12 @@ def create_worker_app(
         claimed = _auth(request)
         if not JOB_ID.match(jid) or claimed != signing.body_sha256(b""):
             raise _fail(422, "bad_request")
-        shutil.rmtree(root / jid, ignore_errors=True)
+        folder = root / jid
+        if folder.is_dir():
+            # stop a job still running in this folder before its files go (QSAR registers its child by folder)
+            with contextlib.suppress(Exception):
+                (cancel_run or _default_cancel())(folder)
+        shutil.rmtree(folder, ignore_errors=True)
 
     return app
 
@@ -278,3 +285,9 @@ def _default_dock_run() -> Callable[[str, dict], dict]:
     from backend.dockprep.sandbox import run_local
 
     return run_local
+
+
+def _default_cancel() -> Callable[[Path], None]:
+    from backend.qsar.runner import cancel
+
+    return cancel
