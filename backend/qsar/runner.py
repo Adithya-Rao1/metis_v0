@@ -127,15 +127,56 @@ def _run(d: Path) -> None:
             datetime.date.today().isoformat(),
         )
         store.update_meta(d, attribution=att, fetch={"rows": info.rows, "truncated": info.truncated})
+    from backend.burst import settings as burst
+
+    if burst.enabled():  # training runs on the worker VM; the job's state and files are handled the same way
+        from backend.burst import runtime
+        from backend.burst.launcher import get_launcher
+        from backend.burst.remote_md import run_remote
+
+        run_remote(
+            "train",
+            d,
+            runtime.client(),
+            get_launcher(),
+            limits.TIMEOUTS_S[params["preset"]],
+            kind="qsar",
+            store=store,
+            max_bytes=limits.MAX_JOB_BYTES,
+        )
+    else:
+        _train_local(d)
+    with contextlib.suppress(OSError, ValueError, KeyError):
+        if d.is_dir() and store.read_meta(d)["state"] in (
+            "queued",
+            "running",
+        ):  # ended without writing a result
+            _fail(d, "limit", "The job exceeded a resource limit or failed.")
+
+
+def _train_local(d: Path) -> None:
     try:
-        _spawn(["train"], d, limits.TIMEOUTS_S[params["preset"]])
+        _spawn(["train"], d, limits.TIMEOUTS_S[store.read_meta(d)["params"]["preset"]])
     except subprocess.TimeoutExpired:
         _fail(d, "timeout", "The job exceeded the time limit.")
         log.warning("qsar timeout")
+
+
+def run_local(op: str, d: Path) -> None:
+    """What the burst worker runs for a QSAR folder job. train: as on this host. predict: the request is in
+    predict_in.json, the sandbox's result line goes to predict_out.json."""
+    if op == "train":
+        _train_local(d)
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            if store.read_meta(d)["state"] in ("queued", "running"):
+                _fail(d, "limit", "The job exceeded a resource limit or failed.")
         return
-    with contextlib.suppress(OSError, ValueError, KeyError):
-        if store.read_meta(d)["state"] in ("queued", "running"):  # the child died without writing a result
-            _fail(d, "limit", "The job exceeded a resource limit or failed.")
+    try:
+        r = _spawn(["predict"], d, limits.PREDICT_TIMEOUT_S, (d / "predict_in.json").read_bytes())
+        line = next((ln for ln in r.stdout.splitlines() if ln.startswith(b"METIS_RESULT:")), b"")
+    except subprocess.TimeoutExpired:
+        line = b'METIS_RESULT:{"error": {"code": "timeout", "message": "The prediction exceeded the time limit.", "status": 504}}'
+    (d / "predict_out.json").write_bytes(line)
 
 
 _predict_slots = threading.BoundedSemaphore(limits.PREDICT_SLOTS)
@@ -154,12 +195,20 @@ def run_predict(owner: str, jid: str, smiles: list[str]) -> list[dict]:
     if not _predict_slots.acquire(timeout=limits.PREDICT_QUEUE_WAIT_S):
         raise QsarError("busy", "Predictions are busy; try again shortly.", 503)
     try:
-        r = _spawn(["predict"], d, limits.PREDICT_TIMEOUT_S, json.dumps({"smiles": smiles}).encode())
+        from backend.burst import settings as burst
+
+        if burst.enabled():  # never unpickle on this host a model the worker wrote
+            from backend.burst import remote_qsar, runtime
+            from backend.burst.launcher import get_launcher
+
+            line: bytes | None = remote_qsar.predict(d, smiles, runtime.client(), get_launcher()) or None
+        else:
+            r = _spawn(["predict"], d, limits.PREDICT_TIMEOUT_S, json.dumps({"smiles": smiles}).encode())
+            line = next((ln for ln in r.stdout.splitlines() if ln.startswith(b"METIS_RESULT:")), None)
     except subprocess.TimeoutExpired:
         raise QsarError("timeout", "The prediction exceeded the time limit.", 504) from None
     finally:
         _predict_slots.release()
-    line = next((ln for ln in r.stdout.splitlines() if ln.startswith(b"METIS_RESULT:")), None)
     if line is None or len(line) > MAX_RESULT_BYTES:
         raise QsarError("limit", "The prediction failed.", 422)
     msg = json.loads(line[len(b"METIS_RESULT:") :])
