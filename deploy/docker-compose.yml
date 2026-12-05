@@ -38,6 +38,8 @@ services:
       - password_encryption=scram-sha-256
       - -c
       - listen_addresses=*
+      - -c
+      - shared_buffers=${METIS_PG_SHARED_BUFFERS:-256MB}
     environment:
       POSTGRES_USER: metis_owner
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
@@ -55,6 +57,7 @@ services:
       timeout: 3s
       retries: 10
     networks: [backend]
+    mem_limit: ${METIS_PG_MEM:-1g}
 
   migrate:
     image: metis-app:${METIS_IMAGE_TAG:-local}
@@ -70,6 +73,7 @@ services:
     image: redis:7.4-alpine
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "--save", ""]
     networks: [backend]
+    mem_limit: 256m
 
   minio:
     image: minio/minio:RELEASE.2024-12-18T13-15-44Z
@@ -79,6 +83,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
     volumes: [miniodata:/data]
     networks: [backend]
+    mem_limit: ${METIS_MINIO_MEM:-512m}
 
   app:
     # Built once; migrate and maintenance reuse this image (docker compose build app).
@@ -215,11 +220,13 @@ services:
       - pgca:/run/pgtls:ro  # Postgres CA certificate (sslmode=verify-full)
       - ./invites:/etc/metis/invites:ro  # invite list directory (a directory, not one file: edits replace the file by rename)
     restart: unless-stopped
-    # Sized for the API plus MD prep (the MD child defaults to 8 GiB, METIS_MD_MEM; GROMACS and sqm are multi-threaded).
-    # Adjust to the real host after measuring.
-    mem_limit: 8g
-    memswap_limit: 8g
-    cpus: 4.0
+    # Sized for an 8 GB host that shares it with Postgres, Redis, MinIO, Caddy and the OS, with METIS_BURST_MODE=hetzner so
+    # the heavy work (MD prep, QSAR training, docking prep, predictions) runs on the worker VM. Without burst, raise
+    # METIS_APP_MEM on a bigger host: a local MD prep child may use up to 8 GiB (METIS_MD_MEM), QSAR training 6 GiB.
+    # memswap_limit equals mem_limit: no swap inside the container, so an over-limit job is killed, not the whole host.
+    mem_limit: ${METIS_APP_MEM:-3g}
+    memswap_limit: ${METIS_APP_MEM:-3g}
+    cpus: ${METIS_APP_CPUS:-3.0}
     pids_limit: 512
     healthcheck:  # liveness (cheap, no database): /health. Use /health/ready as the load balancer's readiness probe.
       test: ["CMD", "python", "-c", "import sys,urllib.request as u; sys.exit(0 if u.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
