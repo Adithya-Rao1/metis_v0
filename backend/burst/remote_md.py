@@ -1,4 +1,4 @@
-"""Run one MD prep op on the worker: send the job folder, run the same worker code there, merge the changed files and the
+"""Run one job-folder op (MD prep, QSAR training) on the worker: send the job folder, run the same worker code there, merge the changed files and the
 worker's meta back. The job's lifecycle on the API host (queued, running, done, failed, stale rules, purge, quotas) is
 untouched; only where the child process runs changes."""
 
@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from backend.mdprep import store
+from backend.mdprep import store as mdprep_store
 from backend.mdprep.limits import MAX_JOB_BYTES
 
 from . import tarsafe
@@ -28,7 +28,7 @@ _MESSAGES = {
 }
 
 
-def _fail(d: Path, code: str) -> None:
+def _fail(store, d: Path, code: str) -> None:
     store.update_meta(
         d,
         state="failed",
@@ -37,8 +37,19 @@ def _fail(d: Path, code: str) -> None:
     )
 
 
-def run_remote(op: str, d: Path, client: BurstClient, launcher: Launcher, op_timeout_s: float) -> None:
-    """Never raises for a burst failure: the job is marked failed with a fixed code instead."""
+def run_remote(
+    op: str,
+    d: Path,
+    client: BurstClient,
+    launcher: Launcher,
+    op_timeout_s: float,
+    *,
+    kind: str = "mdprep",
+    store=mdprep_store,
+    max_bytes: int = MAX_JOB_BYTES,
+) -> None:
+    """Never raises for a burst failure: the job is marked failed with a fixed code instead. `store` is the job store
+    of the feature (mdprep or qsar), `kind` the worker route."""
     job_id = d.name
     scratch = Path(tempfile.mkdtemp(prefix="metis-burst-"))
     sent = False
@@ -48,25 +59,27 @@ def run_remote(op: str, d: Path, client: BurstClient, launcher: Launcher, op_tim
         tarsafe.pack_dir(d, archive)
         with launcher.lease():
             sent = True
-            client.run_mdprep(op, job_id, archive, result, op_timeout_s + SLACK_S, MAX_JOB_BYTES)
-        _merge(d, result, scratch / "x")
+            client.run_job(kind, op, job_id, archive, result, op_timeout_s + SLACK_S, max_bytes)
+        if not d.is_dir():  # deleted while it ran: do not bring the folder back
+            return
+        _merge(store, d, result, scratch / "x", max_bytes)
     except BurstError as exc:
-        log.warning("mdprep burst %s failed (%s)", op, exc.code)
+        log.warning("%s burst %s failed (%s)", kind, op, exc.code)
         with contextlib.suppress(OSError, ValueError, KeyError):
-            _fail(d, exc.code)
+            _fail(store, d, exc.code)
     except (tarsafe.UnsafeArchive, OSError, ValueError, KeyError) as exc:
-        log.warning("mdprep burst %s failed (%s)", op, type(exc).__name__)
+        log.warning("%s burst %s failed (%s)", kind, op, type(exc).__name__)
         with contextlib.suppress(OSError, ValueError, KeyError):
-            _fail(d, "unavailable")
+            _fail(store, d, "unavailable")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         if sent:
             client.purge(job_id)  # the worker deletes its copy itself; this covers a dropped connection
 
 
-def _merge(d: Path, result_tar: Path, scratch: Path) -> None:
+def _merge(store, d: Path, result_tar: Path, scratch: Path, max_bytes: int) -> None:
     scratch.mkdir()
-    tarsafe.extract_safe(result_tar, scratch, MAX_JOB_BYTES)
+    tarsafe.extract_safe(result_tar, scratch, max_bytes)
     meta_file = scratch / "meta.json"
     if not meta_file.is_file():
         raise ValueError("the worker returned no meta")
@@ -82,4 +95,5 @@ def _merge(d: Path, result_tar: Path, scratch: Path) -> None:
             raise ValueError("refusing to write through a link")
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(p, target)
+        os.chmod(target, 0o644)  # never the mode a remote archive carried
     store.update_meta(d, **{k: v for k, v in remote.items() if k not in _KEEP_LOCAL})
