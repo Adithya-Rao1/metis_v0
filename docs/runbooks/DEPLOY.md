@@ -21,8 +21,9 @@ Anything marked **[check]** below is a point where you must look at the real out
 ## 2. Prerequisites
 
 - A Linux host with Docker Engine and the Compose v2 plugin, `git`, `python3` (for the local helper scripts) and `cron`.
-  Sizing is the owner's call (`OWNER_INPUTS.md`). Working figures from the code: the app container is capped at 8 GiB RAM and
-  4 CPUs, an MD job folder can reach 4 GiB (`backend/mdprep/limits.py`), two MD jobs may run at once, jobs are kept 14 days.
+  Sizing is the owner's call (`OWNER_INPUTS.md`). Compose defaults fit an 8 GB, 4 vCPU host with burst compute on (app 3 GiB / 3 CPUs, Postgres 1 GiB, MinIO 512 MiB,
+  and small caps on the rest; `METIS_APP_MEM` and friends in `deploy/.env.example`). Without burst the app needs more (a local MD prep may use 8 GiB, QSAR
+  training 6 GiB). Other working figures from the code: an MD job folder can reach 4 GiB (`backend/mdprep/limits.py`), two MD jobs may run at once, jobs are kept 14 days.
   Plan disk as: system + images (~10 GiB) + database + backups + (2 running + a fortnight of finished jobs) x job size.
   A uploaded trajectory is at most 2 GiB. If the host has less than 50 GiB free, lower `METIS_BACKUP_MD_MODE` and watch the disk alert.
 - A domain name you control and the ability to create an A (and AAAA if you use IPv6) record for the preview host name.
@@ -59,6 +60,12 @@ All commands run from the repository root on the host. `dc` is shorthand for
 
    must print `(True,)`. Repeating it with `sslmode=disable` in the URL must fail with `pg_hba.conf rejects connection`.
 7. **Everything else.** `dc up -d --build`. The proxy waits for the app to be healthy. **[check]** `dc ps` shows no restarting service.
+   **Burst compute (do this before the first invite, so no heavy job ever runs on this host).** Follow `docs/runbooks/BURST_WORKER.md`
+   (Hetzner token, firewall that allows port 8443 only from this host's IPv4, worker snapshot), then set `METIS_BURST_MODE=hetzner`
+   and the other `METIS_BURST_*` values in `.env` and mount the worker certificate for `METIS_BURST_CA_FILE`. **[check]** with burst on,
+   submit one model prediction and one MD prep from the site: a server named `metis-burst-...` appears in the Hetzner console, the job
+   finishes, and the server is deleted after `METIS_BURST_IDLE_S`. With burst off and a small host, a heavy job can be killed at the
+   container memory cap.
 8. **Smoke test from outside the host** (replace the host name):
    - `curl -sI http://<METIS_DOMAIN>/` answers 308 to `https://`.
    - `curl -sI https://<METIS_DOMAIN>/` answers 200 with `strict-transport-security`, `content-security-policy`, `x-content-type-options`,
