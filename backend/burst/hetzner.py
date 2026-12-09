@@ -5,9 +5,10 @@ the worker code, its Python environment, the three model bundles and a TLS certi
 Only the shared secret is sent at boot (cloud-init user data). Every server carries the label `metis-burst=1`, so the
 orphan reaper can find and delete servers this process lost track of, or that outlived the uptime cap.
 
-Environment: METIS_BURST_HCLOUD_TOKEN, METIS_BURST_SNAPSHOT_ID (required); METIS_BURST_SERVER_TYPE (default cpx41),
-METIS_BURST_LOCATION (default nbg1), METIS_BURST_FIREWALL_ID (optional but recommended: allow the worker port only from
-the API host), METIS_BURST_PORT (8443), METIS_BURST_STATE_DIR (boot counter; default the system temp dir)."""
+Environment: METIS_BURST_HCLOUD_TOKEN, METIS_BURST_SNAPSHOT_ID, METIS_BURST_FIREWALL_ID (allow the worker port only from
+the API host) and METIS_BURST_CA_FILE (the worker certificate) are required;
+METIS_BURST_TLS_NAME (default metis-worker); METIS_BURST_SERVER_TYPE (default cpx42),
+METIS_BURST_LOCATION (default nbg1), METIS_BURST_PORT (8443), METIS_BURST_STATE_DIR (boot counter; default the system temp dir)."""
 
 from __future__ import annotations
 
@@ -66,7 +67,7 @@ class HetznerApi:
             "start_after_create": True,
             "public_net": {"enable_ipv4": True, "enable_ipv6": False},
         }
-        if fw:
+        if fw is not None:
             body["firewalls"] = [{"firewall": fw}]
         return self.request("POST", "/servers", body)["server"]
 
@@ -118,7 +119,7 @@ class HetznerLauncher(Launcher):
         secret: bytes,
         snapshot_id: str,
         *,
-        server_type: str = "cpx41",
+        server_type: str = settings.DEFAULT_SERVER_TYPE,
         location: str = "nbg1",
         firewall_id: int | None = None,
         port: int = 8443,
@@ -143,31 +144,25 @@ class HetznerLauncher(Launcher):
 
     @classmethod
     def from_env(cls) -> HetznerLauncher:
-        token = os.environ.get("METIS_BURST_HCLOUD_TOKEN", "")
-        snapshot = os.environ.get("METIS_BURST_SNAPSHOT_ID", "")
-        if not token or not snapshot.isdigit():
-            raise settings.BurstConfigError(
-                "METIS_BURST_HCLOUD_TOKEN and a numeric METIS_BURST_SNAPSHOT_ID are required"
-            )
-        fw = os.environ.get("METIS_BURST_FIREWALL_ID", "")
-        tls = os.environ.get("METIS_BURST_TLS_NAME", "metis-worker")
-        state = Path(os.environ.get("METIS_BURST_STATE_DIR") or tempfile.gettempdir())
+        settings.validate()  # token, snapshot, certificate and the other values, with the same checks as startup
+        tls = settings.tls_name() or settings.DEFAULT_TLS_NAME
         launcher: HetznerLauncher | None = None
         client = BurstClient(
             settings.secret(),
             lambda: launcher.url() if launcher else "",
-            os.environ.get("METIS_BURST_CA_FILE") or None,
+            settings.ca_file(),
             tls_name=tls,
         )
+        state = Path(os.environ.get("METIS_BURST_STATE_DIR") or tempfile.gettempdir())
         launcher = cls(
-            HetznerApi(token),
+            HetznerApi(settings.hcloud_token()),
             client,
             settings.secret(),
-            snapshot,
-            server_type=os.environ.get("METIS_BURST_SERVER_TYPE", "cpx41"),
-            location=os.environ.get("METIS_BURST_LOCATION", "nbg1"),
-            firewall_id=int(fw) if fw.isdigit() else None,
-            port=int(os.environ.get("METIS_BURST_PORT", "8443")),
+            settings.snapshot_id(),
+            server_type=settings.server_type(),
+            location=settings.location(),
+            firewall_id=settings.firewall_id(),
+            port=settings.port(),
             tls_name=tls,
             counter=BootCounter(state / "metis_burst_boots.json"),
         )
@@ -184,7 +179,7 @@ class HetznerLauncher(Launcher):
             "#cloud-config\nwrite_files:\n"
             "  - path: /etc/metis-burst.env\n    permissions: '0600'\n    owner: root:root\n"
             f"    content: |\n      METIS_BURST_SECRET={self._secret.decode()}\n"
-            f"runcmd:\n  - systemctl restart metis-worker\n"
+            "runcmd:\n  - systemctl enable --now --no-block metis-worker\n"
         )
 
     def reap_orphans(self) -> int:

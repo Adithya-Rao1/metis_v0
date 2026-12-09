@@ -4,6 +4,7 @@ git-ignored artifacts dir. Members are hash-verified against the manifest before
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from pathlib import Path
 from uuid import UUID
@@ -102,7 +103,8 @@ class FileModelRegistry:
         return predict_with_bundle(b, vid, canonical_smiles, ensemble_n, coverage_hint=hint)
 
 
-def default_registry(root: Path | str = REGISTRY_ROOT):
-    """FileModelRegistry if anything is published, else the explicit untrained stub."""
-    reg = FileModelRegistry(root)
+def default_registry(root: Path | str | None = None):
+    """FileModelRegistry if anything is published, else the explicit untrained stub. The folder is `root`, else
+    METIS_REGISTRY_DIR (an API container mounts just the manifest there), else this package's own folder."""
+    reg = FileModelRegistry(root or os.environ.get("METIS_REGISTRY_DIR", "").strip() or REGISTRY_ROOT)
     return reg if reg._manifest()["models"] else UntrainedRegistry()

@@ -1,0 +1,19 @@
+# External programs for the burst worker, installed with micromamba into /opt/metis/mdenv. Same tool versions as the API image
+# (deploy/tools-environment.yml), which are the versions the worker run was tested with (ambertools 26.0, fpocket 4.2.3), but
+# WITHOUT GROMACS: preparation only writes GROMACS input files with ParmEd and a run.sh; the `gmx` program is used only by the
+# optional local simulation (backend/mdprep/simulation.py), which never runs on the worker.
+#
+# The snapshot is built from the explicit lock next to this file (tools-environment.lock), not from this file: this file only
+# says what the lock was solved from. To refresh the lock see docs/runbooks/BURST_WORKER.md ("Rebuild and security updates").
+#
+# python is pinned: unpinned, the solver picks the newest Python (3.14 on the day this was written) and an AmberTools build for
+# it, which was not tested with Metis. The programs run from /opt/metis/mdenv/bin, which the unit puts on PATH after the venv,
+# so the conda python in that directory never shadows the venv's. AmberTools' wrapper scripts (tleap, antechamber, parmchk2)
+# derive AMBERHOME from their own location, so they must be run from there and cannot be reached through symlinks.
+name: worker-tools
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - ambertools=26.0     # tleap, antechamber, sqm, parmchk2, packmol-memgen, memembed
+  - fpocket=4.2.3

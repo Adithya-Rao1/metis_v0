@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 import pytest
-from burst_support import SECRET, FakeRegistry, fake_md_run
+from burst_support import CERT_PEM, SECRET, FakeRegistry, fake_md_run, write_manifest
 
 from backend.burst import settings
 from backend.burst.client import BurstClient
@@ -89,6 +89,9 @@ def test_a_job_boots_the_worker_and_the_secret_is_the_only_thing_sent(tmp_path):
     assert body["public_net"]["enable_ipv6"] is False
     ud = body["user_data"]
     assert f"METIS_BURST_SECRET={SECRET.decode()}" in ud and "0600" in ud
+    assert (
+        "systemctl enable --now --no-block metis-worker" in ud and "restart" not in ud
+    )  # the unit is not enabled in the snapshot
     assert "token" not in ud.lower() and "tok" not in json.dumps(
         {k: v for k, v in body.items() if k != "user_data"}
     )
@@ -186,8 +189,51 @@ def test_from_env_requires_a_token_and_a_numeric_snapshot(monkeypatch, tmp_path)
     with pytest.raises(settings.BurstConfigError):
         HetznerLauncher.from_env()
     monkeypatch.setenv("METIS_BURST_SNAPSHOT_ID", "42")
+    monkeypatch.setenv("METIS_BURST_MODE", "hetzner")
+    monkeypatch.setenv("METIS_BURST_FIREWALL_ID", "7")
+    ca = tmp_path / "worker-cert.pem"
+    ca.write_text(CERT_PEM)
+    monkeypatch.setenv("METIS_BURST_CA_FILE", str(ca))
     monkeypatch.setenv("METIS_BURST_STATE_DIR", str(tmp_path))
-    assert HetznerLauncher.from_env().snapshot_id == "42"
+    monkeypatch.setenv("METIS_REGISTRY_DIR", str(tmp_path))
+    write_manifest(tmp_path)
+    lz = HetznerLauncher.from_env()
+    assert (
+        lz.firewall_id == 7
+        and lz.snapshot_id == "42"
+        and lz.tls_name == "metis-worker"
+        and lz.client._tls_name == "metis-worker"
+    )
+
+
+def test_the_launcher_built_from_the_environment_attaches_its_firewall_to_the_server(monkeypatch, tmp_path):
+    """The path production uses (settings -> from_env -> create-server request), not a hand-built launcher."""
+    ca = tmp_path / "worker-cert.pem"
+    ca.write_text(CERT_PEM)
+    for k, v in {
+        "METIS_BURST_MODE": "hetzner",
+        "METIS_BURST_SECRET": SECRET.decode(),
+        "METIS_BURST_HCLOUD_TOKEN": "tok",
+        "METIS_BURST_SNAPSHOT_ID": "123",
+        "METIS_BURST_FIREWALL_ID": "7",
+        "METIS_BURST_CA_FILE": str(ca),
+        "METIS_BURST_STATE_DIR": str(tmp_path),
+        "METIS_REGISTRY_DIR": str(tmp_path),
+    }.items():
+        monkeypatch.setenv(k, v)
+    write_manifest(tmp_path)
+    launcher = HetznerLauncher.from_env()
+    fake = FakeHetzner()
+    launcher.api.request = fake.request
+    launcher.client = Healthy(True)
+    with launcher.lease():
+        pass
+    body = fake.created[0]
+    assert (
+        body["firewalls"] == [{"firewall": 7}]
+        and body["server_type"] == "cpx42"
+        and body["location"] == "nbg1"
+    )
 
 
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs the openssl binary")

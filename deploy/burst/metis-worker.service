@@ -1,7 +1,18 @@
+# Installed in the worker snapshot but NOT enabled there. cloud-init writes /etc/metis-burst.env (the shared secret) and
+# then runs `systemctl enable --now --no-block metis-worker` from its runcmd (backend/burst/hetzner.py). ConditionPathExists
+# keeps the unit from starting while that file does not exist, and the unit has no `-` on EnvironmentFile on purpose.
+# Do NOT add After=cloud-final.service (or any cloud-init unit): runcmd runs inside cloud-final, which stays "activating"
+# until runcmd returns, so a start job ordered after it would wait for the very command that is waiting for the job.
+# Layout: code /opt/metis, venv /opt/metis/venv, conda tools /opt/metis/mdenv, all root-owned and read-only to the worker.
+# PATH has the venv first, then the real conda bin directory: AmberTools' wrapper scripts (tleap, antechamber, parmchk2) derive
+# AMBERHOME from their own location, so they must be reached at that location, not through symlinks. The venv's python still
+# wins over the conda python in mdenv/bin because it comes first.
 [Unit]
 Description=Metis burst worker
 After=network-online.target
 Wants=network-online.target
+ConditionPathExists=/etc/metis-burst.env
+StartLimitIntervalSec=0
 
 [Service]
 User=metis
@@ -10,9 +21,15 @@ WorkingDirectory=/opt/metis
 EnvironmentFile=/etc/metis-burst.env
 Environment=METIS_BURST_MODE=off
 Environment=METIS_BURST_WORK_ROOT=/var/lib/metis-worker
-Environment=PATH=/opt/metis/mdenv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=AMBERHOME=/opt/metis/mdenv
+Environment=METIS_FPOCKET=/opt/metis/mdenv/bin/fpocket
+Environment=PATH=/opt/metis/venv/bin:/opt/metis/mdenv/bin:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/metis/venv/bin/python -m backend.burst.worker_main --host 0.0.0.0 --port 8443 --ssl-keyfile /etc/metis/worker-key.pem --ssl-certfile /etc/metis/worker-cert.pem
 Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

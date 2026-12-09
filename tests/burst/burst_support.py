@@ -6,7 +6,6 @@ import json
 import socket
 import threading
 import time
-import uuid
 from pathlib import Path
 
 import uvicorn
@@ -14,17 +13,35 @@ import uvicorn
 from backend.burst import signing
 from backend.schemas.interfaces import PredictionDetail
 
+CERT_PEM = "-----BEGIN CERTIFICATE-----\nTUVUSVMtVEVTVC1DRVJUSUZJQ0FURS1CT0RZ\n-----END CERTIFICATE-----\n"  # shape only: the settings check reads labels
 SECRET = b"s" * 40
 JOB = "0123456789abcdef0123456789abcdef"
 
 
-def detail(endpoint="logd_oadmet", n=20, value=1.25) -> PredictionDetail:
+VERSION = "v1"
+WEIGHTS = "w" * 64
+
+
+def write_manifest(folder) -> None:
+    """A manifest.json that lists one model: all the API host's startup check looks at (cards are read elsewhere)."""
+    import json
+
+    (folder / "manifest.json").write_text(json.dumps({"models": {"logd_oadmet": {}}}))
+
+
+def version_id(endpoint: str) -> str:
+    from ml.registry.registry import model_version_id
+
+    return str(model_version_id(endpoint, VERSION, WEIGHTS))
+
+
+def detail(endpoint="logd_oadmet", n=20, value=1.25, version=None) -> PredictionDetail:
     return PredictionDetail.model_validate(
         {
             "prediction": {
                 "endpoint": endpoint,
                 "kind": "regression",
-                "model_version_id": str(uuid.uuid4()),
+                "model_version_id": version or version_id(endpoint),
                 "ensemble_n": n,
                 "value": value,
                 "interval_low": value - 1,
@@ -62,7 +79,9 @@ class FakeRegistry:
         return []
 
     def model_card(self, endpoint):
-        raise KeyError(endpoint)
+        from types import SimpleNamespace
+
+        return SimpleNamespace(endpoint=endpoint, version=VERSION, weights_sha256=WEIGHTS)
 
     def time_estimate_seconds(self, endpoint, n, count):
         return 1.0

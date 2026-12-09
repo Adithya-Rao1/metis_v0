@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import threading
 from functools import lru_cache
 
@@ -21,11 +20,7 @@ REMOTE_OPS = (
 
 def validate() -> None:
     """Refuse to start on a bad burst configuration (called from create_app when the mode is not off)."""
-    settings.mode()
-    settings.secret()
-    if settings.mode() == "static":
-        settings.worker_url()
-    settings.idle_s(), settings.boot_s(), settings.max_uptime_s(), settings.max_boots_per_day()
+    settings.validate()
 
 
 @lru_cache(maxsize=1)
@@ -33,8 +28,8 @@ def client() -> BurstClient:
     return BurstClient(
         settings.secret(),
         lambda: get_launcher().url(),
-        os.environ.get("METIS_BURST_CA_FILE") or None,
-        os.environ.get("METIS_BURST_TLS_NAME") or None,
+        settings.ca_file(),
+        settings.tls_name(),
     )
 
 

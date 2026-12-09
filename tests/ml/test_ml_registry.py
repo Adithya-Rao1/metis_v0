@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 
 import pytest
 
@@ -7,7 +8,13 @@ from backend.schemas.interfaces import ModelCard, ModelRegistry, PredictionDetai
 from ml.benchmarks.protocol import run_benchmark
 from ml.data.manifest import LicenseError
 from ml.registry.publish import PublishRefused, assert_real, publish
-from ml.registry.registry import FileModelRegistry, NotTrained, UntrainedRegistry, default_registry
+from ml.registry.registry import (
+    REGISTRY_ROOT,
+    FileModelRegistry,
+    NotTrained,
+    UntrainedRegistry,
+    default_registry,
+)
 from ml.train import train_endpoint as TE
 from ml.train.member import SklearnMember
 
@@ -85,13 +92,44 @@ def test_untrained_stub_raises_clear_errors():
             call()
 
 
-def test_shipped_registry_is_untrained_today():
+def test_shipped_registry_is_untrained_today(monkeypatch):
+    """The checked-in tree publishes no model: manifest.json and artifacts/ are git-ignored build output. A host that has
+    installed a manifest (a model host, or a rehearsal copy) is not the checked-in tree, so the behaviour check is skipped
+    there; CI runs on a clean checkout. The tracked-file assertion below still fails if someone commits a manifest."""
+    monkeypatch.delenv("METIS_REGISTRY_DIR", raising=False)
+    try:
+        tracked = subprocess.run(  # noqa: S603, S607
+            ["git", "ls-files", "--", "ml/registry/manifest.json"],  # noqa: S607
+            cwd=REGISTRY_ROOT.parents[1],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:  # no git on this machine (a container without it): nothing to check against
+        tracked = None
+    if tracked is not None and tracked.returncode == 0:
+        assert tracked.stdout.strip() == "", "ml/registry/manifest.json must not be committed"
+    if (REGISTRY_ROOT / "manifest.json").exists():
+        pytest.skip("a local manifest.json is installed on this host; the checked-in tree has none")
     r = default_registry()
     assert isinstance(r, UntrainedRegistry)
     f = FileModelRegistry()
     assert f.list_models() == []
     with pytest.raises(NotTrained):
         f.predict("solubility", "CCO", 5)
+
+
+def test_registry_folder_comes_from_the_environment(tmp_path, monkeypatch):
+    """An API container has a read-only image: it gets the manifest (no weights) from a mounted folder."""
+    monkeypatch.setenv("METIS_REGISTRY_DIR", str(tmp_path))
+    assert isinstance(default_registry(), UntrainedRegistry)  # a folder without a manifest publishes nothing
+    (tmp_path / "manifest.json").write_text(json.dumps({"models": {"logd_oadmet": {}}}))
+    reg = default_registry()
+    assert isinstance(reg, FileModelRegistry) and reg.root == tmp_path
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / "manifest.json").write_text(json.dumps({"models": {"ksol_oadmet": {}}}))
+    assert default_registry(other).root == other  # an explicit root still wins
 
 
 def test_publish_refuses_when_license_pending(pub, tmp_path):
