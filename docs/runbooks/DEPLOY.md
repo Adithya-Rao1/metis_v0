@@ -62,7 +62,7 @@ All commands run from the repository root on the host. `dc` is shorthand for
 7. **Everything else.** `dc up -d --build`. The proxy waits for the app to be healthy. **[check]** `dc ps` shows no restarting service.
    **Burst compute (do this before the first invite, so no heavy job ever runs on this host).** Follow `docs/runbooks/BURST_WORKER.md`
    (Hetzner token, firewall that allows port 8443 only from this host's IPv4, worker snapshot), then set `METIS_BURST_MODE=hetzner`
-   and the other `METIS_BURST_*` values in `.env` and mount the worker certificate for `METIS_BURST_CA_FILE`. **[check]** with burst on,
+   and the other `METIS_BURST_*` values in `.env`. Put the worker's public certificate, named `worker-cert.pem`, in `deploy/burst-ca/` (`METIS_BURST_CA_FILE=/etc/metis/burst/worker-cert.pem`) and the model `manifest.json` in `deploy/registry/`; compose mounts the certificate file and the manifest folder read-only (`up` fails until `worker-cert.pem` exists; with burst off, an empty file satisfies the mount), and keeps the boot counter on the `burststate` volume. **[check]** with burst on,
    submit one model prediction and one MD prep from the site: a server named `metis-burst-...` appears in the Hetzner console, the job
    finishes, and the server is deleted after `METIS_BURST_IDLE_S`. With burst off and a small host, a heavy job can be killed at the
    container memory cap.

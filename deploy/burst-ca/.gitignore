@@ -1,0 +1,5 @@
+# Holds worker-cert.pem, the worker's PUBLIC certificate, mounted read-only into the app (METIS_BURST_CA_FILE).
+# Nothing in this folder is committed; the private key never leaves the worker snapshot.
+*
+!.gitignore
+!README.md

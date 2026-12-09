@@ -126,7 +126,10 @@ services:
       METIS_BURST_LOCATION: ${METIS_BURST_LOCATION:-}
       METIS_BURST_CA_FILE: ${METIS_BURST_CA_FILE:-}
       METIS_BURST_TLS_NAME: ${METIS_BURST_TLS_NAME:-}
-      METIS_BURST_STATE_DIR: ${METIS_BURST_STATE_DIR:-}
+      # Boot counter: on its own volume so the daily boot cap survives a restart (the root filesystem is read-only).
+      METIS_BURST_STATE_DIR: ${METIS_BURST_STATE_DIR:-/var/lib/metis/burst}
+      # The model manifest (cards, hashes, timings; no weights) this host publishes and checks the worker's answers against.
+      METIS_REGISTRY_DIR: ${METIS_REGISTRY_DIR:-/etc/metis/registry}
       METIS_BURST_IDLE_S: ${METIS_BURST_IDLE_S:-}
       METIS_BURST_BOOT_S: ${METIS_BURST_BOOT_S:-}
       METIS_BURST_MAX_UPTIME_S: ${METIS_BURST_MAX_UPTIME_S:-}
@@ -179,7 +182,7 @@ services:
       # Docking-prep switches and tool paths.
       METIS_DOCKPREP_FETCH: ${METIS_DOCKPREP_FETCH:-}
       METIS_PDB2PQR: ${METIS_PDB2PQR:-/opt/venv/bin/pdb2pqr}
-      METIS_FPOCKET: ${METIS_FPOCKET:-/opt/metis-tools/bin/fpocket}
+      METIS_FPOCKET: ${METIS_FPOCKET:-/opt/tools/bin/fpocket}
       # Lead Studio (Beta).
       METIS_LEAD_DOCK_URL: ${METIS_LEAD_DOCK_URL:-}
       STUDIO_DYNAMICBIND_URL: ${STUDIO_DYNAMICBIND_URL:-http://127.0.0.1:8100}
@@ -219,6 +222,18 @@ services:
       - qsarjobs:/var/lib/metis/qsar  # QSAR job folders (uploads, fitted models, reports)
       - pgca:/run/pgtls:ro  # Postgres CA certificate (sslmode=verify-full)
       - ./invites:/etc/metis/invites:ro  # invite list directory (a directory, not one file: edits replace the file by rename)
+      - burststate:/var/lib/metis/burst  # burst boot counter
+      # The worker's PUBLIC certificate: this one file, never the folder (so nothing else placed there is visible to the app).
+      # create_host_path: false makes `up` fail if deploy/burst-ca/worker-cert.pem is missing, instead of Docker creating a
+      # directory by that name. Set METIS_BURST_CA_FILE=/etc/metis/burst/worker-cert.pem; the app refuses to start if the file
+      # holds anything but certificates (backend/burst/settings.py), so a private key pasted into it is caught.
+      - type: bind
+        source: ./burst-ca/worker-cert.pem
+        target: /etc/metis/burst/worker-cert.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./registry:/etc/metis/registry:ro  # manifest.json of the published models (see deploy/registry/README.md); never weights
     restart: unless-stopped
     # Sized for an 8 GB host that shares it with Postgres, Redis, MinIO, Caddy and the OS, with METIS_BURST_MODE=hetzner so
     # the heavy work (MD prep, QSAR training, docking prep, predictions) runs on the worker VM. Without burst, raise
@@ -417,6 +432,7 @@ volumes:
   studiocache: {}
   mdjobs: {}
   qsarjobs: {}
+  burststate: {}
   caddydata: {}
   caddyconfig: {}
   backups: {}
