@@ -141,7 +141,8 @@ def test_no_ip_addresses_or_internal_hostnames_are_tracked():
 
 
 def test_no_personal_email_addresses_are_tracked():
-    mails = scan(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}", skip=VENDOR + ("tests/",))
+    # the whole domain, hyphens in any label included (the old pattern stopped at the first hyphen)
+    mails = scan(r"[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}", skip=VENDOR + ("tests/",))
     odd = [
         h
         for h in mails
@@ -150,6 +151,7 @@ def test_no_personal_email_addresses_are_tracked():
             h[2],
         )
         and h[2] != "adithya_rao@outlook.com"  # the owner's published contact address for the preview
+        and h[2] != "noreply@send.metis-bio.com"  # the Postmark sender: a no-reply mailbox, not a person
         and not re.search(r"@(?:types|babel|rollup|vitejs|emotion|mui)", h[2])
         and not h[2].startswith("@")
     ]

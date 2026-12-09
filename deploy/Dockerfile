@@ -15,6 +15,10 @@ RUN micromamba create --yes --prefix /opt/tools --file /tmp/tools-environment.ym
 FROM python:3.12.8-slim-bookworm AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /w
+# ParmEd (requirements-md.txt) has no wheel for this Python and is built from source with a C++ compiler. The compiler lives
+# in this stage only; the runtime stage below has none.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-md.txt ./
 COPY ml/requirements.txt ./ml-requirements.txt
 COPY deploy/requirements-ml-cpu.txt ./
@@ -28,19 +32,22 @@ RUN grep -v '^pytest' ml-requirements.txt > ml-runtime.txt \
 
 # Stage 3: runtime.
 FROM python:3.12.8-slim-bookworm
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:/opt/metis-tools/bin:$PATH METIS_ENV=production STUDIO_CACHE_DIR=/var/lib/metis/cache \
-    AMBERHOME=/opt/tools METIS_FPOCKET=/opt/metis-tools/bin/fpocket
-# libgomp1: OpenMP runtime for GROMACS/sqm/torch. Nothing else is installed with apt; no compilers in this stage.
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:/opt/tools/bin:$PATH METIS_ENV=production STUDIO_CACHE_DIR=/var/lib/metis/cache \
+    AMBERHOME=/opt/tools METIS_FPOCKET=/opt/tools/bin/fpocket
+# libgomp1: OpenMP runtime for GROMACS/sqm/torch. libx11-6, libxext6, libxrender1, libexpat1: the RDKit wheel's drawing module
+# (rdMolDraw2D, used for depictions) and chemprop's cuik_molmaker link against them and the slim base has none, so
+# `import chemprop` failed without them. Nothing else is installed with apt; no compilers in this stage.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libx11-6 libxext6 libxrender1 libexpat1 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 metis && useradd --system --uid 10001 --gid metis --no-create-home --shell /usr/sbin/nologin metis
 COPY --from=build /opt/venv /opt/venv
 COPY --from=tools /opt/tools /opt/tools
-# Only the programs Metis calls are put on PATH (tools/bin also holds a conda python that must never shadow the app's).
-# AMBERHOME=/opt/tools lets antechamber find its helpers (sqm, atomtype, ...); tleap's data is found through AMBERHOME too.
-RUN mkdir -p /opt/metis-tools/bin \
-    && for t in tleap antechamber sqm parmchk2 packmol-memgen gmx fpocket; do ln -s /opt/tools/bin/$t /opt/metis-tools/bin/$t; done \
-    && test -x /opt/tools/bin/gmx
+# The tools' real bin directory is on PATH, after the venv. It must be the real directory, not symlinks to it: AmberTools'
+# wrapper scripts (tleap, antechamber, parmchk2) derive AMBERHOME from their own path without resolving symlinks, so a
+# symlinked tleap looked for its data under the symlink directory and failed. The venv comes first, so the conda python in
+# /opt/tools/bin never shadows /opt/venv/bin/python. AMBERHOME=/opt/tools is set as well, for the programs that read it.
+RUN test "$(command -v python)" = /opt/venv/bin/python \
+    && for t in tleap antechamber sqm parmchk2 packmol-memgen memembed gmx fpocket; do test "$(command -v $t)" = /opt/tools/bin/$t || exit 1; done
 WORKDIR /app
 COPY --chown=root:root backend/ /app/backend/
 COPY --chown=root:root ml/ /app/ml/
@@ -50,8 +57,9 @@ COPY --chown=root:root qsarkit/ /app/qsarkit/
 # The exports module reads docs/legal/DISCLAIMER.md at runtime (fails closed without it).
 COPY --chown=root:root docs/legal/ /app/docs/legal/
 COPY --chown=root:root deploy/uvicorn_log_config.json /app/uvicorn_log_config.json
-# Writable cache, MD prep and QSAR job folders for the read-only root filesystem (compose mounts a volume at each); initial ownership is copied to the volume.
-RUN mkdir -p /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar && chown 10001:10001 /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar
+# Writable cache, MD prep, QSAR job and burst state folders for the read-only root filesystem (compose mounts a volume at each); initial ownership is copied to the volume.
+RUN mkdir -p /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar /var/lib/metis/burst \
+    && chown 10001:10001 /var/lib/metis/cache /var/lib/metis/md /var/lib/metis/qsar /var/lib/metis/burst
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

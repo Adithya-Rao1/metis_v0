@@ -55,9 +55,20 @@ def test_dockerfile_installs_the_named_tools_in_their_own_prefix():
     for exe in ("tleap", "antechamber", "sqm", "gmx", "fpocket"):
         assert exe in DOCKERFILE, exe
     assert "AMBERHOME=/opt/tools" in DOCKERFILE
-    # the tools env (numpy<2) is a separate prefix and its bin dir (with a conda python) is NOT on PATH
+    # the tools env (numpy<2) is a separate prefix. Its REAL bin dir is on PATH, after the venv's, so its conda python never
+    # shadows the app's. Symlinks to it do not work: AmberTools' tleap/antechamber/parmchk2 derive AMBERHOME from their own path.
     path_line = next(ln for ln in DOCKERFILE.splitlines() if "PATH=" in ln)
-    assert "/opt/tools/bin" not in path_line and "/opt/metis-tools/bin" in path_line
+    assert (
+        re.search(r"PATH=/opt/venv/bin:/opt/tools/bin:\$PATH", path_line) and "metis-tools" not in DOCKERFILE
+    )
+    assert not re.search(r"\bln -s", DOCKERFILE)
+    assert "METIS_FPOCKET=/opt/tools/bin/fpocket" in DOCKERFILE
+    for exe in (
+        "memembed",
+        "packmol-memgen",
+    ):  # the membrane flow needs both; the old symlink list had neither
+        assert exe in DOCKERFILE, exe
+    assert re.search(r"^\s*- python=3\.12$", TOOLS_ENV, re.M)  # never the solver's newest python
     assert (
         "pdb2pqr" in (ROOT / "requirements.txt").read_text()
         and "propka" in (ROOT / "requirements.txt").read_text()

@@ -55,12 +55,13 @@ jobs:
           retention-days: 90
       - name: Tools and ML stack are present in the image
         run: |
-          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sh "$IMAGE" -c '
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v "$PWD/deploy/smoke-tools.sh:/smoke-tools.sh:ro" --entrypoint sh "$IMAGE" -c '
             set -e
             test "$(id -u)" = 10001
             test ! -e /app/leadstudio
-            for t in tleap antechamber sqm parmchk2 gmx fpocket pdb2pqr; do command -v "$t"; done
+            for t in tleap antechamber sqm parmchk2 packmol-memgen memembed gmx fpocket pdb2pqr; do command -v "$t"; done
             gmx --version | head -n 3
+            sh /smoke-tools.sh
             python -c "import torch, chemprop, rdkit, numpy; assert torch.version.cuda is None, torch.version.cuda; print(torch.__version__, chemprop.__version__, numpy.__version__)"
             python -c "from backend.mdprep import tools; print(tools.availability())"
           '
@@ -71,11 +72,15 @@ jobs:
             -p 127.0.0.1:8000:8000 \
             -e METIS_ENV=production \
             -e METIS_DATABASE_URL=postgresql+psycopg://metis_app_login:ci-only-not-a-secret@127.0.0.1:5432/metis \
-            -e METIS_SECRET_KEY=ci-smoke-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz \
+            -e METIS_SECRET_KEY=ci-smoke-dummy-key-0123456789-abcdefghijklmnopqrstuvwxyz-0123456789-abcdefghij \
             -e METIS_REDIS_URL=redis://127.0.0.1:6379/0 \
             -e METIS_OBJECT_STORE_ENDPOINT=http://127.0.0.1:9000 \
             -e METIS_OBJECT_STORE_ACCESS_KEY=dummyaccess \
             -e METIS_OBJECT_STORE_SECRET_KEY=dummysecretvalue \
+            -e METIS_MAIL_BACKEND=smtp \
+            -e METIS_SMTP_HOST=smtp.invalid \
+            -e METIS_SMTP_FROM=noreply@send.metis-bio.com \
+            -e METIS_PUBLIC_BASE_URL=https://metis.invalid \
             "$IMAGE"
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health; then echo; ok=1; break; fi
