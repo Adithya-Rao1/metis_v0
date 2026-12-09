@@ -15,9 +15,9 @@ job states; only where the work happens changes.
 | Web pages, accounts, projects, Postgres, MinIO | API host | stays on the API host |
 | ADMET inference (`registry.predict`, 20-model ensembles) | in the API process | worker VM |
 | MD prep: `inspect`, `prepare`, `analyze`, `viewer` | child process on the API host | worker VM |
-| QSAR training | child process on the API host | stays at first; same worker design applies later |
+| QSAR training and predictions | child process on the API host | worker VM (the model is sent with each request; the API host never unpickles a worker file) |
 | MD simulation ("run on this server", flag-gated) | `gmx mdrun` on the API host | not in the first cut (hours long, see decisions) |
-| Docking prep | child process | stays (light) |
+| Docking prep (ligand, protein, sites) | child process | worker VM |
 
 ## Why this is a small change in the code
 
