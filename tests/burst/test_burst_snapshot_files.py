@@ -4,9 +4,11 @@ the pieces name the same paths."""
 
 # ruff: noqa: S603, S607 - fixed commands only (the repo's own scripts, openssl, sh), never run on input
 
+import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -134,6 +136,134 @@ def test_the_final_verifier_scans_for_private_keys_and_leftover_credentials():
         assert expected in final_block, expected
     negative = (BURST / "verify-negative-tests.sh").read_text()
     assert "METIS_DISPOSABLE_WORKER" in negative and "planted" in negative
+
+
+def _verify(*args):
+    # the verifier reads its options first and then needs the installed unit; with no unit it stops before it touches anything
+    return subprocess.run(
+        ["bash", str(BURST / "verify-worker.sh"), *args],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["-final"],
+        ["--finall"],
+        ["--manifest-sha256"],
+        ["--manifest-sha256", ""],
+        ["--manifest-sha256", "not-a-hash"],
+        ["--manifest-sha256", "ab" * 31],
+        ["--manifest-sha256=" + "g" * 64],
+    ],
+)
+def test_the_verifier_refuses_options_it_does_not_understand(args):
+    # a typo of --final must not quietly skip the final checks, and an unusable expected hash must not mean "no check"
+    r = _verify(*args)
+    assert r.returncode == 2 and "FAIL" not in r.stdout, (args, r.stdout, r.stderr)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [[], ["--final"], ["--manifest-sha256", "ab" * 32], ["--final", "--manifest-sha256=" + "AB" * 32]],
+)
+def test_the_verifier_accepts_its_options(args):
+    r = _verify(*args)
+    # past the option parsing it fails only because this machine has no installed worker unit
+    assert r.returncode == 1 and "is not installed" in r.stdout, (args, r.stdout, r.stderr)
+
+
+def _manifest_check(tmp_path, manifest_text):
+    """Run the verifier's own structure check (the python it embeds) against a registry folder holding this manifest."""
+    snippet = VERIFY.split("<<'MANIFESTCHECK'\n", 1)[1].split("\nMANIFESTCHECK", 1)[0]
+    (tmp_path / "ml/registry").mkdir(parents=True)
+    if manifest_text is not None:
+        (tmp_path / "ml/registry/manifest.json").write_text(manifest_text)
+    return subprocess.run(
+        [sys.executable, "-I", "-"],
+        input=snippet,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+_ENTRY = {
+    "bundle_dir": "artifacts/x/v1",
+    "weights_sha256": "a",
+    "bundle_sha256": "b",
+    "model_version_id": "c",
+    "card": {},
+}
+
+
+def test_the_manifest_check_accepts_a_complete_manifest_and_names_the_models(tmp_path):
+    r = _manifest_check(tmp_path, json.dumps({"schema": 1, "models": {"logd": _ENTRY, "ksol": _ENTRY}}))
+    assert r.returncode == 0 and "2 models: ksol, logd" in r.stdout, r.stderr
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        (None, "no such file"),
+        ("", "empty file"),
+        ('{"schema": 1, "models": {"logd"', "truncated"),
+        ("[]", "a list"),
+        ('"models"', "a string"),
+        ('{"schema": 1}', "no models key"),
+        ('{"models": []}', "models is a list"),
+        ('{"models": {}}', "no models"),
+        ('{"models": {"logd": "x"}}', "entry is not an object"),
+        (
+            json.dumps({"models": {"logd": {k: v for k, v in _ENTRY.items() if k != "bundle_dir"}}}),
+            "entry without bundle_dir",
+        ),
+        (
+            json.dumps({"models": {"logd": {k: v for k, v in _ENTRY.items() if k != "model_version_id"}}}),
+            "entry without id",
+        ),
+    ],
+)
+def test_the_manifest_check_rejects_a_missing_malformed_or_empty_manifest(tmp_path, text, why):
+    r = _manifest_check(tmp_path, text)
+    assert r.returncode != 0, why
+
+
+def test_the_final_verifier_requires_the_models_and_compares_the_manifest():
+    models = VERIFY.split('echo "== models"', 1)[1].split("if [ $FINAL = 1 ]; then", 1)[0]
+    # missing manifest: only a note without --final, a failure with --final or with an expected hash
+    assert (
+        'elif [ $FINAL = 1 ] || [ "$EXPECT_ARG" = 1 ]; then' in models
+        and 'bad "model manifest is installed' in models
+    )
+    assert (
+        "equals the expected one" in models
+        and "every bundle passes hash validation through the repo loader" in models
+    )
+    assert (
+        "-user root -group root ! -perm /022" in models
+    )  # the worker must not be able to change the manifest
+    negative = (BURST / "verify-negative-tests.sh").read_text()
+    for broken in (
+        "manifest missing",
+        "truncated",
+        "listing no models",
+        "another weights hash",
+        "another bundle hash",
+        "another model_version_id",
+        "missing bundle",
+        "byte appended",
+        "differs from the expected sha256",
+        "symlink",
+        "group-writable",
+    ):
+        assert broken in negative, broken
 
 
 def test_the_server_type_default_is_cpx42_everywhere(monkeypatch, tmp_path):

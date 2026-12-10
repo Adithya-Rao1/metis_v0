@@ -102,6 +102,36 @@ def signed(
     return {**signing.sign(secret, method, path, signing.body_sha256(body)), **(extra or {})}
 
 
+WORK_ROOT_TIMEOUT_S = 5.0
+WORK_ROOT_POLL_S = 0.02
+
+
+def wait_until_empty(
+    folder, timeout: float = WORK_ROOT_TIMEOUT_S, interval: float = WORK_ROOT_POLL_S
+) -> None:
+    """Assert that the worker's work root is empty, allowing for its cleanup to finish.
+
+    The worker answers a job and then removes the job folder and its result file in a background task that runs after the
+    response is sent, so a client that checks the folder the moment it has the answer can see the files the worker is about
+    to remove. The check is the same (the folder must end up completely empty); it is polled every `interval` seconds for at
+    most `timeout`, and the failure names what was left and for how long it was left."""
+    start = time.monotonic()
+    while True:
+        try:
+            left = sorted(p.name for p in Path(folder).iterdir())
+        except FileNotFoundError:
+            left = []
+        waited = time.monotonic() - start
+        if not left:
+            return
+        if waited >= timeout:
+            raise AssertionError(
+                f"the worker's work root {folder} still holds {left} {waited:.2f}s after the response "
+                f"(its cleanup did not finish within {timeout}s)"
+            )
+        time.sleep(interval)
+
+
 class LiveServer:
     def __init__(self, app, ssl=None):
         with socket.socket() as s:

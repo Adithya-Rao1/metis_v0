@@ -3,13 +3,33 @@
 #
 #   bash deploy/burst/verify-worker.sh            after install-worker.sh, make-worker-cert.sh and the model copy
 #   bash deploy/burst/verify-worker.sh --final    the same plus "is this server clean enough to snapshot" (run last)
+#   bash deploy/burst/verify-worker.sh --final --manifest-sha256 HEX
+#                                                 also require the installed model manifest to have this sha256
+#                                                 (`sha256sum deploy/registry/manifest.json` on the API host)
+#
+# --final requires the model manifest: a missing, malformed or empty one, one that fails hash validation of any bundle, or one that
+# differs from --manifest-sha256 fails the run. Without --final a missing manifest is only noted (models are copied in a separate
+# step), but a manifest that is there is always checked.
 #
 # It reads PATH, AMBERHOME and METIS_FPOCKET from the INSTALLED unit file and runs every program with exactly that environment
 # (env -i, as the service user), so it cannot pass with a layout the unit does not describe. Prints PASS/FAIL per check and
 # exits non-zero if anything failed. The tool checks download 1C3W from RCSB (a small membrane protein) and need network.
 set -uo pipefail
 
-FINAL=0; [ "${1:-}" = "--final" ] && FINAL=1
+FINAL=0; EXPECT_SHA=""; EXPECT_ARG=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --final) FINAL=1 ;;
+        --manifest-sha256) shift; EXPECT_SHA=${1:-}; EXPECT_ARG=1 ;;
+        --manifest-sha256=*) EXPECT_SHA=${1#*=}; EXPECT_ARG=1 ;;
+        *) echo "usage: verify-worker.sh [--final] [--manifest-sha256 HEX]" >&2; exit 2 ;;
+    esac
+    [ $# -gt 0 ] && shift
+done
+EXPECT_SHA=$(printf '%s' "$EXPECT_SHA" | tr 'A-F' 'a-f')
+if [ "$EXPECT_ARG" = 1 ] && ! printf '%s' "$EXPECT_SHA" | grep -qE '^[0-9a-f]{64}$'; then
+    echo "--manifest-sha256 needs the 64 hex digits of a sha256" >&2; exit 2
+fi
 UNIT=/etc/systemd/system/metis-worker.service
 OPT=/opt/metis
 fails=0
@@ -105,13 +125,36 @@ chk "pip check is clean" "$OPT/venv/bin/pip" check
 chk "parmed is the compiled build" "$OPT/venv/bin/python" -c "import parmed, glob, os; assert glob.glob(os.path.dirname(parmed.__file__) + '/**/*.so', recursive=True)"
 
 echo "== models"
-if [ -f "$OPT/ml/registry/manifest.json" ]; then
-    echo "      manifest sha256: $(sha256sum "$OPT/ml/registry/manifest.json" | cut -d' ' -f1)"
+MANIFEST="$OPT/ml/registry/manifest.json"
+if [ -e "$MANIFEST" ] || [ -L "$MANIFEST" ]; then
+    # a root-owned regular file that the worker and everyone else cannot change: the API host refuses answers of any other version
+    chk "manifest is a regular file, root:root, not writable by group or others" \
+        bash -c "[ -n \"\$(find '$MANIFEST' -maxdepth 0 -type f -user root -group root ! -perm /022)\" ]"
+    SHA=$(sha256sum "$MANIFEST" 2>/dev/null | cut -d' ' -f1)
+    echo "      manifest sha256: ${SHA:-unreadable}"
+    if [ "$EXPECT_ARG" = 1 ]; then
+        [ "$SHA" = "$EXPECT_SHA" ] && ok "manifest sha256 equals the expected one" || bad "manifest sha256 equals the expected one (expected $EXPECT_SHA)"
+    fi
+    if RUNDIR="$OPT" RUN "$OPT/venv/bin/python" - > "$W/manifest.log" 2>&1 <<'MANIFESTCHECK'
+import json
+m = json.load(open("ml/registry/manifest.json"))
+assert isinstance(m, dict), "the manifest is not a JSON object"
+models = m.get("models")
+assert isinstance(models, dict) and models, "the manifest lists no models"
+need = ("bundle_dir", "weights_sha256", "bundle_sha256", "model_version_id", "card")
+for ep, e in models.items():
+    assert isinstance(e, dict) and all(k in e for k in need), "incomplete manifest entry: " + str(ep)
+print(len(models), "models:", ", ".join(sorted(models)))
+MANIFESTCHECK
+    then ok "manifest is a JSON object that lists at least one complete model entry"; sed -n 1p "$W/manifest.log" | sed 's/^/      /'
+    else bad "manifest is a JSON object that lists at least one complete model entry"; tail -3 "$W/manifest.log"; fi
     chk "every bundle passes hash validation through the repo loader" bash -c "cd $OPT && runuser -u metis -- env -i PATH='$UPATH' $OPT/venv/bin/python -c \"
 from ml.registry.registry import FileModelRegistry
 r = FileModelRegistry(); [r._bundle(c.endpoint) for c in r.list_models()]\""
+elif [ $FINAL = 1 ] || [ "$EXPECT_ARG" = 1 ]; then
+    bad "model manifest is installed ($MANIFEST)"
 else
-    echo "      no manifest installed (models are copied in a separate step)"
+    echo "      no manifest installed (models are copied in a separate step; --final requires it)"
 fi
 
 if [ $FINAL = 1 ]; then

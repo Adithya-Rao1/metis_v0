@@ -5,7 +5,11 @@
 #
 #   METIS_DISPOSABLE_WORKER=1 bash deploy/burst/verify-negative-tests.sh
 #
-# Exits non-zero if the untouched install does not pass, or if any break goes undetected.
+# `--final` requires the model manifest, so the install must hold the models: copy them in as the runbook says, or point
+# METIS_TEST_REGISTRY at a registry folder (manifest.json and artifacts/) that passes the repo loader and the script installs it.
+#
+# Exits non-zero if the untouched install does not pass, or if any break goes undetected (or is caught for another reason than the
+# one the test names).
 set -uo pipefail
 
 [ "${METIS_DISPOSABLE_WORKER:-}" = 1 ] || { echo "refusing to run: set METIS_DISPOSABLE_WORKER=1 (this breaks and restores files on this machine)" >&2; exit 2; }
@@ -14,17 +18,27 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 K=/etc/metis/worker-key.pem; C=/etc/metis/worker-cert.pem; D=/etc/metis
 n=0; missed=0
 
-final() { bash "$HERE/verify-worker.sh" --final 2>&1; }
+REG=/opt/metis/ml/registry; M=$REG/manifest.json
+if [ ! -f "$M" ] && [ -n "${METIS_TEST_REGISTRY:-}" ]; then
+    cp -a "$METIS_TEST_REGISTRY"/. "$REG"/ && chown -R root:root "$REG" && chmod -R go-w "$REG"
+fi
+
+FINAL_ARGS=""
+final() { bash "$HERE/verify-worker.sh" --final $FINAL_ARGS 2>&1; }
 echo "== the untouched install must pass"
 out=$(final); rc=$?
 echo "$out" | grep -E "^FAIL|CHECK|ALL"
-[ $rc = 0 ] || { echo "baseline FAILED: fix the install before trusting the negative tests"; exit 1; }
+[ $rc = 0 ] || { echo "baseline FAILED: fix the install (it needs the model manifest and bundles) before trusting the negative tests"; exit 1; }
+MANIFEST_SHA=$(sha256sum "$M" | cut -d' ' -f1)
 
-t() { # description, break command, restore command
+# description, break command, restore command, optional regex that a FAIL line must match (the break has to be caught for its own reason)
+t() {
     n=$((n + 1)); echo "--- [$n] $1"; eval "$2"
     out=$(final); rc=$?
     echo "$out" | grep -E "^FAIL" | cut -c1-170
-    if [ $rc != 0 ]; then echo "    verify exit=$rc -> detected"; else echo "    verify exit=$rc -> NOT DETECTED"; missed=$((missed + 1)); fi
+    if [ $rc = 0 ]; then echo "    verify exit=$rc -> NOT DETECTED"; missed=$((missed + 1))
+    elif [ -n "${4:-}" ] && ! echo "$out" | grep -qE "^FAIL.*($4)"; then echo "    verify exit=$rc -> caught, but not for the intended reason ($4)"; missed=$((missed + 1))
+    else echo "    verify exit=$rc -> detected"; fi
     eval "$3"
 }
 
@@ -62,6 +76,53 @@ printf '  %s\n  (the header above is only quoted here)\n' "$OSSH" > /opt/metis/d
 out=$(final); rc=$?; echo "$out" | grep -E "^FAIL" | cut -c1-170
 if [ $rc = 0 ]; then echo "    verify exit=$rc -> correctly passes"; else echo "    verify exit=$rc -> FALSE POSITIVE"; missed=$((missed + 1)); fi
 rm -f /opt/metis/docs/legal/NEWS-quote.txt
+
+# the model manifest: --final must refuse a server whose models are missing, malformed, incomplete, tampered with or not the expected ones
+MB=/root/manifest.orig; cp -p "$M" "$MB"
+restore_m() { rm -f "$M"; cp -p "$MB" "$M"; }
+jmut() { /opt/metis/venv/bin/python - "$1" <<'PY'
+import json, sys
+p = "/opt/metis/ml/registry/manifest.json"
+m = json.load(open(p))
+e = next(iter(m["models"].values()))
+exec(sys.argv[1])
+json.dump(m, open(p, "w"))
+PY
+}
+MEMBER=$(find "$REG/artifacts" -path '*members*' -type f | sort | head -1); BDIR=$(dirname "$(dirname "$MEMBER")")
+t "model manifest missing"                        "rm -f $M"                                   "restore_m" "model manifest is installed"
+t "model manifest empty file"                     ": > $M"                                     "restore_m" "JSON object"
+t "model manifest truncated (malformed JSON)"     "head -c 40 $MB > $M"                        "restore_m" "JSON object"
+t "model manifest is a JSON list"                 "echo '[]' > $M"                             "restore_m" "JSON object"
+t "model manifest without the models key"         "echo '{\"schema\": 1}' > $M"                "restore_m" "JSON object"
+t "model manifest listing no models"              "echo '{\"schema\": 1, \"models\": {}}' > $M" "restore_m" "JSON object"
+t "manifest entry without bundle_dir"             "jmut \"del e['bundle_dir']\""               "restore_m" "JSON object"
+t "manifest entry with another weights hash"      "jmut \"e['weights_sha256'] = '0' * 64\""    "restore_m" "hash validation"
+t "manifest entry with another bundle hash"       "jmut \"e['bundle_sha256'] = '0' * 64\""     "restore_m" "hash validation"
+t "manifest entry with another model_version_id"  "jmut \"e['model_version_id'] = '0' * 36\""  "restore_m" "hash validation"
+t "manifest entry pointing at a missing bundle"   "jmut \"e['bundle_dir'] = 'artifacts/none'\"" "restore_m" "hash validation"
+t "one byte appended to a model member file"      "cp -p $MEMBER /root/member.orig; printf x >> $MEMBER" "cp -p /root/member.orig $MEMBER; rm -f /root/member.orig" "hash validation"
+t "an extra file added to a bundle"               "echo x > $BDIR/extra.txt"                   "rm -f $BDIR/extra.txt" "hash validation"
+t "manifest group-writable"                       "chmod 664 $M"                               "chmod --reference=$MB $M" "manifest is a regular file"
+t "manifest owned by the worker user"             "chown metis:metis $M"                       "chown root:root $M" "manifest is a regular file"
+t "manifest replaced by a symlink"                "mv $M /root/real-manifest.json; ln -s /root/real-manifest.json $M" "rm -f $M; mv /root/real-manifest.json $M" "manifest is a regular file"
+t "manifest differs from the expected sha256"     "FINAL_ARGS='--manifest-sha256 $(printf '0%.0s' $(seq 64))'" "FINAL_ARGS=" "expected one"
+t "an unusable --manifest-sha256 value"           "FINAL_ARGS='--manifest-sha256 not-a-hash'"  "FINAL_ARGS="
+t "--manifest-sha256 given without a value"       "FINAL_ARGS='--manifest-sha256'"             "FINAL_ARGS="
+echo "--- control: the expected sha256 (lower and upper case) must NOT fail"
+for h in "$MANIFEST_SHA" "$(echo "$MANIFEST_SHA" | tr a-f A-F)"; do
+    FINAL_ARGS="--manifest-sha256 $h"; out=$(final); rc=$?; echo "$out" | grep -E "^FAIL" | cut -c1-170
+    if [ $rc = 0 ]; then echo "    verify exit=$rc -> correctly passes"; else echo "    verify exit=$rc -> FALSE POSITIVE"; missed=$((missed + 1)); fi
+done; FINAL_ARGS=""
+echo "--- control: without --final a missing manifest is only noted; a malformed one still fails"
+rm -f "$M"; out=$(bash "$HERE/verify-worker.sh" 2>&1); rc=$?; echo "$out" | grep -E "^FAIL|no manifest" | cut -c1-170
+if [ $rc = 0 ] && echo "$out" | grep -q "no manifest installed"; then echo "    verify exit=$rc -> correctly passes (noted)"; else echo "    verify exit=$rc -> FALSE POSITIVE"; missed=$((missed + 1)); fi
+echo '[]' > "$M"; out=$(bash "$HERE/verify-worker.sh" 2>&1); rc=$?; echo "$out" | grep -E "^FAIL" | cut -c1-170
+if [ $rc != 0 ]; then echo "    verify exit=$rc -> detected"; else echo "    verify exit=$rc -> NOT DETECTED"; missed=$((missed + 1)); fi
+restore_m
+echo "--- control: an unknown option must be refused (a typo of --final must not skip the final checks)"
+bash "$HERE/verify-worker.sh" -final >/dev/null 2>&1; rc=$?
+if [ $rc = 2 ]; then echo "    verify exit=$rc -> refused"; else echo "    verify exit=$rc -> NOT DETECTED"; missed=$((missed + 1)); fi
 
 # leftovers in the user locations
 METIS_HOME=$(getent passwd metis | cut -d: -f6)

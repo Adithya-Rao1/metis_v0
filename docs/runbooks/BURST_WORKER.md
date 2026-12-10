@@ -73,10 +73,12 @@ symlinks, so symlinks to them do not work.
 4. Copy the model bundles (`manifest.json` and `artifacts/` for logd, ksol, mppb) to `/opt/metis/ml/registry/`, owned by root.
    **The worker's manifest must be the one the API host publishes** (the API host's copy goes in `deploy/registry/`): the API
    host refuses any answer whose model version differs (`model_mismatch`), so rebuild the snapshot whenever the manifest
-   changes. Compare `sha256sum manifest.json` on both hosts.
+   changes. Compare `sha256sum manifest.json` on both hosts, or let the verifier do it: step 6 takes the API host's hash with
+   `--manifest-sha256`.
 5. Run `bash deploy/burst/verify-worker.sh`. It reads `PATH`, `AMBERHOME` and `METIS_FPOCKET` from the installed unit and runs
    every program with them as user `metis` under `env -i`, checks file ownership and modes, the certificate, the imports,
-   `pip check`, and (when the manifest is there) hash validation of every bundle through the repo loader. It must end with
+   `pip check`, and (when the manifest is there) that it is a root-owned regular file the worker cannot change, that it lists at least one
+   complete model entry, and hash validation of every bundle through the repo loader. It must end with
    `ALL CHECKS PASSED`.
 6. Remove everything that must not be copied into every worker: `rm -rf /root/.ssh` (the whole folder, not just `authorized_keys`) and any other `.ssh` folder, plus any credentials file
    (`.netrc`, `.git-credentials`, `.pgpass`, `.aws`, `.docker/config.json`, `.config/hcloud` ...) in a home folder; any other
@@ -84,7 +86,10 @@ symlinks, so symlinks to them do not work.
    worker; debug through the Hetzner console), shell histories (`/root/.bash_history`, `.lesshst`, `.viminfo`), apt and pip
    caches (`apt-get clean`), logs, `/tmp`, the checkout, and the job folder. Make sure there is no Hetzner token, HMAC secret
    or `/etc/metis-burst.env`. Then `cloud-init clean --logs`, `truncate -s 0 /etc/machine-id`, and run
-   `bash deploy/burst/verify-worker.sh --final`, which checks all of this and, with everything else, that the key is exactly `metis:metis` 0600, the certificate `root:root` 0644 and `/etc/metis` `root:metis` 0750, that both are regular files, that `/etc/metis` holds nothing besides them, that no `.ssh` folder or credentials file is left in any home folder, and that no private key (PEM, OpenSSH or PuTTY key, `.p12`/`.pfx`/`.jks`) exists anywhere under `/opt/metis`. Power off, take the snapshot, delete the server.
+   `bash deploy/burst/verify-worker.sh --final --manifest-sha256 <sha256sum of deploy/registry/manifest.json on the API host>`.
+   `--final` **requires the models**: a missing, malformed or empty manifest, a bundle that fails hash validation, or a manifest
+   whose sha256 differs from the one you pass fails the run, so a snapshot without the models, or with the wrong ones, cannot pass
+   (without `--final` a missing manifest is only noted). It checks all of this and, with everything else, that the key is exactly `metis:metis` 0600, the certificate `root:root` 0644 and `/etc/metis` `root:metis` 0750, that both are regular files, that `/etc/metis` holds nothing besides them, that no `.ssh` folder or credentials file is left in any home folder, and that no private key (PEM, OpenSSH or PuTTY key, `.p12`/`.pfx`/`.jks`) exists anywhere under `/opt/metis`. Power off, take the snapshot, delete the server.
 7. **Verify on the first real boot** (not covered by tests): the worker is `active` and `/health` answers within
    `METIS_BURST_BOOT_S`; `systemd-analyze critical-chain metis-worker` shows no wait on `cloud-final`; `cloud-init status` is
    `done`; `journalctl -u metis-worker` shows no `ConditionPathExists` skip. Create this test server by hand in the console

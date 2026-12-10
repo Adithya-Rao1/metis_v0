@@ -8,7 +8,7 @@ import threading
 import uuid
 
 import pytest
-from burst_support import SECRET, FakeRegistry, LiveServer, fake_md_run, signed
+from burst_support import SECRET, FakeRegistry, LiveServer, fake_md_run, signed, wait_until_empty
 from fastapi.testclient import TestClient
 
 from backend.burst import launcher as lz
@@ -165,7 +165,7 @@ def test_training_runs_on_the_worker_and_the_model_file_is_made_safe_locally(bur
     f = d / "run" / "model.joblib"
     assert f.read_bytes() == b"not really a pickle" and stat.S_IMODE(f.stat().st_mode) == 0o600
     assert trust.check_model_file(OWNER, jid, meta)[0] == d / "run"  # passes the API's own pre-check
-    assert list(burst_on.work.iterdir()) == []
+    wait_until_empty(burst_on.work)  # the worker cleans up after it has answered
 
 
 def test_a_prediction_ships_the_model_to_the_worker_and_never_loads_it_here(burst_on, monkeypatch):
@@ -178,7 +178,7 @@ def test_a_prediction_ships_the_model_to_the_worker_and_never_loads_it_here(burs
     monkeypatch.setattr(runner, "_spawn", no_local)
     out = runner.run_predict(OWNER, jid, ["CCO", "CCN"])
     assert [r["smiles"] for r in out] == ["CCO", "CCN"] and out[0]["value"] == 1.5
-    assert list(burst_on.work.iterdir()) == []
+    wait_until_empty(burst_on.work)  # the worker cleans up after it has answered
 
 
 def test_a_worker_prediction_error_keeps_its_fixed_code(tmp_path, monkeypatch):
@@ -285,7 +285,7 @@ def test_deleting_a_running_remote_job_stops_the_workers_copy(tmp_path, monkeypa
         assert procs[0].poll() is not None, "the worker's training child is still running"
         t.join(20)
         assert not t.is_alive() and not d.exists()
-        assert list((tmp_path / "w").iterdir()) == []
+        wait_until_empty(tmp_path / "w")
     lz.reset_launcher()
     runtime.reset()
     procs[0].kill()

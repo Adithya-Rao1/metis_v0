@@ -6,7 +6,7 @@ import threading
 import uuid
 
 import pytest
-from burst_support import SECRET, FakeRegistry, LiveServer, detail, fake_md_run
+from burst_support import SECRET, FakeRegistry, LiveServer, detail, fake_md_run, wait_until_empty
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
@@ -60,7 +60,8 @@ def test_md_prep_runs_remotely_and_is_merged_back(worker):
         d / "input.pdb"
     ).read_text() == "ATOM"
     assert lz.starts == 1
-    assert not (worker.work / jid).exists() and list(worker.work.iterdir()) == []  # the worker kept nothing
+    wait_until_empty(worker.work)  # the worker kept nothing (it cleans up after it has answered)
+    assert not (worker.work / jid).exists()
 
 
 def test_each_op_runs_the_same_way(worker):
@@ -102,7 +103,8 @@ def test_a_crashing_worker_run_fails_the_job_and_the_worker_cleans_up(tmp_path):
     with LiveServer(app) as srv:
         jid, d = _job()
         run_remote("prepare", d, _client(srv), FakeLauncher(srv.url), 60)
-        assert store.read_meta(d)["state"] == "failed" and list((tmp_path / "w").iterdir()) == []
+        assert store.read_meta(d)["state"] == "failed"
+        wait_until_empty(tmp_path / "w")
 
 
 def test_a_busy_worker_gives_a_retry_later_message(tmp_path):
