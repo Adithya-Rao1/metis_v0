@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pathlib
 import sys
+import time
 
 import psycopg
 import pytest
@@ -35,6 +36,35 @@ def w3(pg):
     factory, engine = S.login_factory(pg, role="w3_app_login")
     yield factory
     engine.dispose()
+
+
+class _WindowClock:
+    """The rate limiter's clock for one test: real time, shifted so that the test starts PHASE_S seconds into a fixed window, and then
+    running at real speed. The limiter buckets requests by `int(now) // window * window`, so a test that expects N requests to share a
+    bucket fails when a window boundary falls between them; started 15 s into a 60 s window, its requests have 45 s to finish."""
+
+    WINDOW_S = 60
+    PHASE_S = 15
+
+    def __init__(self):
+        now = time.time()
+        self._shift = now // self.WINDOW_S * self.WINDOW_S + self.PHASE_S - now
+
+    def time(self) -> float:
+        return time.time() + self._shift
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+@pytest.fixture
+def fixed_window_clock(monkeypatch):
+    """Put the accounts rate limiter (and only it: backend.accounts.deps uses `time` for nothing else) in the middle of a window."""
+    import backend.accounts.deps as deps
+
+    clock = _WindowClock()
+    monkeypatch.setattr(deps, "time", clock)
+    return clock
 
 
 @pytest.fixture

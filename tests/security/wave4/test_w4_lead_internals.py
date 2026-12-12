@@ -527,6 +527,9 @@ EMBED_CODE = textwrap.dedent("""
 
 
 def test_embedding_a_small_accepted_molecule_is_time_bounded():
+    # This molecule cannot be embedded, so the engine spends its whole internal budget (geometry.EMBED_BUDGET_S, 3 s, which RDKit
+    # overshoots by up to about half a second, and more on a loaded host) and gives up. The limit here only has to tell "bounded" from
+    # "never returns", so it sits well above that; a 5 s limit failed whenever the host was busy.
     try:
         out = subprocess.run(  # noqa: S603 - fixed argv (this interpreter, isolated mode, in-repo code), no shell
             [sys.executable, "-I", "-c", EMBED_CODE, "x", str(ROOT)],
@@ -534,8 +537,8 @@ def test_embedding_a_small_accepted_molecule_is_time_bounded():
             env={"PATH": "/usr/bin:/bin"},
             capture_output=True,
             text=True,
-            timeout=5,
+            timeout=15,
         )
     except subprocess.TimeoutExpired:
-        pytest.fail("embedding a 30-atom molecule took more than 5 s")
+        pytest.fail("embedding a 30-atom molecule took more than 15 s")
     assert out.returncode == 0

@@ -208,7 +208,7 @@ def test_logout_ends_access_including_open_streams_endpoint(lead):
     assert c.get("/lead/library/runs").status_code == 401
 
 
-def test_rate_limit_is_enforced_by_the_database_limiter_across_requests(mk3):
+def test_rate_limit_is_enforced_by_the_database_limiter_across_requests(mk3, fixed_window_clock):
     app = mk3()
     app.state.lead = build_state(
         settings=Settings(force_mock=True, mock_delay=0.0, replay_delay=0.0, validates_per_minute=3)

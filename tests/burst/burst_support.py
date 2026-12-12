@@ -133,22 +133,37 @@ def wait_until_empty(
 
 
 class LiveServer:
+    """A uvicorn server on 127.0.0.1 in a thread. The port is chosen by binding a socket, and that socket STAYS bound and is handed to
+    uvicorn: closing it and letting uvicorn bind the number again leaves a gap in which another process (a concurrent pytest run, an
+    outgoing connection) can take the port. The socket is closed on exit and when the server fails to start."""
+
     def __init__(self, app, ssl=None):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            self.port = s.getsockname()[1]
-        self.server = uvicorn.Server(
-            uvicorn.Config(
-                app,
-                host="127.0.0.1",
-                port=self.port,
-                log_level="warning",
-                lifespan="off",
-                ssl_keyfile=ssl[0] if ssl else None,
-                ssl_certfile=ssl[1] if ssl else None,
+        self.sock = socket.socket()
+        try:
+            self.sock.bind(("127.0.0.1", 0))
+            self.sock.listen(
+                socket.SOMAXCONN
+            )  # listening from now on: on Linux a bound socket that is not listening can be shared
+            self.port = self.sock.getsockname()[
+                1
+            ]  # by another socket that sets SO_REUSEADDR, which is what servers do
+            self.server = uvicorn.Server(
+                uvicorn.Config(
+                    app,
+                    host="127.0.0.1",
+                    port=self.port,
+                    log_level="warning",
+                    lifespan="off",
+                    ssl_keyfile=ssl[0] if ssl else None,
+                    ssl_certfile=ssl[1] if ssl else None,
+                )
             )
-        )
-        self.thread = threading.Thread(target=self.server.run, daemon=True)
+            self.thread = threading.Thread(
+                target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True
+            )
+        except BaseException:
+            self.sock.close()
+            raise
 
     @property
     def url(self) -> str:
@@ -159,9 +174,19 @@ class LiveServer:
         for _ in range(200):
             if self.server.started:
                 return self
+            if (
+                not self.thread.is_alive()
+            ):  # it failed while starting (a bad certificate, say): no point in waiting
+                break
             time.sleep(0.05)
+        self._stop()  # a failed __enter__ is never followed by __exit__
         raise RuntimeError("test server did not start")
 
-    def __exit__(self, *exc):
+    def _stop(self):
         self.server.should_exit = True
-        self.thread.join(timeout=10)
+        if self.thread.ident is not None:
+            self.thread.join(timeout=10)
+        self.sock.close()
+
+    def __exit__(self, *exc):
+        self._stop()
