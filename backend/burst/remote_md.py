@@ -5,6 +5,7 @@ untouched; only where the child process runs changes."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import logging
 import os
 import shutil
@@ -77,6 +78,20 @@ def run_remote(
             client.purge(job_id)  # the worker deletes its copy itself; this covers a dropped connection
 
 
+def _place(src: Path, dst: Path) -> None:
+    """Move `src` onto `dst`. The scratch folder is in the temp directory and the job folder is often on another filesystem
+    (a tmpfs /tmp and a job volume in the compose file), where os.replace fails with EXDEV: copy beside the target, then replace."""
+    try:
+        os.replace(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        part = dst.with_name(dst.name + ".part")
+        shutil.copyfile(src, part)
+        os.replace(part, dst)
+        src.unlink()
+
+
 def _merge(store, d: Path, result_tar: Path, scratch: Path, max_bytes: int) -> None:
     scratch.mkdir()
     tarsafe.extract_safe(result_tar, scratch, max_bytes)
@@ -94,7 +109,7 @@ def _merge(store, d: Path, result_tar: Path, scratch: Path, max_bytes: int) -> N
         if target.is_symlink():
             raise ValueError("refusing to write through a link")
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(p, target)
+        _place(p, target)
         os.chmod(
             target, 0o600
         )  # private to this process, like files the local child writes; never a remote mode

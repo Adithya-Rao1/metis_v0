@@ -16,7 +16,9 @@ check your spam folder, then write to us.
   binding). Add compounds to a project, run a prediction and see each estimate with its uncertainty.
 - **Docking prep**: prepares a ligand, a protein and a binding site for docking, and writes input files. It does not run docking.
 - **MD prep**: prepares a molecular dynamics bundle from a protein and a ligand, and analyses a trajectory you upload.
-  Running the simulation on our server is not available.
+  Running the simulation on our server is not available. Metis does not look anything up online: **upload your structure
+  file** (a PDB code alone is not fetched), and when the preparation includes a ligand, **enter the ligand's SMILES** in the
+  Ligand SMILES box. Without it the job fails with "Fetching from RCSB is not enabled on this server".
 - **Your data**: you can download an export of your account data and delete your account from the account page.
 
 ## What does not work, or is not here

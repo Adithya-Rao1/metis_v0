@@ -1,7 +1,9 @@
 """Client and worker over a real loopback HTTP connection: MD prep merged back into the job folder, inference through the
 registry adapter, and every failure mode ending in a fixed, user-safe state."""
 
+import errno
 import json
+import os
 import threading
 import uuid
 
@@ -45,6 +47,22 @@ def _client(srv, secret=SECRET):
 
 
 # ---------------- MD prep ----------------
+def test_merge_works_when_scratch_and_job_folder_are_on_different_filesystems(worker, monkeypatch):
+    real = os.replace
+
+    def replace(src, dst):  # a rename out of the scratch folder fails across filesystems; every other rename is untouched
+        if "metis-burst-" in str(src) and not str(src).endswith(".part"):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real(src, dst)
+
+    monkeypatch.setattr("backend.burst.remote_md.os.replace", replace)
+    jid, d = _job()
+    run_remote("prepare", d, _client(worker), FakeLauncher(worker.url), 60)
+    assert store.read_meta(d)["state"] == "done"
+    assert (d / "run" / "system.top").read_text() == "top for prepare"
+    assert not list(d.rglob("*.part"))
+
+
 def test_md_prep_runs_remotely_and_is_merged_back(worker):
     jid, d = _job()
     lz = FakeLauncher(worker.url)

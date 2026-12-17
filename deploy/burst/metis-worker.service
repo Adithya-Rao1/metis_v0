@@ -35,6 +35,29 @@ PrivateTmp=true
 ProtectSystem=strict
 ReadWritePaths=/var/lib/metis-worker
 ProtectHome=true
+# Sandbox. Every line below was run against all five workloads (predict, dockprep, MD prep, QSAR, health) as user metis.
+# Left out on purpose: MemoryDenyWriteExecute (PyTorch, ctypes and libffi map writable-executable memory), ProcSubset=pid
+# (OpenMP and joblib read /proc/cpuinfo and /proc/meminfo) and IPAddressDeny (the API host's address is not known at build time).
+UMask=0077
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+PrivateDevices=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
