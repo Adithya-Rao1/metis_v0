@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.mdprep import router, runner, store, tools
 from backend.mdprep.auth import current_user
+from backend.mdprep.errors import MdprepError
 from backend.mdprep.limits import MAX_ACTIVE_PER_USER
 from backend.schemas.interfaces import UserCtx
 
@@ -72,6 +73,44 @@ def test_prepare_without_tools_answers_503_and_names_them(monkeypatch):
         and r.json()["detail"]["code"] == "tools_missing"
         and "tleap" in r.json()["detail"]["message"]
     )
+
+
+def _burst(monkeypatch, mode):
+    monkeypatch.setenv("METIS_BURST_MODE", mode)
+
+
+@pytest.mark.parametrize("op", ["prepare", "analyze", "viewer"])
+def test_burst_mode_skips_the_api_host_tool_check_for_remote_ops(monkeypatch, op):
+    monkeypatch.setattr(tools, "missing", lambda needs: ["tleap"])
+    _burst(monkeypatch, "static")
+    router_module()._need(tools.PREP_NEEDS, op)  # does not raise: the worker runs the programs
+
+
+def test_burst_mode_accepts_a_prepare_request_when_the_api_host_has_no_tools(monkeypatch):
+    monkeypatch.setattr(tools, "missing", lambda needs: ["tleap", "antechamber"])
+    _burst(monkeypatch, "static")
+    r = _client().post(
+        "/mdprep/jobs", json={"file_b64": base64.b64encode(b"ATOM\n").decode(), "filename": "a.pdb"}
+    )
+    assert r.status_code != 503
+
+
+@pytest.mark.parametrize("op", ["prepare", "analyze", "viewer"])
+def test_without_burst_mode_missing_tools_still_reject_every_op(monkeypatch, op):
+    monkeypatch.setattr(tools, "missing", lambda needs: ["tleap"])
+    _burst(monkeypatch, "off")
+    with pytest.raises(MdprepError) as e:
+        router_module()._need(tools.PREP_NEEDS, op)
+    assert e.value.code == "tools_missing"
+
+
+@pytest.mark.parametrize("op", [None, "inspect"])
+def test_ops_that_stay_local_keep_their_check_in_burst_mode(monkeypatch, op):
+    monkeypatch.setattr(tools, "missing", lambda needs: ["gemmi"])
+    _burst(monkeypatch, "static")
+    with pytest.raises(MdprepError) as e:
+        router_module()._need(("gemmi",), op)
+    assert e.value.code == "tools_missing"
 
 
 @pytest.mark.parametrize(

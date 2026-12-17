@@ -115,7 +115,14 @@ def _quota(owner: str) -> None:
         raise MdprepError("storage_quota", "Your MD job storage limit is reached.", 429)
 
 
-def _need(needs: tuple[str, ...]) -> None:
+def _need(needs: tuple[str, ...], op: str | None = None) -> None:
+    """Refuse when this server lacks a program the job needs. In burst mode the ops that run on the worker never start
+    those programs here, so the worker's own check applies and this one is skipped."""
+    from backend.burst import runtime
+    from backend.burst import settings as burst
+
+    if op in runtime.REMOTE_OPS and burst.enabled():
+        return
     if m := tools.missing(needs):
         raise MdprepError("tools_missing", "This server lacks: " + ", ".join(m) + ".", 503)
 
@@ -155,7 +162,7 @@ async def post_inspect(req: StructReq, user=Depends(current_user)):
 @router.post("/jobs", status_code=202)
 async def post_prepare(req: PrepareReq, user=Depends(current_user)):
     try:
-        _need(tools.PREP_NEEDS)
+        _need(tools.PREP_NEEDS, "prepare")
         owner = _owner(user)
         staged = _validate_input(req)  # a rejected request must leave no job folder and use no quota
         _quota(owner)
@@ -280,7 +287,7 @@ def get_files(jid: str, user=Depends(current_user)):
 @router.post("/jobs/{jid}/analysis", status_code=202)
 async def post_analysis(jid: str, req: AnalyzeReq, user=Depends(current_user)):
     try:
-        _need(tools.ANALYSIS_NEEDS)
+        _need(tools.ANALYSIS_NEEDS, "analyze")
         prep = _get_job(user, jid)
         missing = [n for n in RESULT_FILES if not (prep / "run" / n).is_file()]
         if missing:
@@ -362,7 +369,7 @@ def post_simulation_stop(jid: str, user=Depends(current_user)):
 async def post_viewer(jid: str, user=Depends(current_user)):
     """Export a light trajectory (protein and ligand, no water) for the 3D view."""
     try:
-        _need(tools.ANALYSIS_NEEDS)
+        _need(tools.ANALYSIS_NEEDS, "viewer")
         prep = _get_job(user, jid)
         missing = [n for n in RESULT_FILES if not (prep / "run" / n).is_file()]
         if missing:
