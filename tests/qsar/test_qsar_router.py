@@ -4,6 +4,7 @@ auth on every route, account deletion. (The real worker is exercised in test_qsa
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -105,6 +106,16 @@ def test_create_job_returns_202_with_a_32_hex_id_and_the_job_is_queued(submitted
     assert staged.startswith("smiles,value\n") and "secret note" not in staged  # other columns are not stored
     meta = store.read_meta(submitted[0])["params"]
     assert meta["preset"] == "fast" and meta["split"] == "scaffold" and meta["value_unit"] == "nM"
+
+
+def test_the_uploaded_table_is_private_to_the_service_user(submitted):
+    old = os.umask(0o022)  # the common default; the user's measurements must not depend on it
+    try:
+        assert C().post("/jobs", csv_body()).status_code == 202
+    finally:
+        os.umask(old)
+    d = submitted[0]
+    assert (d.stat().st_mode & 0o777) == 0o700 and ((d / "input.csv").stat().st_mode & 0o777) == 0o600
 
 
 def test_list_jobs_newest_first_with_the_documented_fields():

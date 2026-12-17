@@ -142,7 +142,7 @@ async def post_inspect(req: StructReq, user=Depends(current_user)):
         )
         try:
             if staged:
-                (d / staged[0]).write_bytes(staged[1])
+                store.write_input(d, staged[0], staged[1])
         except BaseException:
             _discard(d)
             raise
@@ -166,7 +166,7 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
         jid, d = store.new_job(owner, "prepare", params)
         try:
             if staged:
-                (d / staged[0]).write_bytes(staged[1])
+                store.write_input(d, staged[0], staged[1])
             runner.submit("prepare", d)
         except BaseException:
             _discard(d)

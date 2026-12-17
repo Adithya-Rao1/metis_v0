@@ -55,6 +55,13 @@ def new_job(owner: str, params: dict) -> tuple[str, Path]:
     return jid, d
 
 
+def write_input(d: Path, name: str, data: bytes) -> None:
+    """The user's upload, readable by the service user only (the folder is 0700 as well; the umask must not widen either)."""
+    fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
 def job_dir(owner: str, jid: str) -> Path | None:
     if not _ID.match(jid or ""):
         return None

@@ -140,7 +140,7 @@ async def post_job(request: Request, user=Depends(current_user)):
         jid, d = store.new_job(owner, params)
         try:
             if staged is not None:
-                (d / "input.csv").write_bytes(staged)
+                store.write_input(d, "input.csv", staged)
             runner.submit(d)
         except BaseException:
             _discard(d)

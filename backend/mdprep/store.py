@@ -45,8 +45,16 @@ def new_job(owner: str, kind: str, params: dict) -> tuple[str, Path]:
     jid = uuid.uuid4().hex
     d = _owner_dir(owner) / jid
     d.mkdir(parents=True)
+    d.chmod(0o700)
     write_meta(d, {"id": jid, "kind": kind, "state": "queued", "created": time.time(), "params": params})
     return jid, d
+
+
+def write_input(d: Path, name: str, data: bytes) -> None:
+    """The user's upload, readable by the service user only (the folder is 0700 as well; the umask must not widen either)."""
+    fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
 
 
 def job_dir(owner: str, jid: str) -> Path | None:

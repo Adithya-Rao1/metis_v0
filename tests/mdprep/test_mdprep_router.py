@@ -1,4 +1,5 @@
 import base64
+import os
 from uuid import uuid4
 
 import pytest
@@ -97,6 +98,33 @@ def test_prepare_queues_a_job_and_stores_the_upload(tmp_path):
     assert (d / "input.pdb").read_bytes() == b"data_x\n"
     assert store.read_meta(d)["params"]["ligand"] == "AQ4"
     assert "file_b64" not in store.read_meta(d)["params"]
+
+
+def test_the_job_folder_and_the_upload_are_private_to_the_service_user():
+    old = os.umask(0o022)  # the common default; the folder and the user's structure must not depend on it
+    try:
+        for body in ({"file_b64": _b64(b"data_x\n"), "filename": "a.pdb"}, {"pdb_id": "1M17"}):
+            r = _client().post("/mdprep/jobs", json=body)
+            assert r.status_code == 202
+            d = store.job_dir(str(USER.id), r.json()["id"])
+            assert (d.stat().st_mode & 0o777) == 0o700
+            if "file_b64" in body:
+                assert ((d / "input.pdb").stat().st_mode & 0o777) == 0o600
+    finally:
+        os.umask(old)
+
+
+def test_the_synchronous_inspect_route_keeps_its_folder_and_upload_private(monkeypatch):
+    monkeypatch.setattr(runner, "_run", lambda op, d: None)  # the child is not what is under test
+    old = os.umask(0o022)  # the common default; the user's structure must not depend on it
+    try:
+        r = _client().post("/mdprep/inspect", json={"file_b64": _b64(b"data_x\n"), "filename": "a.cif"})
+    finally:
+        os.umask(old)
+    assert r.status_code == 200
+    d = store.job_dir(str(USER.id), r.json()["id"])
+    assert (d.stat().st_mode & 0o777) == 0o700
+    assert ((d / "input.cif").stat().st_mode & 0o777) == 0o600
 
 
 def test_quota_limits_active_jobs():
