@@ -149,9 +149,9 @@ async function refreshJobs() {
     host.replaceChildren(el("div", { class: "tablewrap", role: "region", "aria-label": "Your QSAR jobs", tabindex: "0" },
       el("table", { id: "jobs-table" }, el("thead", {}, el("tr", {}, ["Created", "Source", "Preset", "Rows", "State", "Action"].map((h) => el("th", { scope: "col", text: h })))),
         el("tbody", {}, jobs.map((j) => el("tr", { "data-job": j.id },
-          el("td", { class: "nowrap", text: fmtDate(j.created) }), el("td", { text: j.source === "chembl" ? "ChEMBL" : "CSV" }), el("td", { text: j.preset || "" }),
+          el("td", { class: "nowrap", text: fmtDate(j.created * 1000) }), el("td", { text: j.source === "chembl" ? "ChEMBL" : "CSV" }), el("td", { text: j.preset || "" }),
           el("td", { text: j.n_rows != null ? String(j.n_rows) : "" }), el("td", {}, el("span", { class: "chip", text: j.state })),
-          el("td", {}, el("a", { href: `?job=${encodeURIComponent(j.id)}`, "aria-label": `Open job from ${fmtDate(j.created)}, ${j.state}`, text: "Open", onclick: (ev) => { ev.preventDefault(); openJob(j.id, { focus: true }); } }))))))));
+          el("td", {}, el("a", { href: `?job=${encodeURIComponent(j.id)}`, "aria-label": `Open job from ${fmtDate(j.created * 1000)},${j.state}`, text: "Open", onclick: (ev) => { ev.preventDefault(); openJob(j.id, { focus: true }); } }))))))));
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) { unavailable(); return; }
     host.replaceChildren(stateBox("error", describeError(e).message, { retry: refreshJobs }));
