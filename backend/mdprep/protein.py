@@ -119,7 +119,9 @@ def _fmt(serial, name, res, chain, resid, xyz, el):
     return f"ATOM  {serial:5d} {nm:<4} {res:>3} {chain}{resid:4d}    {xyz[0]:8.3f}{xyz[1]:8.3f}{xyz[2]:8.3f}  1.00  0.00          {el:>2}"
 
 
-def cap_and_split(prot_h: Path, report: Report, out: Path, log: ChangeLog) -> None:
+def cap_and_split(
+    prot_h: Path, report: Report, out: Path, log: ChangeLog, truncated: dict[str, tuple[bool, bool]] | None = None
+) -> None:
     """Split chains at breaks (N(i+1)-C(i) > 2.0 A) and cap: truncated ends and every internal break get ACE/NME.
     Native termini keep their charged ends. Each fragment is its own TER-terminated unit."""
     chains: dict[str, list[str]] = {}
@@ -147,7 +149,7 @@ def cap_and_split(prot_h: Path, report: Report, out: Path, log: ChangeLog) -> No
             else:
                 cur.append(b)
         frags.append(cur)
-        trunc_n, trunc_c = report.truncated.get(ch, (False, False))
+        trunc_n, trunc_c = (report.truncated if truncated is None else truncated).get(ch, (False, False))
         for i, fr in enumerate(frags):
             cap_n = trunc_n if i == 0 else True
             cap_c = trunc_c if i == len(frags) - 1 else True

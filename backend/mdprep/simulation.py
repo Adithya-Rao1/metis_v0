@@ -20,6 +20,18 @@ from . import store
 from .errors import MdprepError
 
 STAGES = ["em", "nvt", "npt1", "npt2", "npt3", "npt4", "prod"]
+_STAGE_NAME = re.compile(r"^[a-z][a-z0-9]{0,11}$")
+
+
+def stages(run: Path) -> list[str]:
+    """Stage names of this system: stages.json (written by an advanced build) or the standard list. A file that is not an
+    ordered list from em to prod of plain names is ignored, so a damaged file cannot change which files are read."""
+    try:
+        s = json.loads((run / "stages.json").read_text())
+    except (OSError, ValueError):
+        return STAGES
+    ok = isinstance(s, list) and 3 <= len(s) <= 12 and s[0] == "em" and s[-1] == "prod" and len(set(s)) == len(s)
+    return s if ok and all(isinstance(x, str) and _STAGE_NAME.match(x) for x in s) else STAGES
 _ENV_PASS = (
     "PATH",
     "AMBERHOME",
@@ -111,14 +123,15 @@ def stop(d: Path) -> None:
 
 
 def progress(run: Path, started: float | None) -> dict:
-    md = [s for s in STAGES if s != "em"]
+    names = stages(run)
+    md = [s for s in names if s != "em"]
     ps = {
         s: int(mdp_value(run / f"{s}.mdp", "nsteps")) * float(mdp_value(run / f"{s}.mdp", "dt", 0.002))
         for s in md
     }
     total = sum(ps.values())
     cur = None
-    for s in STAGES:
+    for s in names:
         if (run / f"{s}.log").exists():
             cur = s
     t = 0.0

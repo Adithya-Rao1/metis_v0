@@ -34,14 +34,19 @@ def unit_charge(out: str) -> float:
     return float(m.group(1))
 
 
-def build_soluble(workdir: Path, has_ligand: bool, buffer: float, salt: float, log: ChangeLog) -> None:
+def build_soluble(
+    workdir: Path, has_ligand: bool, buffer: float, salt: float, log: ChangeLog, bonds: list[str] | None = None
+) -> None:
     lig = "lig"
     head = HEADER.format(lig=lig) if has_ligand else HEADER.split("loadamberparams")[0]
     load = "SYS = loadpdb complex.pdb\n"
     complex_pdb = (workdir / "protein_capped.pdb").read_text().replace("END\n", "")
     if has_ligand:
         complex_pdb += (workdir / "ligands.pdb").read_text()
+    if (workdir / "extras.pdb").exists():  # crystal waters and ions kept by the user (advanced mode)
+        complex_pdb += (workdir / "extras.pdb").read_text().replace("END\n", "")
     (workdir / "complex.pdb").write_text(complex_pdb)
+    load += "".join(b + "\n" for b in bonds or [])
     out = tleap(head + load + f"solvatebox SYS TIP3PBOX {buffer}\ncharge SYS\nquit\n", workdir, "leap_probe")
     q = unit_charge(out)
     n_wat = (

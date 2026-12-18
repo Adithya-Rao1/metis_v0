@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import build, fetch, gromacs, ligand, membrane, protein
+from . import adv_prep, build, fetch, gromacs, ligand, membrane, protein
+from .advanced import AdvancedSpec
 from .changelog import ChangeLog
 from .inspect import inspect, load
 
@@ -27,6 +28,7 @@ class Options:
     prod_ns: float = 100.0
     strip_glycans: bool = False
     cache_dir: Path | None = None  # bilayer cache (membrane mode)
+    advanced: AdvancedSpec | None = None  # None: the standard flow, unchanged
     extra: dict = field(default_factory=dict)
 
 
@@ -60,9 +62,25 @@ def prepare(o: Options) -> ChangeLog:
             ("Ligand copies simulated", len(sites)),
         ],
     )
+    spec = o.advanced
     protein.extract_protein(st, o.chains, work / "protein_raw.pdb", log)
-    protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
-    protein.cap_and_split(work / "protein_h.pdb", rep, work / "protein_capped.pdb", log)
+    truncated, bonds = None, []
+    if spec is not None:
+        if spec.mutations:
+            adv_prep.apply_mutations(work / "protein_raw.pdb", work / "protein_raw.pdb", spec.mutations, log)
+        protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
+        adv_prep.apply_protonation(work / "protein_h.pdb", work / "protein_h.pdb", spec.protonation, log)
+        pairs, far = adv_prep.plan_disulfides(work / "protein_h.pdb", work / "protein_h.pdb", spec.disulfides, log)
+        truncated = adv_prep.termini_overrides(spec, rep.truncated, log) if spec.termini else None
+    else:
+        protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
+    protein.cap_and_split(work / "protein_h.pdb", rep, work / "protein_capped.pdb", log, truncated)
+    if spec is not None and far:
+        import json
+
+        bonds = adv_prep.bond_commands(far, json.loads((work / "residue_map.json").read_text()))
+    if spec is not None and (spec.water.mode != "none" or spec.ions):
+        adv_prep.extras(st, sites, spec, o.chains, work / "extras.pdb", log)
     if sites:
         smiles = o.ligand_smiles or ligand.chem_comp_smiles(chosen, work)
         ligand.prepare_ligands(st, sites, smiles, work, log)
@@ -73,9 +91,12 @@ def prepare(o: Options) -> ChangeLog:
         membrane.insert(work, bil, log)
         membrane.assemble(work, bool(sites), log)
     else:
-        build.build_soluble(work, bool(sites), o.buffer, o.salt, log)
+        build.build_soluble(work, bool(sites), o.buffer, o.salt, log, bonds)
     gromacs.convert(work, log)
-    gromacs.add_restraints(work, log)
-    gromacs.write_protocol(work, o.membrane, o.prod_ns, o.temperature, log)
+    proto = spec.protocol if spec is not None else None
+    gromacs.add_restraints(work, log, proto.restraints.selection if proto else "heavy")
+    gromacs.write_protocol(work, o.membrane, o.prod_ns, o.temperature, log, proto)
+    if spec is not None:
+        (work / "recipe.json").write_text(spec.model_dump_json(indent=1))
     (work / "CHANGELOG.md").write_text(log.to_markdown())
     return log
