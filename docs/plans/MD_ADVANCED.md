@@ -197,3 +197,20 @@ GROMACS, PDB2PQR, Playwright).
 * The change log lists every override; `recipe.json` reproduces the same bundle.
 * Default flow output is unchanged (golden test).
 * All suites pass; the new tests cover each rule in section 5.
+
+## 9. Implementation status
+
+Built and tested (real tools on the Lambda box, no Docker):
+- Typed spec with bounds and allow-lists (`advanced.py`); structure edits for protonation, disulfides, kept waters and ions,
+  chain ends and mutations (`adv_prep.py`); protocol writer driven by a `Protocol`, with golden files proving the default
+  output is unchanged (`gromacs.py`, `tests/mdprep/golden`); custom equilibration stages via `stages.json`.
+- `POST /mdprep/jobs` accepts `advanced`; `POST /mdprep/jobs/{id}/protocol` edits a prepared job; `GET .../recipe` returns
+  the choices. All answer 404 unless `METIS_ENABLE_MD_ADVANCED` is set.
+- Web: Advanced panel (structure and protocol), recipe save and load, Edit protocol on a prepared job.
+- GROMACS `grompp` accepts the generated files for custom stages, Nose-Hoover, Parrinello-Rahman, 1 fs and backbone restraints.
+
+Not built (deferred, not hidden):
+- Residue picker driven by an inspection of the structure (PROPKA pKa, metal sites, SG distances). Residues are typed by
+  chain and number; wrong ones are refused with a message. This is the `advinspect` op in section 6.6 item 2.
+- Membrane systems, CHARMM force field, loop modelling. Mutations are a modelled side chain, labelled as such.
+- Production needs the burst worker on the same code before the flag is enabled (prepare runs there).
