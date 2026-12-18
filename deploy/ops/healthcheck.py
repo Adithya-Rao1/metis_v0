@@ -135,22 +135,36 @@ def check_disk(root: Path, warn_pct: float, crit_pct: float) -> Result:
 
 
 def check_md_overdue(root: Path, now: float | None = None) -> Result:
+    """Job folders are private to the app user (0700/0600) and the monitor runs as another user, so most or all of them
+    can be unreadable here. Those are counted and skipped: the maintenance check covers the purge itself."""
     now = time.time() if now is None else now
     if not root.is_dir():
         return Result("md_overdue", "ok", "no MD root")
-    overdue = stale = total = 0
+    overdue = stale = total = unreadable = 0
     limit = (RETENTION_DAYS + OVERDUE_GRACE_DAYS) * 86400
-    for owner in root.iterdir():
-        if not HEX32.match(owner.name) or owner.is_symlink() or not owner.is_dir():
-            continue
-        for job in owner.iterdir():
-            meta = job / "meta.json"
-            if not HEX32.match(job.name) or job.is_symlink() or not meta.is_file():
+    try:
+        owners = list(root.iterdir())
+    except OSError:
+        return Result("md_overdue", "ok", "MD root not readable by the monitor (not checked)")
+    for owner in owners:
+        try:
+            if not HEX32.match(owner.name) or owner.is_symlink() or not owner.is_dir():
                 continue
+            jobs = list(owner.iterdir())
+        except OSError:
+            unreadable += 1
+            continue
+        for job in jobs:
+            meta = job / "meta.json"
             try:
+                if not HEX32.match(job.name) or job.is_symlink() or not meta.is_file():
+                    continue
                 m = json.loads(meta.read_text())
                 age = now - float(m["created"])
                 state = m.get("state")
+            except PermissionError:
+                unreadable += 1
+                continue
             except (OSError, ValueError, KeyError, TypeError):
                 continue
             total += 1
@@ -164,7 +178,8 @@ def check_md_overdue(root: Path, now: float | None = None) -> Result:
             "warn",
             f"{overdue} finished job folders past retention + {OVERDUE_GRACE_DAYS} days and {stale} stuck queued/running: is the maintenance runner working?",
         )
-    return Result("md_overdue", "ok", f"{total} job folders, none overdue")
+    note = f", {unreadable} not readable by the monitor (skipped)" if unreadable else ""
+    return Result("md_overdue", "ok", f"{total} job folders checked, none overdue{note}")
 
 
 # ------------------------------------------------------------------------------------------------------- maintenance

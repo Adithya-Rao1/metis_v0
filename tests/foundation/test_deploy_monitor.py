@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import logging
+import os
 import shutil
 import socketserver
 import sys
@@ -122,6 +123,20 @@ def test_overdue_md_jobs_warn_only_when_the_purge_is_clearly_not_running(tmp_pat
     job(tmp_path, "b" * 32, "5" * 32, "queued", 3, now)
     assert "1 stuck" in hc.check_md_overdue(tmp_path, now).detail
     assert hc.check_md_overdue(tmp_path / "missing", now).level == "ok"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_md_overdue_skips_job_folders_the_monitor_cannot_read(tmp_path):
+    now = time.time()
+    o = "a" * 32
+    job(tmp_path, o, "1" * 32, "done", 3, now)
+    job(tmp_path, o, "2" * 32, "done", 3, now)
+    (tmp_path / o / ("2" * 32)).chmod(0o000)  # the app user's folders are 0700 and the monitor is another user
+    try:
+        r = hc.check_md_overdue(tmp_path, now)
+    finally:
+        (tmp_path / o / ("2" * 32)).chmod(0o700)
+    assert r.level == "ok" and "1 not readable" in r.detail and "1 job folders checked" in r.detail
 
 
 # ------------------------------------------------------------------------------------------------------- backup
