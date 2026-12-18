@@ -3,6 +3,7 @@
 import { confirmDialog, el, getConfig, qs, renderChrome, say } from "./chrome.js";
 import { api, authed, bytesToB64, del, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import { SharedViewer } from "./viewer.js";
+import { initAdvanced } from "./mdadv.js";
 
 const $ = (id) => document.getElementById(id);
 const JOB_RE = /^[0-9a-f]{32}$/;
@@ -13,7 +14,6 @@ const viewer = new SharedViewer($("viewer"));
 // Advanced mode is shown only when the server says it is on (GET /config md_advanced).
 let adv = null;
 if ((await getConfig()).md_advanced) {
-  const { initAdvanced } = await import("./mdadv.js");
   adv = initAdvanced($("adv"));
   $("adv-wrap").hidden = false;
 }
@@ -115,7 +115,6 @@ async function followPrep(id) {
 
 // Replace the protocol of the prepared system (before it is run): the standard stages or a customised set.
 async function editProtocol(id) {
-  const { initAdvanced } = await import("./mdadv.js");
   const host = el("div", { id: "protocol-edit" });
   const form = initAdvanced(host, { protocolOnly: true });
   let rec = {};
