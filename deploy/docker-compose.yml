@@ -106,6 +106,8 @@ services:
       METIS_ENABLE_LEAD_STUDIO: ${METIS_ENABLE_LEAD_STUDIO:-0}
       # QSAR models (invite-only preview): off unless set to 1; ChEMBL download is a separate switch, also off.
       METIS_ENABLE_QSAR: ${METIS_ENABLE_QSAR:-0}
+      # MD advanced mode (structure edits, protocol editor): off unless set to 1. Needs the burst worker on the same code.
+      METIS_ENABLE_MD_ADVANCED: ${METIS_ENABLE_MD_ADVANCED:-0}
       METIS_QSAR_FETCH: ${METIS_QSAR_FETCH:-}
       METIS_QSAR_DEBUG: ${METIS_QSAR_DEBUG:-}
       METIS_BURST_MODE: ${METIS_BURST_MODE:-}

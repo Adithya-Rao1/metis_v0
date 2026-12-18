@@ -223,3 +223,8 @@ progress{width:200px;max-width:100%;accent-color:var(--accent)}
 tr.ood td{background:var(--note-bg)}
 .smi{overflow-wrap:anywhere;min-width:120px}
 #smiles-in{max-width:640px}
+.adv-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1.25rem}
+.adv-field{display:inline-flex;flex-direction:column;gap:.15rem}
+.adv-chk{display:inline-flex;align-items:center;gap:.3rem;margin-right:.6rem}
+#adv h3{margin:.9rem 0 .25rem;font-size:1rem}
+#adv-wrap{margin:.75rem 0}

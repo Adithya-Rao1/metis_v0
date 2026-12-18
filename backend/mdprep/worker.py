@@ -78,9 +78,13 @@ def _prepare(d: Path, p: dict) -> dict:
         strip_glycans=bool(p.get("strip_glycans", False)),
         cache_dir=d.parent / "_bilayer_cache",
     )
+    from backend.mdprep import adv_prep
+    from backend.mdprep.advanced import spec_from_json
+
+    opts.advanced = spec_from_json(p.get("advanced"))
     try:
         log = prepare(opts)
-    except Refused as e:
+    except (Refused, adv_prep.AdvError) as e:
         return {"refused": str(e)}
     return {"changelog": log.to_markdown(), "entries": [asdict(e) for e in log.entries]}
 

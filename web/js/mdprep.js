@@ -1,6 +1,6 @@
 // MD preparation and analysis: /mdprep. Jobs live on the server (owner-scoped); this page polls them and shows the results.
 // Server text is only ever shown through textContent; figures arrive as blobs.
-import { confirmDialog, el, qs, renderChrome, say } from "./chrome.js";
+import { confirmDialog, el, getConfig, qs, renderChrome, say } from "./chrome.js";
 import { api, authed, bytesToB64, del, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 
@@ -10,6 +10,13 @@ const user = await requireSession();
 renderChrome({ current: "mdprep.html", crumb: "MD prep", user });
 $("md-frame").hidden = false;
 const viewer = new SharedViewer($("viewer"));
+// Advanced mode is shown only when the server says it is on (GET /config md_advanced).
+let adv = null;
+if ((await getConfig()).md_advanced) {
+  const { initAdvanced } = await import("./mdadv.js");
+  adv = initAdvanced($("adv"));
+  $("adv-wrap").hidden = false;
+}
 // A list of {step, title, items: [[label, value]], level} drawn as boxes (inspection sections and change-log entries).
 function boxes(list, id) {
   return el("div", { class: "steps", id }, list.map((e) => el("section", { class: "st", "data-level": e.level || "info" },
@@ -67,6 +74,7 @@ $("md-form").addEventListener("submit", async (ev) => {
       ligand: $("ligand").value || null, ligand_smiles: $("smiles").value.trim() || null, chains: chains.length ? chains : null,
       ph: Number($("ph").value), buffer: Number($("buffer").value), salt: Number($("salt").value),
       temperature: Number($("temp").value), prod_ns: Number($("prodns").value),
+      ...(adv && adv.getSpec() ? { advanced: adv.getSpec() } : {}),
     });
     const { id } = await authed(() => post("/mdprep/jobs", body));
     history.replaceState(null, "", `?job=${id}`);
@@ -98,10 +106,33 @@ async function followPrep(id) {
     boxes(j.result.entries, "changelog"),
     el("p", {}, el("button", { class: "btn primary", type: "button", id: "dl-bundle", text: "Download GROMACS bundle (zip)",
       onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } }),
+      adv ? el("button", { class: "btn", type: "button", id: "edit-protocol", text: "Edit protocol", onclick: () => editProtocol(id) }) : null,
       " ", el("button", { class: "btn", type: "button", id: "delete-prep", text: "Delete this job", onclick: deletePrep })));
   $("run-panel").hidden = false; $("results-panel").hidden = false;
   await refreshRun();
   await refreshFiles();
+}
+
+// Replace the protocol of the prepared system (before it is run): the standard stages or a customised set.
+async function editProtocol(id) {
+  const { initAdvanced } = await import("./mdadv.js");
+  const host = el("div", { id: "protocol-edit" });
+  const form = initAdvanced(host, { protocolOnly: true });
+  let rec = {};
+  try { rec = await authed(() => get(`/mdprep/jobs/${id}/recipe`)); } catch { /* start from the standard protocol */ }
+  if (rec.advanced && rec.advanced.protocol) form.setSpec({ protocol: rec.advanced.protocol });
+  const msg = el("p", { class: "legend", role: "status", "aria-live": "polite" });
+  const apply = el("button", { class: "btn primary", type: "button", id: "apply-protocol", text: "Apply protocol", onclick: async () => {
+    apply.disabled = true;
+    try {
+      const s = form.getSpec();
+      const r = await authed(() => post(`/mdprep/jobs/${id}/protocol`, { protocol: s && s.protocol ? s.protocol : {} }));
+      say(msg, `Protocol updated: ${r.stages.join(", ")}. Download the bundle again to get the new files.`, "ok");
+    } catch (e) { say(msg, describeError(e).message, "error"); }
+    apply.disabled = false;
+  } });
+  $("prep-out").append(el("h2", { text: "Edit protocol" }), host, el("p", {}, apply), msg);
+  $("protocol-edit").scrollIntoView({ block: "nearest" });
 }
 
 // ---- 3. simulation ----------------------------------------------------------------------------------------------

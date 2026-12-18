@@ -127,7 +127,7 @@ class MockApi:
 
     def dispatch(self, method, path, body):
         if path == "/config":
-            return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution, "qsar": self.qsar, "qsar_fetch": self.qsar_fetch}, {}
+            return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution, "qsar": self.qsar, "qsar_fetch": self.qsar_fetch, "md_advanced": getattr(self, "md_advanced", False)}, {}
         if path == "/auth/csrf":
             return 200, {"csrf_token": "x"}, {"set-cookie": "metis_csrf=testtoken; Path=/"}
         if path == "/auth/terms":

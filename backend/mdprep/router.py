@@ -25,6 +25,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.accounts.hooks import on_account_deleted
 
 from . import limits, runner, simulation, store, tools
+from . import advanced as adv
+from . import protocol_edit
 from .auth import current_user
 from .errors import MdprepError
 from .fetch import check_pdb_id
@@ -59,6 +61,11 @@ class PrepareReq(StructReq):
     salt: float = Field(default=0.15, ge=0, le=1.0)
     temperature: float = Field(default=303.15, ge=250, le=400)
     prod_ns: float = Field(default=100.0, gt=0, le=2000)
+    advanced: adv.AdvancedSpec | None = None  # needs METIS_ENABLE_MD_ADVANCED
+
+
+class ProtocolReq(_Base):
+    protocol: adv.Protocol
 
 
 class AnalyzeReq(_Base):
@@ -168,6 +175,15 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
         _quota(owner)
         if not runner.has_room():
             raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
+        if req.advanced is not None:
+            _need_advanced()
+            if req.membrane:
+                raise MdprepError("not_supported", "Advanced mode supports soluble systems only for now.", 422)
+            try:
+                p = req.advanced.protocol
+                adv.check_output_volume(p.prod.ns if p.prod.ns is not None else req.prod_ns, p.output.xtc_every_ps)
+            except ValueError as e:
+                raise MdprepError("bad_request", str(e), 422) from None
         params = req.model_dump(exclude={"file_b64", "filename"})
         params["pdb_id"] = (req.pdb_id or "").upper()
         jid, d = store.new_job(owner, "prepare", params)
@@ -179,6 +195,43 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
             _discard(d)
             raise
         return {"id": jid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+def _need_advanced() -> None:
+    if not adv.enabled():
+        raise MdprepError("not_available", "Advanced mode is not enabled on this server.", 404)
+
+
+@router.post("/jobs/{jid}/protocol")
+def post_protocol(jid: str, req: ProtocolReq, user=Depends(current_user)):
+    """Replace the protocol of a prepared system (MDP files, run.sh, stages) before it is run."""
+    try:
+        _need_advanced()
+        d = _get_job(user, jid)
+        meta = store.read_meta(d)
+        if meta["state"] != "done" or meta["kind"] != "prepare":
+            raise MdprepError("not_ready", "Prepare the system first.", 409)
+        try:
+            return protocol_edit.apply(d, meta.get("params", {}), req.protocol)
+        except ValueError as e:
+            raise MdprepError("bad_request", str(e), 422) from None
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/recipe")
+def get_recipe(jid: str, user=Depends(current_user)):
+    """The choices that built this system, as JSON that can be loaded back into the form."""
+    try:
+        _need_advanced()
+        d = _get_job(user, jid)
+        meta = store.read_meta(d)
+        p = d / "run" / "recipe.json"
+        spec = json.loads(p.read_text()) if p.exists() else {}
+        keep = ("pdb_id", "ligand", "ligand_smiles", "chains", "ph", "buffer", "salt", "temperature", "prod_ns", "strip_glycans")
+        return {"request": {k: meta.get("params", {}).get(k) for k in keep}, "advanced": spec}
     except MdprepError as e:
         raise _err(e) from None
 

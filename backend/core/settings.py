@@ -197,6 +197,11 @@ def qsar_enabled() -> bool:
     return os.environ.get("METIS_ENABLE_QSAR", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def md_advanced_enabled() -> bool:
+    """MD advanced mode (editable setup, structure edits, protocol editor) flag, METIS_ENABLE_MD_ADVANCED, default OFF."""
+    return os.environ.get("METIS_ENABLE_MD_ADVANCED", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def attribution_enabled() -> bool:
     """Launch flag, default OFF: fragment attribution has not passed validation gate G3. Read from the
     environment on every call (cheap, no secrets) so the model code, the API and GET /config agree."""

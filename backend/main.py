@@ -14,7 +14,7 @@ from backend.accounts.config import AccountsConfig
 from backend.accounts.deps import get_factory
 from backend.accounts.hardening import install as install_hardening
 from backend.accounts.mailer import build_mailer
-from backend.core.settings import attribution_enabled, get_settings, lead_studio_enabled, qsar_enabled
+from backend.core.settings import attribution_enabled, get_settings, lead_studio_enabled, md_advanced_enabled, qsar_enabled
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
 # Mounted only when METIS_ENABLE_LEAD_STUDIO is true (default off, invite-only preview).
@@ -91,6 +91,7 @@ def create_app() -> FastAPI:
             "lead_studio": lead_on,
             "attribution": attribution_enabled(),
             "qsar": qsar_on,
+            "md_advanced": md_advanced_enabled(),
             "qsar_fetch": False,
         }
         if qsar_on:
