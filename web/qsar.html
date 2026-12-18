@@ -10,7 +10,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>QSAR: fit a model to your own activity data</h1>
-  <p class="muted">Upload a CSV of structures and measured values, or fetch a ChEMBL target if the operator enabled it. The model is fitted on this server and checked on a held-out test set against a simple baseline. Nothing in your file leaves your browser until you press Create job.</p></div>
+  <p class="muted">Upload a CSV of structures and measured values. The model is fitted here and checked on a held-out test set against a simple baseline. Your file stays in your browser until you press Create job.</p></div>
  <div id="page-state"></div>
  <div class="frame" id="qsar-frame" hidden>
   <div class="panel">
@@ -23,7 +23,7 @@
       <div id="csv-fields">
        <div class="field"><label for="csv-file">CSV file (comma separated, with a header row)</label>
         <input id="csv-file" name="csv_file" type="file" accept=".csv,text/csv" aria-describedby="csv-hint"></div>
-       <p class="legend" id="csv-hint">Up to <span id="lim-mb"></span> MB and <span id="lim-rows"></span> rows. Only the header is read in your browser to fill the column lists.</p>
+       <p class="legend" id="csv-hint">Up to <span id="lim-mb"></span> MB and <span id="lim-rows"></span> rows.</p>
        <p class="legend" id="csv-info" role="status" aria-live="polite"></p>
        <div class="field"><label for="smiles-col">SMILES column</label><select id="smiles-col" name="smiles_col" disabled><option value="">Choose a file first</option></select></div>
        <div class="field"><label for="value-col">Activity value column</label><select id="value-col" name="value_col" disabled><option value="">Choose a file first</option></select></div>
@@ -34,10 +34,10 @@
       </div>
      </fieldset>
      <fieldset class="bare mt8"><legend><b>2. Values and model</b></legend>
-      <div class="field"><label for="unit">Unit of the value</label><select id="unit" name="value_unit"><option value="nM">nM</option><option value="uM">uM</option><option value="raw">raw (already on the scale to model)</option></select></div>
-      <div class="checks"><label for="logt"><input id="logt" name="log_transform" type="checkbox" checked> Log transform: model -log10 of the molar value (for nM or uM data)</label></div>
-      <div class="field mt8"><label for="preset">Preset</label><select id="preset" name="preset"><option value="fast">Fast (quicker, simpler search)</option><option value="standard" selected>Standard (slower, wider search)</option></select></div>
-      <div class="field"><label for="split">Train and test split</label><select id="split" name="split"><option value="scaffold" selected>Scaffold (test set has different ring systems)</option><option value="cluster">Cluster (test set from different similarity clusters)</option></select></div>
+      <div class="field"><label for="unit">Unit of the value</label><select id="unit" name="value_unit"><option value="nM">nM</option><option value="uM">uM</option><option value="raw">raw (use as is)</option></select></div>
+      <div class="checks"><label for="logt"><input id="logt" name="log_transform" type="checkbox" checked> Log transform (-log10 of the molar value, for nM or uM)</label></div>
+      <div class="field mt8"><label for="preset">Preset</label><select id="preset" name="preset"><option value="fast">Fast</option><option value="standard" selected>Standard</option></select></div>
+      <div class="field"><label for="split">Train and test split</label><select id="split" name="split"><option value="scaffold" selected>Scaffold (test set has new ring systems)</option><option value="cluster">Cluster (test set from other similarity clusters)</option></select></div>
      </fieldset>
      <p class="mt8"><button class="btn primary" type="submit" id="create">Create job</button></p>
      <p class="legend" id="form-msg" role="status" aria-live="polite"></p>
@@ -60,7 +60,7 @@
   <div class="panel one" id="predict-panel" hidden>
    <div>
     <h2 id="predict-h">Predict new compounds</h2>
-    <p class="legend" id="predict-note">Up to <span id="lim-smiles"></span> SMILES, one per line. Each prediction comes with an interval and a check of whether the compound resembles the training set.</p>
+    <p class="legend" id="predict-note">Up to <span id="lim-smiles"></span> SMILES, one per line. Each result has an interval and a similarity check.</p>
     <form id="predict-form" method="post" action="#js-required" novalidate aria-labelledby="predict-h">
      <div class="field"><label for="smiles-in">SMILES, one per line</label><textarea id="smiles-in" name="smiles" spellcheck="false" autocomplete="off" aria-describedby="predict-note"></textarea></div>
      <p><button class="btn primary" type="submit" id="predict-btn">Predict</button></p>

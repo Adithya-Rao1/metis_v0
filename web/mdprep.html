@@ -10,7 +10,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Molecular dynamics: prepare, run, analyse</h1>
-  <p class="muted">Builds GROMACS inputs for a protein-ligand system from a PDB entry and lists every choice in a change log. The simulation can run on this server if the operator enabled it, or on your own machine; upload its output files to get the report and the 3D trajectory. Jobs are kept for 14 days.</p></div>
+  <p class="muted">Builds GROMACS inputs for a protein-ligand system and logs every choice. Run the simulation here or on your own machine, then upload the outputs for a report and 3D trajectory. Jobs are kept 14 days.</p></div>
  <div id="page-state"></div>
  <div class="frame" id="md-frame" hidden>
   <div class="panel">
@@ -51,7 +51,7 @@
     </div>
     <div>
       <h2>Or upload the outputs of your own run</h2>
-      <p class="legend">Run the downloaded bundle's run.sh yourself, then upload the three files it writes.</p>
+      <p class="legend">Run the bundle's run.sh, then upload the three files it writes.</p>
       <div class="inline"><label for="f-xtc" class="mono">prod.xtc</label> <input id="f-xtc" type="file" accept=".xtc" data-name="prod.xtc"></div>
       <div class="inline"><label for="f-tpr" class="mono">prod.tpr</label> <input id="f-tpr" type="file" accept=".tpr" data-name="prod.tpr"></div>
       <div class="inline"><label for="f-gro" class="mono">em.gro</label> <input id="f-gro" type="file" accept=".gro" data-name="em.gro"></div>
@@ -63,14 +63,14 @@
   <div class="panel" id="results-panel" hidden>
     <div>
       <h2>4. Results report</h2>
-      <p class="legend">Is the ligand still where it started, which contacts persist, is the protein stable. Measured from the trajectory; one run, no replicates.</p>
+      <p class="legend">Does the ligand stay put, which contacts last, is the protein stable. From a single run.</p>
       <p><button class="btn primary" type="button" id="make-report" disabled>Make report</button> <button class="btn" type="button" id="dl-report" hidden>Download report (zip)</button></p>
       <p class="legend" id="report-msg" role="status" aria-live="polite"></p>
       <div id="report-out"></div>
     </div>
     <div>
       <h2>5. 3D trajectory</h2>
-      <p class="legend">Protein and ligand without water, fitted on the starting structure. Frame 0 is the starting pose.</p>
+      <p class="legend">Protein and ligand without water. Frame 0 is the starting pose.</p>
       <p><button class="btn primary" type="button" id="make-viewer" disabled>Prepare 3D view</button></p>
       <p class="legend" id="viewer-msg" role="status" aria-live="polite"></p>
       <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D view of the simulated protein and ligand"></div>

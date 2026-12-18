@@ -87,7 +87,7 @@ $("signup").addEventListener("submit", async (e) => {
   const ok = await submitting(form, msg, () => post("/auth/register", { email, password: form.elements.password.value, accepted_terms_version: termsVersion }));
   if (ok) {
     form.elements.password.value = "";
-    say(msg, "If this address is on the invite list, we have sent a verification link. Check your email; the link expires after 24 hours. If nothing arrives, the beta is invite only: write to adithya_rao@outlook.com.", "ok");
+    say(msg, "Check your email for a verification link. It expires after 24 hours. Nothing there? Look in spam, or write to adithya_rao@outlook.com.", "ok");
   }
 });
 

@@ -11,7 +11,6 @@ from mockapi import PID  # noqa: E402
 PROJECT = f"app.html?p={PID}"
 COMPOUND = f"compound.html?p={PID}&c=cccccccc-0000-4000-8000-000000000003&e=logd"
 PAGES = ["index.html", "auth.html", "app.html", PROJECT, f"add.html?p={PID}", COMPOUND, "model.html?e=logd", "docking.html", "account.html", f"report.html?p={PID}"]
-DISCLAIMER = " ".join(l for l in (ROOT / "docs/legal/DISCLAIMER.md").read_text().splitlines() if l.strip() and not l.startswith("#"))
 NO_WEBGL = "const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){if(/webgl/.test(t))return null;return g.call(this,t,...a)};"
 
 
@@ -35,7 +34,7 @@ def test_home_layout_1440x900(make_page):
     assert word["x"] + word["width"] < mol["x"]                                         # no overlap
     # nothing else on the page
     visible = pg.evaluate("[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0 && !e.closest('#mol3d') && !['SCRIPT','STYLE'].includes(e.tagName)).map(e=>e.tagName)")
-    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "DIV", "FOOTER", "SPAN", "A", "A", "A"])  # + beta banner and compact legal footer
+    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "FOOTER", "SPAN", "SPAN", "A", "A", "A"])  # + the one-line legal footer (links wrapper and beta tag)
     assert pg.locator("#cta").inner_text().strip() == "Sign up / Log in"
     assert pg.locator("h1").inner_text() == "Metis"
     assert "IBM Plex Sans" in pg.evaluate("getComputedStyle(document.querySelector('.word')).fontFamily")
@@ -115,11 +114,12 @@ def test_basic_accessibility(make_page, page_url):
 
 
 @pytest.mark.parametrize("page_url", ["app.html", PROJECT, f"add.html?p={PID}", COMPOUND, "model.html?e=logd", "docking.html", "account.html", f"report.html?p={PID}"])
-def test_screens_show_disclaimer_and_no_fixture_banner(make_page, page_url):
+def test_screens_have_a_quiet_legal_footer_and_no_fixture_banner(make_page, page_url):
     pg = make_page(1280, 800)
     pg.goto(pg.base + "/" + page_url)
     pg.wait_for_load_state("networkidle")
-    assert pg.inner_text("[data-testid=disclaimer]").strip() == DISCLAIMER
+    assert pg.locator("[data-testid=disclaimer], [data-testid=prediction-notice]").count() == 0  # the full text lives in the legal pages
+    assert pg.inner_text("footer.site-foot").lower().split() == ["early", "beta", "·", "terms", "·", "privacy", "·", "disclaimer"]
     assert pg.locator("[data-testid=fixture-banner]").count() == 0 and "FIXTURE" not in pg.inner_text("body")
 
 
@@ -175,7 +175,7 @@ def test_signup_sends_terms_version_and_csrf_header(make_page):
     pg.wait_for_function("() => document.getElementById('signup-msg').textContent.includes('Check your email')")
     # truthful for a visitor who is not invited: the server answers the same either way, so the page must not claim a mail was sent
     msg = pg.inner_text("#signup-msg")
-    assert msg.startswith("If this address is on the invite list, we have sent a verification link.") and "adithya_rao@outlook.com" in msg
+    assert msg.startswith("Check your email for a verification link.") and "adithya_rao@outlook.com" in msg
     assert "We sent a verification link" not in msg
 
 
@@ -512,7 +512,7 @@ def test_uncertainty_panel_content(make_page):
     pg.locator("#fragments button").first.click()
     pg.wait_for_function("() => document.querySelector('#d2 img').src.includes('highlight=0&highlight=1')")
     assert "Tanimoto 0.50" in pg.inner_text("#nearest")
-    assert "describes model behavior, not chemistry" in pg.inner_text("main")
+    assert "shows model behavior, not chemistry" in pg.inner_text("main")
     assert pg.get_attribute("#modellink", "href") == "model.html?e=logd"
     pg.goto(pg.base + "/" + COMPOUND.replace("e=logd", "e=ames").replace("000000000003", "000000000002"))
     pg.wait_for_selector("[data-testid=panel-value]")
@@ -597,7 +597,7 @@ def test_docking_prep_form_and_errors(make_page):
     pg = make_page(1440, 900)
     pg.goto(pg.base + "/docking.html")
     pg.wait_for_selector("#dock-form")
-    assert "Does not run docking" in pg.inner_text("main") and "PDBQT" in pg.inner_text("#eng-note")
+    assert "doesn't run docking" in pg.inner_text("main") and "PDBQT" in pg.inner_text("#eng-note")
     pg.check("input[name=eng][value=gnina]")
     assert "GNINA" in pg.inner_text("#eng-note") and "SDF" in pg.inner_text("#eng-note")
     assert pg.get_attribute("#viewer", "data-webgl") == "on"

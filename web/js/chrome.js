@@ -1,7 +1,6 @@
-// Shared page chrome: app bar, disclaimer footer, loading/empty/error states. Builds DOM with textContent only:
+// Shared page chrome: app bar, footer, loading/empty/error states. Builds DOM with textContent only:
 // server data never goes through innerHTML (tests/web/test_static.py enforces it).
-import { PREDICTION_NOTICE } from "./notices.js";
-import { betaBanner, legalFooter } from "./site_notices.js";
+import { legalFooter } from "./site_notices.js";
 import { api, describeError } from "./api.js";
 
 const NAV = [
@@ -65,12 +64,8 @@ export function renderChrome({ current, crumb, user = null }) {
         location.replace("auth.html");
       } }));
   }
-  document.body.prepend(skip, betaBanner(), bar);
+  document.body.prepend(skip, bar);
   document.body.append(legalFooter());
-  if (document.body.dataset.predictions !== undefined) {
-    const host = document.querySelector("main") || document.body;
-    host.append(el("p", { class: "disclaimer prediction-notice", "data-testid": "prediction-notice", text: PREDICTION_NOTICE }));
-  }
   const main = document.querySelector("main");
   if (main) main.id = "main";
 }

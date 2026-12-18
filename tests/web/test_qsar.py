@@ -81,10 +81,10 @@ def test_page_says_not_available_when_the_api_answers_404(make_page):
     assert "not available in this preview" in pg.inner_text("#qsar-unavailable") and pg.is_hidden("#qsar-frame")
 
 
-def test_shared_banner_footer_and_prediction_notice(make_page):
+def test_shared_footer_has_beta_marker_and_legal_links(make_page):
     pg = _page(make_page)
     assert pg.is_visible("[data-testid=beta-notice]") and pg.is_visible("[data-testid=legal-links]")
-    assert "model estimates" in pg.inner_text("[data-testid=prediction-notice]")
+    assert pg.locator("[data-testid=prediction-notice]").count() == 0
 
 
 # ---------------- form ----------------

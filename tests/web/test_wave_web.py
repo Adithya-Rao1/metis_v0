@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 NOTICES = (WEB / "js" / "notices.js").read_text()
 BETA = re.search(r'BETA_NOTICE = "([^"]+)"', NOTICES).group(1)
-PREDICTION = re.search(r'PREDICTION_NOTICE = "([^"]+)"', NOTICES).group(1)
 LEAD = re.compile(r"\blead[/_ ]|lead_studio|leadStudio|LEAD_HREF|Lead Studio|/lead\b", re.I)
 
 
@@ -48,52 +47,51 @@ def test_post_login_next_refuses_lead_pages(make_page):
 
 
 # ---------------- W4: honest sign-up wording ----------------
-def test_signup_page_says_invite_only_with_a_selectable_contact_above_the_form(make_page):
+def test_signup_page_says_open_beta_with_a_selectable_contact_above_the_form(make_page):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/auth.html")
-    box = pg.locator("[data-testid=invite-only]")
-    assert "invite-only" in box.inner_text() and "adithya_rao@outlook.com" in box.inner_text()
+    box = pg.locator("[data-testid=beta-note]")
+    assert "early beta" in box.inner_text() and "adithya_rao@outlook.com" in box.inner_text()
     assert pg.locator("#contact-mail").get_attribute("href") == "mailto:adithya_rao@outlook.com"
     assert box.bounding_box()["y"] < pg.locator("#signup").bounding_box()["y"]
 
 
-# ---------------- W5: beta banner and legal footer on every page ----------------
+# ---------------- W5: one-line footer with the beta marker and legal links on every page ----------------
 @pytest.mark.parametrize("path,up", [("index.html", ""), ("auth.html", ""), ("legal/terms.html", "../"), ("legal/privacy.html", "../"), ("legal/disclaimer.html", "../")])
-def test_beta_banner_and_legal_footer_on_pages_without_the_app_bar(make_page, path, up):
+def test_legal_footer_on_pages_without_the_app_bar(make_page, path, up):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/" + path)
     pg.wait_for_selector("[data-testid=beta-notice]")
-    assert pg.inner_text("[data-testid=beta-notice]").strip() == BETA
+    assert pg.inner_text("[data-testid=beta-notice]").strip().lower() == BETA.lower()
     assert pg.locator("[data-testid=beta-notice]").is_visible() and pg.locator("footer.site-foot").is_visible()
     hrefs = pg.eval_on_selector_all("footer.site-foot a", "els => els.map(a => new URL(a.href).pathname)")
-    assert hrefs == ["/legal/disclaimer.html", "/legal/terms.html", "/legal/privacy.html"]
+    assert hrefs == ["/legal/terms.html", "/legal/privacy.html", "/legal/disclaimer.html"]
     assert pg.locator("[data-testid=beta-notice]").count() == 1 and pg.locator("footer.site-foot").count() == 1
-    if path != "index.html":  # the home page shows the links; the full paragraph lives on the disclaimer page
-        assert "estimates" in pg.inner_text("footer.site-foot")
+    assert pg.locator(".beta-notice, [data-testid=disclaimer]").count() == 0
 
 
-def test_home_banner_does_not_cover_the_logo_or_the_button(make_page):
+def test_home_footer_does_not_cover_the_logo_or_the_button(make_page):
     pg = make_page(1440, 900)
     pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("[data-testid=beta-notice]")
-    ban, logo, cta, foot = (pg.locator(s).bounding_box() for s in ("[data-testid=beta-notice]", ".logo", "#cta", "footer.site-foot"))
-    assert logo["y"] >= ban["y"] + ban["height"] and cta["y"] + cta["height"] <= foot["y"]
+    pg.wait_for_selector("footer.site-foot")
+    logo, cta, foot = (pg.locator(s).bounding_box() for s in (".logo", "#cta", "footer.site-foot"))
+    assert cta["y"] + cta["height"] <= foot["y"] and logo["y"] + logo["height"] <= foot["y"]
 
 
-# ---------------- W6: prediction notice on docking prep and MD prep ----------------
+# ---------------- W6: no per-page prediction notice on docking prep and MD prep ----------------
 @pytest.mark.parametrize("path", ["docking.html", "mdprep.html"])
-def test_prediction_notice_on_docking_and_md_prep(make_page, path):
+def test_no_prediction_notice_on_docking_and_md_prep(make_page, path):
     pg = make_page(1280, 800)
     pg.goto(pg.base + "/" + path)
-    pg.wait_for_selector("[data-testid=prediction-notice]")
-    assert pg.inner_text("[data-testid=prediction-notice]").strip() == PREDICTION
-    assert pg.locator("main [data-testid=prediction-notice]").count() == 1
+    pg.wait_for_selector("footer.site-foot")
+    assert pg.locator("[data-testid=prediction-notice]").count() == 0
+
 
 
 # ---------------- W7: privacy page drafts ----------------
-def test_privacy_page_covers_md_rcsb_cookies_audit_and_invite_list_as_drafts():
+def test_privacy_page_covers_md_rcsb_cookies_audit_and_signup_access_as_drafts():
     html = (WEB / "legal" / "privacy.html").read_text()
-    for needle in ("14 days", "RCSB", "cookie", "10 hours", "Audit log", "Invite list"):
+    for needle in ("14 days", "RCSB", "cookie", "10 hours", "Audit log", "Sign-up access"):
         assert needle in html, needle
     assert html.count("draft, pending counsel review") >= 5
     assert "[TBD]" in html  # placeholders for counsel are untouched
@@ -158,7 +156,7 @@ def test_field_error_sets_aria_invalid_describedby_and_focus(make_page):
     pg.fill("#su-pass", "a different long passphrase")
     api.overrides.clear()
     pg.click("#signup-submit")
-    pg.wait_for_function("() => document.getElementById('signup-msg').textContent.includes('invite list')")
+    pg.wait_for_function("() => document.getElementById('signup-msg').textContent.includes('verification link')")
     assert pg.get_attribute("#su-pass", "aria-invalid") is None and pg.get_attribute("#su-pass", "aria-describedby") is None
 
 

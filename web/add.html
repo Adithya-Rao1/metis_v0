@@ -10,7 +10,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Add compounds and predict</h1>
-  <p class="muted" data-testid="cap-note">Up to 10 compounds per project. Every input path is parsed on the server; a problem is reported per record and nothing is silently fixed.</p>
+  <p class="muted" data-testid="cap-note">Up to 10 compounds per project. Problems are reported per record.</p>
   <p class="legend"><a id="back" href="app.html">Back to the project</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="add-frame" hidden>
@@ -23,27 +23,27 @@
   <div class="panel">
     <div>
       <section id="p-paste" role="tabpanel" aria-labelledby="t-paste">
-        <label for="smi" class="muted">One SMILES per line, optional name after a space</label>
+        <label for="smi" class="muted">One SMILES per line, with an optional name after a space</label>
         <textarea id="smi" spellcheck="false" placeholder="CC(=O)Oc1ccccc1C(=O)O aspirin"></textarea>
       </section>
       <section id="p-mol" role="tabpanel" aria-labelledby="t-mol" hidden>
-        <label for="molblock" class="muted">A single molfile (V2000 or V3000), or several records in SDF format</label>
+        <label for="molblock" class="muted">A molfile (V2000 or V3000) or SDF records</label>
         <textarea id="molblock" spellcheck="false" placeholder="Paste a molfile or SDF here"></textarea>
       </section>
       <section id="p-upload" role="tabpanel" aria-labelledby="t-upload" hidden>
-        <label for="file" class="muted">CSV with a header row and a smiles column (an optional name column is used as the label), or an SDF file. At most 10 structures.</label><br>
+        <label for="file" class="muted">CSV with a smiles column (and an optional name column), or an SDF file. Up to 10 structures.</label><br>
         <input id="file" type="file" accept=".csv,.sdf,.sd">
         <p class="legend" id="file-note" role="status"></p>
       </section>
       <section id="p-draw" role="tabpanel" aria-labelledby="t-draw" hidden>
-        <p class="legend">Draw with Ketcher (EPAM, Apache-2.0, bundled with this site). The drawing leaves your browser only when you press Add.</p>
+        <p class="legend">Draw with Ketcher. Nothing leaves your browser until you press Add.</p>
         <iframe id="ketcher" class="ketcher-frame" title="Structure editor (Ketcher)" sandbox="allow-scripts" data-src="draw/frame.html"></iframe>
         <p class="legend" id="draw-note" role="status"></p>
       </section>
     </div>
     <div>
       <div class="parsed" id="check" aria-live="polite"><b>Check (live)</b></div>
-      <p class="legend">Format check only (brackets, ring closures, characters). Full parsing happens on the server and explains any problem.</p>
+      <p class="legend">Quick format check only. The server does the full parse.</p>
       <p class="mt12"><button class="btn primary" id="add-submit" type="button">Add to project</button></p>
       <p id="add-msg" class="legend" role="status" aria-live="polite"></p>
       <div id="add-problems" class="parsed"></div>
