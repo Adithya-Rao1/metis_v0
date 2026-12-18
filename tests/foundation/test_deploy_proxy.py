@@ -182,7 +182,7 @@ def test_only_the_proxy_publishes_ports_and_backing_services_are_backend_only():
     for name, svc in SVC.items():
         if name != "proxy":
             assert not svc.get("ports"), name
-    for name in ("postgres", "redis", "minio", "pg-tls-init", "migrate", "maintenance"):
+    for name in ("postgres", "redis", "pg-tls-init", "migrate", "maintenance"):
         assert SVC[name]["networks"] == ["backend"], name
     assert SVC["proxy"]["networks"] == ["edge"]
     assert set(SVC["app"]["networks"]) == {"backend", "edge"}

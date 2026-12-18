@@ -75,22 +75,12 @@ services:
     networks: [backend]
     mem_limit: 256m
 
-  minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
-    command: ["server", "/data"]
-    environment:  # root credential: for the operator only, never passed to the app (create a bucket-scoped key for it)
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
-    volumes: [miniodata:/data]
-    networks: [backend]
-    mem_limit: ${METIS_MINIO_MEM:-512m}
-
   app:
     # Built once; migrate and maintenance reuse this image (docker compose build app).
     image: metis-app:${METIS_IMAGE_TAG:-local}
     build: {context: .., dockerfile: deploy/Dockerfile}
     # Explicit allow-list: the app never receives POSTGRES_PASSWORD, METIS_MIGRATION_URL (schema owner),
-    # METIS_APP_DB_PASSWORD, REDIS_PASSWORD or the MinIO root credential. Every setting documented in
+    # METIS_APP_DB_PASSWORD, or REDIS_PASSWORD. Every setting documented in
     # docs/OPERATIONS.md is listed here; values come from deploy/.env (compose interpolation) and fall back to the
     # code default shown. An empty default means "unset".
     environment:
@@ -98,10 +88,11 @@ services:
       METIS_DATABASE_URL: ${METIS_DATABASE_URL:?set METIS_DATABASE_URL (metis_app_login role)}
       METIS_SECRET_KEY: ${METIS_SECRET_KEY:?set METIS_SECRET_KEY}
       METIS_REDIS_URL: ${METIS_REDIS_URL:?set METIS_REDIS_URL}
-      # Object store: a bucket-scoped access key created by the operator, NOT the MinIO root credential.
-      METIS_OBJECT_STORE_ENDPOINT: ${METIS_OBJECT_STORE_ENDPOINT:?set METIS_OBJECT_STORE_ENDPOINT}
-      METIS_OBJECT_STORE_ACCESS_KEY: ${METIS_OBJECT_STORE_ACCESS_KEY:?set METIS_OBJECT_STORE_ACCESS_KEY}
-      METIS_OBJECT_STORE_SECRET_KEY: ${METIS_OBJECT_STORE_SECRET_KEY:?set METIS_OBJECT_STORE_SECRET_KEY}
+      # Object store: optional (no backend code path uses it yet) and not bundled: this stack has no object store service. Leave all
+      # three unset, or set all three for an S3-compatible store you run elsewhere, with a bucket-scoped key (never a root key).
+      METIS_OBJECT_STORE_ENDPOINT: ${METIS_OBJECT_STORE_ENDPOINT:-}
+      METIS_OBJECT_STORE_ACCESS_KEY: ${METIS_OBJECT_STORE_ACCESS_KEY:-}
+      METIS_OBJECT_STORE_SECRET_KEY: ${METIS_OBJECT_STORE_SECRET_KEY:-}
       METIS_OBJECT_STORE_BUCKET: ${METIS_OBJECT_STORE_BUCKET:-metis}
       METIS_LOG_LEVEL: ${METIS_LOG_LEVEL:-INFO}
       METIS_DB_POOL_SIZE: ${METIS_DB_POOL_SIZE:-5}
@@ -235,7 +226,7 @@ services:
           create_host_path: false
       - ./registry:/etc/metis/registry:ro  # manifest.json of the published models (see deploy/registry/README.md); never weights
     restart: unless-stopped
-    # Sized for an 8 GB host that shares it with Postgres, Redis, MinIO, Caddy and the OS, with METIS_BURST_MODE=hetzner so
+    # Sized for an 8 GB host that shares it with Postgres, Redis, Caddy and the OS, with METIS_BURST_MODE=hetzner so
     # the heavy work (MD prep, QSAR training, docking prep, predictions) runs on the worker VM. Without burst, raise
     # METIS_APP_MEM on a bigger host: a local MD prep child may use up to 8 GiB (METIS_MD_MEM), QSAR training 6 GiB.
     # memswap_limit equals mem_limit: no swap inside the container, so an over-limit job is killed, not the whole host.
@@ -254,7 +245,6 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_started}
-      minio: {condition: service_started}
     networks: [backend, edge]
 
   maintenance:
@@ -428,7 +418,6 @@ volumes:
   pgdata: {}
   pgtls: {}
   pgca: {}
-  miniodata: {}
   studiocache: {}
   mdjobs: {}
   qsarjobs: {}

@@ -21,14 +21,14 @@ Anything marked **[check]** below is a point where you must look at the real out
 ## 2. Prerequisites
 
 - A Linux host with Docker Engine and the Compose v2 plugin, `git`, `python3` (for the local helper scripts) and `cron`.
-  Sizing is the owner's call (`OWNER_INPUTS.md`). Compose defaults fit an 8 GB, 4 vCPU host with burst compute on (app 3 GiB / 3 CPUs, Postgres 1 GiB, MinIO 512 MiB,
+  Sizing is the owner's call (`OWNER_INPUTS.md`). Compose defaults fit an 8 GB, 4 vCPU host with burst compute on (app 3 GiB / 3 CPUs, Postgres 1 GiB,
   and small caps on the rest; `METIS_APP_MEM` and friends in `deploy/.env.example`). Without burst the app needs more (a local MD prep may use 8 GiB, QSAR
   training 6 GiB). Other working figures from the code: an MD job folder can reach 4 GiB (`backend/mdprep/limits.py`), two MD jobs may run at once, jobs are kept 14 days.
   Plan disk as: system + images (~10 GiB) + database + backups + (2 running + a fortnight of finished jobs) x job size.
   A uploaded trajectory is at most 2 GiB. If the host has less than 50 GiB free, lower `METIS_BACKUP_MD_MODE` and watch the disk alert.
 - A domain name you control and the ability to create an A (and AAAA if you use IPv6) record for the preview host name.
 - Ports 80 and 443 (tcp, and 443/udp for HTTP/3) reachable from the internet. Port 80 is required for certificate issuance.
-  Nothing else is published: not 8000, not Postgres, Redis or MinIO.
+  Nothing else is published: not 8000, not Postgres or Redis.
 - An age key pair (or a gpg key pair) for backups, created **off the server** (section 7.1).
 
 ## 3. First deploy, step by step
@@ -48,7 +48,7 @@ All commands run from the repository root on the host. `dc` is shorthand for
 4. **Validate.** `dc config -q` must print nothing. Then **[check]**
    `dc run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile` must end with `Valid configuration`. For a first
    trial use `METIS_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory` so a mistake does not burn production rate limits.
-5. **Data tier and migrations.** `dc up -d pg-tls-init postgres redis minio` then wait for `dc ps` to show `postgres` healthy.
+5. **Data tier and migrations.** `dc up -d pg-tls-init postgres redis` then wait for `dc ps` to show `postgres` healthy.
    `dc run --rm migrate` applies the schema (it also runs automatically before `app`). **[check]** it exits 0 and the log
    lists the applied files.
 6. **Database roles.** `dc --profile ops run --rm provision-roles` creates `metis_app_login` (the app: not superuser, no
@@ -74,12 +74,12 @@ All commands run from the repository root on the host. `dc` is shorthand for
    - `curl -s -o /dev/null -w '%{http_code}\n' https://<METIS_DOMAIN>/lead/` prints 404, and `https://<METIS_DOMAIN>/_headers` prints 404.
    - `curl -s https://<METIS_DOMAIN>:8000/` fails (the app port is not published) and the same for 5432, 6379, 9000.
    - In a browser: open the site, check there are no CSP violations in the console, and that `/draw/frame.html` (structure editor) loads.
-9. **MinIO.** Create the bucket and a bucket-scoped access key for the app (`mc` against the `minio` service on the backend network),
-   put them in `.env` (`METIS_OBJECT_STORE_*`), `dc up -d app`. Today no backend code path uses the object store
-   (`docs/OPERATIONS.md` section 1) so this is configuration only. **Bucket policy:** the app key must be limited to the single
-   bucket (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on that bucket only); the root credential must never leave the
-   `minio` service. **Object store data is not covered by the backup script**; if the store starts holding user data, mirror the
-   bucket (`mc mirror`) into the same rotation, otherwise it will outlive the 30-day deletion promise.
+9. **Object store (not bundled).** This stack has no object store service: the MinIO community image is no longer published on Docker Hub or
+   Quay, and no backend code path uses an object store (`docs/OPERATIONS.md` section 1). Leave `METIS_OBJECT_STORE_*` unset. To use an
+   S3-compatible store you run elsewhere, set `METIS_OBJECT_STORE_ENDPOINT`, `_ACCESS_KEY` and `_SECRET_KEY` together (the settings check
+   refuses a partly set or placeholder value) with a key limited to one bucket (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`,
+   `s3:ListBucket`). **Object store data is not covered by the backup script**; if a store starts holding user data, mirror it into the same
+   rotation, otherwise it will outlive the 30-day deletion promise.
 10. **Backups and drills.** Sections 7 and 8. Do not invite anyone before the first backup, the restore drill and the deletion drill pass.
 11. **Monitoring.** Section 9.
 12. **Invite.** Put the invited addresses in `METIS_INVITE_ALLOWLIST` (exact addresses), `dc up -d app`.
@@ -150,7 +150,7 @@ The monitor (section 9) warns at 14 days and alerts at 5 days remaining when `ME
 ## 6. Environment and secrets
 
 `deploy/.env` (mode 600, never committed) is the single source. The app container receives only the allow-listed names in `docker-compose.yml` (`docs/OPERATIONS.md` section 1): never the Postgres
-owner password, the migration URL, the Redis password or MinIO root credentials. The proxy gets `METIS_DOMAIN`, `METIS_ACME_EMAIL`, `METIS_ACME_CA`. The backup container gets the backup-role URL and the **public** key only.
+owner password, the migration URL or the Redis password. The proxy gets `METIS_DOMAIN`, `METIS_ACME_EMAIL`, `METIS_ACME_CA`. The backup container gets the backup-role URL and the **public** key only.
 Rotating `METIS_SECRET_KEY` signs everyone out. There is no secret in this repository; `deploy/.env.example` holds placeholders.
 
 ## 7. Backups
@@ -184,7 +184,7 @@ Do not skip the encryption step for any copy: backups contain user account data 
 
 ### 7.3 What is NOT backed up
 
-- Redis (not used for state), MinIO objects (section 3 step 9), the Caddy certificate volume (re-issued), the `studiocache` volume (rebuildable), `.env` (keep it in your password manager),
+- Redis (not used for state), the Caddy certificate volume (re-issued), the `studiocache` volume (rebuildable), `.env` (keep it in your password manager),
   and MD job files above the `meta` size limit unless `METIS_BACKUP_MD_MODE=full`.
 - There is no WAL archiving and no point-in-time recovery.
 
@@ -286,10 +286,10 @@ With no channel the alert is only logged (`docker compose logs monitor`). Test t
 - Updating the static site: `scripts/build_web.sh` and nothing else; the proxy serves the directory live.
 - Disk full: the monitor warns first. Finished MD jobs are purged after 14 days; free space by stopping new uploads (`dc stop app`) rather than deleting job folders by hand.
 - Upgrading Postgres major versions is a dump/restore job (section 7), not an image tag change.
-- Image pins: `postgres:16.6-bookworm`, `redis:7.4-alpine`, `minio/minio:RELEASE.2024-12-18T13-15-44Z`, `caddy:2.8.4-alpine` are tags, not digests; pin digests once an image build and scan pipeline exists (the CI/image work).
+- Image pins: `postgres:16.6-bookworm`, `redis:7.4-alpine`, `caddy:2.8.4-alpine` are tags, not digests; pin digests once an image build and scan pipeline exists (the CI/image work).
 
 ## 12. Known gaps (all stated above, repeated here)
 
 1. Caddy, compose wiring and Postgres TLS success path never ran. 2. Real `age` never ran (gpg did). 3. The account-deletion removal of MD folders is covered by a test against the real app, not by a run on a deployed stack.
-4. No WAL archiving; RPO is the backup interval; RTO unmeasured. 5. Off-host backup copying is described, not provided. 6. The MinIO bucket is not backed up. 7. Body and write timeouts are unlimited by design for large uploads.
+4. No WAL archiving; RPO is the backup interval; RTO unmeasured. 5. Off-host backup copying is described, not provided. 6. There is no object store to back up. 7. Body and write timeouts are unlimited by design for large uploads.
 8. No automated renewal of the Postgres server certificate beyond re-running `pg-tls-init`.

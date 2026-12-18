@@ -15,7 +15,7 @@ Required in production (`METIS_ENV=production`; startup refuses on a missing, pl
 | `METIS_DATABASE_URL` | app, maintenance | Must connect as the least-privilege login role (a member of `metis_app`), never the owner or `postgres`. |
 | `METIS_SECRET_KEY` | accounts | At least **64 bytes** (HS512-sized), not trivially repetitive; startup refuses a shorter one with `METIS_SECRET_KEY must be at least 64 bytes`. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. JWT, CSRF and rate-limit pepper keys are derived from it; **rotating it signs everyone out and resets CSRF tokens**. |
 | `METIS_REDIS_URL` | settings | Required by the settings check. **[unverified]** No backend code path uses Redis today; do not rely on it for sessions or rate limits (both are in Postgres). |
-| `METIS_OBJECT_STORE_ENDPOINT`, `METIS_OBJECT_STORE_ACCESS_KEY`, `METIS_OBJECT_STORE_SECRET_KEY` | settings | Required by the settings check. The access key is a **bucket-scoped key you create in MinIO**, never the MinIO root credential (`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, which only the `minio` service receives). |
+| `METIS_OBJECT_STORE_ENDPOINT`, `METIS_OBJECT_STORE_ACCESS_KEY`, `METIS_OBJECT_STORE_SECRET_KEY` | settings | Optional: no backend code path uses an object store and this stack does not bundle one. Set all three together or none (a partly set or placeholder value is refused in production). Use a key limited to one bucket, never a root credential. |
 
 Optional tunables:
 
@@ -54,7 +54,7 @@ Lead Studio is not part of the deployed preview: `deploy/Dockerfile` does not co
 | `METIS_QSAR_DEBUG` | unset | `1` makes a failed QSAR worker write `traceback.txt` into the job folder (it can contain user structures; never set it in production). |
 
 Never given to the app container: `METIS_MIGRATION_URL` (schema owner), `POSTGRES_PASSWORD`,
-`METIS_APP_DB_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (`deploy/docker-compose.yml` allow-lists the app
+`METIS_APP_DB_PASSWORD`, `REDIS_PASSWORD` (`deploy/docker-compose.yml` allow-lists the app
 environment). The allow-list contains **every** setting documented in sections 1 and 7, each as `${NAME:-code default}`, so putting
 a value in `deploy/.env` is enough to change it; compose cannot pass a name that is not listed.
 

@@ -39,12 +39,42 @@ def test_production_accepts_complete_config(monkeypatch):
     assert load(monkeypatch, GOOD).env == "production"
 
 
-@pytest.mark.parametrize("missing", [k for k in GOOD if k != "METIS_ENV"])
+OBJECT_STORE = (
+    "METIS_OBJECT_STORE_ENDPOINT",
+    "METIS_OBJECT_STORE_ACCESS_KEY",
+    "METIS_OBJECT_STORE_SECRET_KEY",
+)
+WITHOUT_OBJECT_STORE = {k: v for k, v in GOOD.items() if k not in OBJECT_STORE}
+
+
+@pytest.mark.parametrize("missing", [k for k in GOOD if k != "METIS_ENV" and k not in OBJECT_STORE])
 def test_production_refuses_missing_secret(monkeypatch, missing):
     env = {k: v for k, v in GOOD.items() if k != missing}
     with pytest.raises(ValidationError) as e:
         load(monkeypatch, env)
     assert missing in str(e.value)
+
+
+def test_production_starts_without_an_object_store(monkeypatch):
+    s = load(monkeypatch, WITHOUT_OBJECT_STORE)
+    assert s.env == "production" and s.object_store_endpoint is None and s.object_store_secret_key is None
+
+
+def test_compose_passes_an_unset_object_store_as_empty_strings(monkeypatch):
+    s = load(monkeypatch, {**WITHOUT_OBJECT_STORE, **{k: "" for k in OBJECT_STORE}})
+    assert s.env == "production"
+
+
+@pytest.mark.parametrize("given", OBJECT_STORE)
+def test_production_refuses_a_partly_set_object_store(monkeypatch, given):
+    with pytest.raises(ValidationError, match="set together"):
+        load(monkeypatch, {**WITHOUT_OBJECT_STORE, given: GOOD[given]})
+
+
+@pytest.mark.parametrize("name", OBJECT_STORE)
+def test_production_refuses_a_placeholder_object_store_value(monkeypatch, name):
+    with pytest.raises(ValidationError, match="placeholder"):
+        load(monkeypatch, {**GOOD, name: "<set-me-app-access-key>"})
 
 
 def test_production_refuses_placeholder_and_short_key(monkeypatch):

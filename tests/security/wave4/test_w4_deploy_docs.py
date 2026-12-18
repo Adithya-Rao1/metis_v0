@@ -55,7 +55,7 @@ def test_the_app_service_is_hardened_and_not_published_on_the_host():
     for forbidden in ("POSTGRES_PASSWORD", "METIS_MIGRATION_URL", "METIS_APP_DB_PASSWORD", "REDIS_PASSWORD"):
         assert forbidden not in env
     assert "METIS_DATABASE_URL" in env and "metis_app_login" in env["METIS_DATABASE_URL"]
-    for svc in ("postgres", "redis", "minio"):
+    for svc in ("postgres", "redis"):
         assert not COMPOSE["services"][svc].get("ports")  # backing services are not published
 
 
@@ -76,10 +76,13 @@ def test_the_app_container_has_resource_limits_a_restart_policy_and_a_healthchec
     assert limits and "restart" in app and ("healthcheck" in app or "HEALTHCHECK" in DOCKERFILE), sorted(app)
 
 
-def test_the_app_does_not_hold_the_object_store_root_credential():
-    minio = COMPOSE["services"]["minio"]["environment"]
-    app = COMPOSE["services"]["app"]["environment"]
-    assert minio["MINIO_ROOT_USER"] != app["METIS_OBJECT_STORE_ACCESS_KEY"]
+def test_the_stack_has_no_object_store_service_and_the_app_does_not_need_one():
+    assert "minio" not in COMPOSE["services"] and "miniodata" not in COMPOSE["volumes"]
+    app = COMPOSE["services"]["app"]
+    assert "minio" not in (app.get("depends_on") or {})
+    # optional: an unset value must not stop `compose up`
+    for name in ("ENDPOINT", "ACCESS_KEY", "SECRET_KEY"):
+        assert ":?" not in app["environment"][f"METIS_OBJECT_STORE_{name}"]
 
 
 def test_deploy_contains_a_tls_terminating_reverse_proxy_definition():

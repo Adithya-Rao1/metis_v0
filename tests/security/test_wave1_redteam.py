@@ -572,7 +572,7 @@ def test_dockerignore_excludes_secrets():
 @defect(
     "F-19",
     "LOW",
-    "base/service images are tag-pinned, not digest-pinned (python, postgres, redis, minio); pip install has no --require-hashes",
+    "base/service images are tag-pinned, not digest-pinned (python, postgres, redis); pip install has no --require-hashes",
 )
 def test_images_and_pip_are_immutable():
     imgs = re.findall(r"^FROM\s+(\S+)", DOCKERFILE, re.M) + [

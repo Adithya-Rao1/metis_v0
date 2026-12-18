@@ -12,7 +12,7 @@ job states; only where the work happens changes.
 
 | Work | Today | With burst |
 |---|---|---|
-| Web pages, accounts, projects, Postgres, MinIO | API host | stays on the API host |
+| Web pages, accounts, projects, Postgres | API host | stays on the API host |
 | ADMET inference (`registry.predict`, 20-model ensembles) | in the API process | worker VM |
 | MD prep: `inspect`, `prepare`, `analyze`, `viewer` | child process on the API host | worker VM |
 | QSAR training and predictions | child process on the API host | worker VM (the model is sent with each request; the API host never unpickles a worker file) |
@@ -32,7 +32,7 @@ job states; only where the work happens changes.
 
 ```
  browser --TLS--> API host (small, always on)                       worker VM (large, on demand)
-                  Caddy, API, Postgres, MinIO                        worker service + the heavy tools
+                  Caddy, API, Postgres                               worker service + the heavy tools
                   RemoteModelRegistry ----- signed HTTPS ----------> /v1/predict   (SMILES in, prediction out)
                   RemoteMdRunner      ----- signed HTTPS ----------> /v1/mdprep    (job folder in, folder out)
                   Launcher (Hetzner/DO API) --- start / stop ------> the VM itself

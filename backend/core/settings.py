@@ -22,10 +22,10 @@ REQUIRED_SECRETS = (
     "database_url",
     "secret_key",
     "redis_url",
-    "object_store_endpoint",
-    "object_store_access_key",
-    "object_store_secret_key",
 )
+# The object store is optional: no backend code path uses it yet. Unset is fine; when any of the
+# three is set they all must be, and none may be a placeholder.
+OBJECT_STORE_FIELDS = ("object_store_endpoint", "object_store_access_key", "object_store_secret_key")
 
 
 # HS512 needs a key at least as long as its 512-bit digest; we derive every key from METIS_SECRET_KEY.
@@ -151,6 +151,19 @@ class Settings(BaseSettings):
             if not raw:
                 problems.append(f"METIS_{name.upper()} is missing")
             elif any(m in raw.lower() for m in PLACEHOLDER_MARKERS) or _ANGLE_PLACEHOLDER.search(raw):
+                problems.append(f"METIS_{name.upper()} looks like a placeholder")
+        given = {}
+        for name in OBJECT_STORE_FIELDS:
+            val = getattr(self, name)
+            raw = val.get_secret_value() if isinstance(val, SecretStr) else val
+            if raw:
+                given[name] = raw
+        if given and len(given) != len(OBJECT_STORE_FIELDS):
+            problems.append(
+                "METIS_OBJECT_STORE_ENDPOINT, _ACCESS_KEY and _SECRET_KEY must be set together or not at all"
+            )
+        for name, raw in given.items():
+            if any(m in raw.lower() for m in PLACEHOLDER_MARKERS) or _ANGLE_PLACEHOLDER.search(raw):
                 problems.append(f"METIS_{name.upper()} looks like a placeholder")
         if self.secret_key:
             key = self.secret_key.get_secret_value()

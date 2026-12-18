@@ -6,7 +6,7 @@ Nothing in the repository is bound to a domain, a mail provider or a host provid
 ## A. Decisions (no value to type, but the deploy depends on them)
 
 - [ ] **Host provider and region.** Any Linux host with Docker Compose v2. Pick the region with the data-protection rules you promise users in mind.
-- [ ] **Host sizing.** Suggested floor: 4 vCPU, 8 GiB RAM, 100 GiB SSD with burst compute on (16 GiB without it) (the app is capped at 3 GiB / 3 CPUs by default in compose, sized for an 8 GB host with burst compute on; raise `METIS_APP_MEM` on a bigger host or when burst is off; Postgres, MinIO, Redis, Caddy and the monitor need a few GiB more; MD jobs are up to 4 GiB each with two running and 14 days of finished jobs kept; backups add to this). Decide, then set the disk alert thresholds if different.
+- [ ] **Host sizing.** Suggested floor: 4 vCPU, 8 GiB RAM, 100 GiB SSD with burst compute on (16 GiB without it) (the app is capped at 3 GiB / 3 CPUs by default in compose, sized for an 8 GB host with burst compute on; raise `METIS_APP_MEM` on a bigger host or when burst is off; Postgres, Redis, Caddy and the monitor need a few GiB more; MD jobs are up to 4 GiB each with two running and 14 days of finished jobs kept; backups add to this). Decide, then set the disk alert thresholds if different.
 - [ ] **Mail provider** (an SMTP relay or API with SPF/DKIM/DMARC support for your sending domain). Without it invited users cannot verify their address.
 - [ ] **Alert channel**: a webhook (Slack, Mattermost, Discord, ntfy, ...) or an SMTP mailbox that a human actually reads, and who is on call for it.
 - [ ] **MD data in backups**: `none`, `meta` (default: small files only) or `full` (can be tens of GB). Depends on whether you promise users that job results survive a disaster.
@@ -39,8 +39,7 @@ Nothing in the repository is bound to a domain, a mail provider or a host provid
 | `METIS_DATABASE_URL`, `METIS_MIGRATION_URL`, `METIS_BACKUP_DATABASE_URL` | the three URLs with the passwords above, `sslmode=verify-full&sslrootcert=/run/pgtls/ca.crt` | percent-encode special characters |
 | `METIS_SECRET_KEY` | at least 64 random bytes | `secrets.token_urlsafe(64)` |
 | `REDIS_PASSWORD`, `METIS_REDIS_URL` | Redis password and URL | |
-| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | MinIO root credential (operator only, never given to the app) | |
-| `METIS_OBJECT_STORE_ACCESS_KEY`, `METIS_OBJECT_STORE_SECRET_KEY`, `METIS_OBJECT_STORE_BUCKET` | a bucket-scoped key you create in MinIO after first start | DEPLOY.md section 3 step 9 |
+| `METIS_OBJECT_STORE_*` | optional: only for an S3-compatible store you run elsewhere (all three together, bucket-scoped key) | DEPLOY.md section 3 step 9 |
 | `METIS_SIGNUP_MODE` | keep `allowlist` | |
 | `METIS_INVITE_ALLOWLIST` (or `_FILE`) | the exact invited email addresses | comma/newline separated |
 | `METIS_ACCOUNTS_TRUST_PROXY` | `true` for the bundled Caddy (default in the example) | see DEPLOY.md section 4.2 |
