@@ -260,6 +260,7 @@ services:
     tmpfs: [/tmp]
     volumes: [mdjobs:/var/lib/metis/md, 'qsarjobs:/var/lib/metis/qsar', 'pgca:/run/pgtls:ro']
     restart: unless-stopped
+    healthcheck: {disable: true}  # the image's HEALTHCHECK probes the web server on :8000, which this loop does not run; the monitor service watches the maintenance record instead
     mem_limit: 256m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
