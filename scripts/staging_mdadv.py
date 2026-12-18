@@ -81,7 +81,7 @@ for _ in range(200):
         break
     time.sleep(0.05)
 
-email, pw = "staging@example.test", secrets.token_urlsafe(12)
+email, pw = "staging@metis.example", secrets.token_urlsafe(12)
 with httpx.Client(base_url=f"http://127.0.0.1:{port}/api") as h:
     h.get("/auth/csrf")
     hdr = {"X-CSRF-Token": h.cookies.get("metis_csrf", "")}

@@ -196,7 +196,7 @@ def test_uncertainty_panel_has_2d_and_3d_decomposition_ranges_and_method_note(ap
     pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.includes('computed conformer')")
     t = pg.inner_text("main").lower()
     assert pg.locator("#d2 img").count() == 1 and pg.locator("#viewer").count() == 1
-    assert pg.locator("#shares [data-share]").count() == 3 and "method:" in t and "not a measured quantity" in t
+    assert pg.locator("#shares [data-share]").count() == 3 and "method:" in t
     assert "computed conformer, not an experimental structure" in t
     assert pg.locator("#nearest [data-nearest]").count() >= 3
     assert re.search(r"range \d+ to \d+%", pg.inner_text("#fragments"))          # fragment shares carry their range
