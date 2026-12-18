@@ -169,7 +169,7 @@ def test_hsts_only_over_tls_and_only_trusted_proxy_headers_count(app):
     http = TestClient(app, base_url="http://testserver")
     https = TestClient(app, base_url="https://testserver")
     assert "strict-transport-security" not in http.get("/health").headers
-    assert https.get("/health").headers["strict-transport-security"] == "max-age=63072000; includeSubDomains"
+    assert https.get("/health").headers["strict-transport-security"] == "max-age=63072000"
     assert "preload" not in https.get("/health").headers["strict-transport-security"]
     fwd = {"X-Forwarded-Proto": "https"}
     assert (

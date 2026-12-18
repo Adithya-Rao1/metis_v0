@@ -152,7 +152,7 @@ def test_contrast_of_design_tokens():
 
 
 def test_hsts_is_on_every_served_path_exactly_once():
-    """F-132: Strict-Transport-Security (max-age one year, includeSubDomains) reaches every file, with no duplicate value
+    """F-132: Strict-Transport-Security (max-age one year, host only: no includeSubDomains) reaches every file, with no duplicate value
     from overlapping rules (hosts combine same-named headers), and the pre-existing headers are all still there."""
     import sys
     sys.path.insert(0, str(ROOT / "tests" / "e2e"))
@@ -162,7 +162,7 @@ def test_hsts_is_on_every_served_path_exactly_once():
     files = ["/" + p.relative_to(WEB).as_posix() for p in sorted(WEB.rglob("*")) if p.is_file() and p.name != ".DS_Store"] + ["/", "/lead/", "/draw/frame.html"]
     for path in files:
         h = headers_for(path, rules)
-        assert h.get("Strict-Transport-Security") == "max-age=31536000; includeSubDomains", path
+        assert h.get("Strict-Transport-Security") == "max-age=31536000", path
         assert h.get("X-Content-Type-Options") == "nosniff" and h.get("Referrer-Policy") == "no-referrer", path
         assert "camera=()" in h.get("Permissions-Policy", "") and h.get("Cross-Origin-Opener-Policy") == "same-origin", path
     text = (WEB / "_headers").read_text()

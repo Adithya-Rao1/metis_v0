@@ -11,7 +11,7 @@
 # 3Dmol.js (vendor/) contains one eval( call site and creates blob workers; see README.md before tightening script-src further.
 # connect-src 'self' covers the API: it is served on the same origin under /api.
 /*
-  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()

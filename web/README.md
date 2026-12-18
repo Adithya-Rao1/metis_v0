@@ -17,7 +17,7 @@ headers from overlapping rules, so the paths do not overlap):
     font-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none';
     frame-ancestors 'none'; form-action 'self'
 
-`connect-src 'self'` covers the API because it is served on the same origin. `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+`connect-src 'self'` covers the API because it is served on the same origin. `Strict-Transport-Security: max-age=31536000`
 is set once, on `/*`, together with the other global headers (nosniff, no-referrer, Permissions-Policy, COOP).
 
 The structure editor (Ketcher, vendored unmodified) runs ONLY inside `draw/frame.html`, which `add.html` embeds as

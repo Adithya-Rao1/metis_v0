@@ -138,7 +138,7 @@ async def _validation_handler(_request: Any, exc: RequestValidationError) -> JSO
     return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
 
 
-HSTS = b"max-age=63072000; includeSubDomains"  # no "preload" until the domain is decided
+HSTS = b"max-age=63072000"  # this host only, no includeSubDomains (other names under the domain are not covered); no "preload"
 NO_STORE = b"no-store"
 _NO_STORE_PREFIXES = (
     "/auth",

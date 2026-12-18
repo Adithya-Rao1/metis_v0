@@ -30,7 +30,7 @@
 	# Same values as the `/*` rule of web/_headers. `>` defers the write so these replace whatever an upstream sent
 	# (the API also sets HSTS on TLS requests; the proxy value wins, there is never a duplicate).
 	header {
-		>Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		>Strict-Transport-Security "max-age=31536000"
 		>X-Content-Type-Options "nosniff"
 		>Referrer-Policy "no-referrer"
 		>Permissions-Policy "camera=(), microphone=(), geolocation=()"
