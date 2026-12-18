@@ -179,3 +179,27 @@ def test_empty_verify_password_marks_the_field_and_focuses_it(make_page):
     pg.click("#verify-submit")
     assert pg.get_attribute("#vf-pass", "aria-invalid") == "true" and pg.evaluate("document.activeElement.id") == "vf-pass"
     assert pg.get_attribute("#verify-msg", "role") == "alert"
+
+
+def test_build_leaves_out_the_developer_readme(tmp_path):
+    import subprocess
+
+    out = tmp_path / "web"
+    subprocess.run([str(ROOT / "scripts" / "build_web.sh"), str(out)], check=True, capture_output=True)  # noqa: S603 - fixed in-repo script
+    assert (out / "index.html").exists() and not (out / "README.md").exists()
+
+
+def test_every_page_links_the_favicon():
+    pages = sorted(WEB.glob("*.html")) + sorted((WEB / "legal").glob("*.html"))
+    assert pages
+    for page in pages:
+        prefix = "../" if page.parent.name == "legal" else ""
+        assert f'<link rel="icon" href="{prefix}assets/benzene.svg"' in page.read_text(), page.name
+
+
+def test_md_prep_defaults_to_file_upload_while_pdb_fetch_is_off():
+    html = (WEB / "mdprep.html").read_text()
+    assert 'id="src-up" type="radio" name="src" value="upload" checked' in html
+    assert 'id="src-pdb" type="radio" name="src" value="pdb" checked' not in html
+    assert 'id="up" type="file" accept=".cif,.pdb,.ent" disabled' not in html
+    assert 'placeholder="1M17" autocomplete="off" disabled' in html

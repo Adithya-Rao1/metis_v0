@@ -117,6 +117,7 @@ def _page(make_page, width=1280, scheme="light", mock=None):
 
 
 def _inspected(pg):
+    pg.check("#src-pdb")  # upload is the default source
     pg.fill("#pdbid", "1M17")
     pg.click("#inspect")
     pg.wait_for_selector("#inspection-boxes")
@@ -167,6 +168,7 @@ def test_mdprep_running_simulation_and_blocked_structure_are_clean(make_page, sc
     assert pg.is_enabled("#run-stop") and pg.is_disabled("#make-report")
     _clean(pg)
     pg2 = _page(make_page, 1280, scheme, MdPrepMock(blockers=[["ligand", "no ligand"]]))
+    pg2.check("#src-pdb")
     pg2.fill("#pdbid", "1M17")
     pg2.click("#inspect")
     pg2.wait_for_function("document.getElementById('inspect-msg').textContent.includes('Cannot')")
@@ -221,12 +223,13 @@ def test_mdprep_validation_message_is_announced(make_page):
     pg = _page(make_page)
     pg.click("#inspect")
     pg.wait_for_function("document.getElementById('inspect-msg').textContent.length > 0")
-    assert "PDB ID" in pg.inner_text("#inspect-msg")
+    assert "structure file" in pg.inner_text("#inspect-msg")  # upload is the default source
     assert pg.evaluate("document.getElementById('inspect-msg').closest('[aria-live]') !== null")
 
 
 def test_mdprep_keyboard_flow_and_focus_visibility(make_page):
     pg = _page(make_page)
+    pg.check("#src-pdb")
     pg.focus("#pdbid")
     pg.keyboard.type("1M17")
     pg.keyboard.press("Shift+Tab")  # back to the PDB radio group
@@ -261,7 +264,7 @@ def test_mdprep_keyboard_flow_and_focus_visibility(make_page):
 def test_mdprep_disabled_fieldset_blocks_tab_into_system_options(make_page):
     pg = _page(make_page)
     assert pg.is_disabled("#ligand") and pg.is_disabled("#prep")
-    assert pg.is_disabled("#up")
+    assert pg.is_disabled("#pdbid")  # the PDB ID box starts disabled: upload is the default source
     pg.focus("#inspect")
     pg.keyboard.press("Tab")
     assert pg.evaluate("document.activeElement.id") not in ("ligand", "smiles", "prep")
