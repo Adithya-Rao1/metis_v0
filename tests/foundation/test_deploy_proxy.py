@@ -172,7 +172,7 @@ def test_forwarded_for_is_overwritten_with_the_peer_address_and_api_prefix_is_st
 
 
 def test_caddyfile_is_parameterised_not_hardcoded_to_a_host():
-    assert re.search(r"^\{\$METIS_DOMAIN\} \{", CADDY, re.M)
+    assert re.search(r"^\{\$METIS_DOMAIN\}, \{\$METIS_ALIAS_DOMAIN:alias\.localhost\} \{", CADDY, re.M)
     assert "{$METIS_ACME_EMAIL}" in CADDY and "{$METIS_ACME_CA:" in CADDY
     hosts = set(re.findall(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|app|edu|ai)\b", CADDY_CODE))
     assert hosts <= {"acme-v02.api.letsencrypt.org"}, hosts
@@ -203,7 +203,13 @@ def test_proxy_service_is_pinned_hardened_and_reads_the_web_build_read_only():
     assert "no-new-privileges:true" in p["security_opt"] and p["restart"] == "unless-stopped"
     vols = " ".join(p["volumes"])
     assert "./Caddyfile:/etc/caddy/Caddyfile:ro" in vols and ":/srv/web:ro" in vols and "../build/web" in vols
-    assert set(p["environment"]) == {"METIS_DOMAIN", "METIS_ACME_EMAIL", "METIS_ACME_CA"}
+    assert set(p["environment"]) == {
+        "METIS_DOMAIN",
+        "METIS_ALIAS_DOMAIN",
+        "METIS_WWW_DOMAIN",
+        "METIS_ACME_EMAIL",
+        "METIS_ACME_CA",
+    }
     assert p["environment"]["METIS_DOMAIN"].startswith(
         "${METIS_DOMAIN:?"
     )  # compose refuses to start without a domain
@@ -388,3 +394,12 @@ def test_paths_mentioned_in_the_runbooks_exist():
             if any(c in rel for c in "*<>") or rel in ("deploy/.env",):
                 continue
             assert (ROOT / rel).exists(), rel
+
+
+def test_www_host_redirects_to_the_primary_domain_and_the_alias_serves_the_same_site():
+    # the alias shares the primary site block (same handlers, same headers); www is its own block with only a redirect
+    assert re.search(r"^\{\$METIS_WWW_DOMAIN:www\.localhost\} \{\n\timport security_headers\n\tredir https://\{\$METIS_DOMAIN\}\{uri\} 308\n\}", CADDY, re.M)
+    assert CADDY.count("handle @api {") == 1  # one API handler, shared by the primary and the alias
+    env = SVC["proxy"]["environment"]
+    assert env["METIS_ALIAS_DOMAIN"].startswith("${METIS_ALIAS_DOMAIN:-")
+    assert env["METIS_WWW_DOMAIN"].startswith("${METIS_WWW_DOMAIN:-")

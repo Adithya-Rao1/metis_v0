@@ -299,6 +299,8 @@ services:
     image: caddy:2.8.4-alpine
     environment:
       METIS_DOMAIN: ${METIS_DOMAIN:?set METIS_DOMAIN (the public host name of the preview)}
+      METIS_ALIAS_DOMAIN: ${METIS_ALIAS_DOMAIN:-alias.localhost}  # optional second host name serving the same site (an old name kept working)
+      METIS_WWW_DOMAIN: ${METIS_WWW_DOMAIN:-www.localhost}  # optional host name that redirects to METIS_DOMAIN
       METIS_ACME_EMAIL: ${METIS_ACME_EMAIL:?set METIS_ACME_EMAIL (certificate authority contact)}
       METIS_ACME_CA: ${METIS_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
     ports:

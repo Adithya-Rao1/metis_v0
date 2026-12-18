@@ -37,6 +37,7 @@ All commands run from the repository root on the host. `dc` is shorthand for
 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env`.
 
 1. **DNS.** Create `A <METIS_DOMAIN> -> <host public IPv4>` (and `AAAA` for IPv6). Wait until `dig +short <METIS_DOMAIN>` shows it.
+   Moving to a new primary name: also create `A` records for `METIS_WWW_DOMAIN` (redirects to the primary name) and keep the old name as `METIS_ALIAS_DOMAIN`, which serves the same site so its cookies, sessions and links keep working. Create the DNS records first and wait for them to resolve before recreating the proxy, or the certificate requests fail and retry. Set `METIS_PUBLIC_BASE_URL` to the new primary origin so mail links point at it. Rollback: restore the previous `METIS_DOMAIN` and `METIS_PUBLIC_BASE_URL`, unset the two optional names, and recreate the proxy and the app.
    If you will use a CDN or another proxy in front, read section 4.3 first.
 2. **Code and static site.** Check out the release tag, then `scripts/build_web.sh` (writes `build/web`, leaves out Lead Studio).
    Re-run it on every release: the proxy serves that directory read-only.

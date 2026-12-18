@@ -1,6 +1,9 @@
 # Metis edge proxy (Caddy 2): TLS termination, one origin for the static web build and the API under /api.
 # Parameters come from the environment of the `proxy` compose service; nothing is hard-coded to a host name:
-#   METIS_DOMAIN       the site address, e.g. preview.example.org (DNS A/AAAA must point at this host; ports 80 and 443 open)
+#   METIS_DOMAIN       the primary site address, e.g. example.org (DNS A/AAAA must point at this host; ports 80 and 443 open)
+#   METIS_ALIAS_DOMAIN an extra host name that serves the very same site (default alias.localhost: local CA, no ACME). Used to keep an
+#                      old host name working after a move: cookies are per host, so nobody is signed out of it and old links still work.
+#   METIS_WWW_DOMAIN   a host name that redirects (308) to METIS_DOMAIN, keeping path and query (default www.localhost)
 #   METIS_ACME_EMAIL   contact address for the certificate authority (expiry notices)
 #   METIS_ACME_CA      ACME directory URL (default: Let's Encrypt production; use the staging URL while testing)
 # Local trial: METIS_DOMAIN=localhost makes Caddy issue a certificate from its own local CA (no public DNS needed).
@@ -57,7 +60,7 @@
 	}
 }
 
-{$METIS_DOMAIN} {
+{$METIS_DOMAIN}, {$METIS_ALIAS_DOMAIN:alias.localhost} {
 	# HTTP -> HTTPS (308) and certificate issuance/renewal are automatic for a named site address.
 	# No access log: the URL (with query strings) would be logged, which the app itself avoids (--no-access-log).
 	import security_headers
@@ -115,4 +118,10 @@
 		encode zstd gzip
 		file_server
 	}
+}
+
+# www.<domain> only redirects to the primary domain (it gets its own certificate so the redirect works over HTTPS too).
+{$METIS_WWW_DOMAIN:www.localhost} {
+	import security_headers
+	redir https://{$METIS_DOMAIN}{uri} 308
 }
