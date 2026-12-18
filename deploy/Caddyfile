@@ -85,7 +85,8 @@
 	}
 
 	# Everything else on the API: 2 MiB (DEFAULT_MAX_BODY).
-	handle /api /api/* {
+	@api path /api /api/*
+	handle @api {
 		request_body {
 			max_size 2MiB
 		}

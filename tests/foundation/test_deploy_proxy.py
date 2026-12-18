@@ -119,16 +119,23 @@ def test_body_caps_equal_the_apps_caps_and_routes_are_ordered_most_specific_firs
         for m in (
             re.search(r"handle @md_result_upload", CADDY),
             re.search(r"handle @prep_json", CADDY),
-            re.search(r"handle /api /api/\*", CADDY),
+            re.search(r"handle @api \{", CADDY),
             re.search(r"\n\thandle \{", CADDY),
         )
     ]
     assert order == sorted(order)
     assert re.search(r"handle @md_result_upload \{\s*request_body \{\s*max_size 2GiB", CADDY)
     assert re.search(r"handle @prep_json \{\s*request_body \{\s*max_size 22MiB", CADDY)
-    assert re.search(r"handle /api /api/\* \{\s*request_body \{\s*max_size 2MiB", CADDY)
+    assert re.search(r"handle @api \{\s*request_body \{\s*max_size 2MiB", CADDY)
+    assert caddy_paths("api") == {"/api", "/api/*"}
     assert not re.search(r"max_size\s+\d+MB\b", CADDY)  # MB would be decimal megabytes in Caddy; MiB is meant
     assert caddy_paths("prep_json") == {"/api/mdprep", "/api/mdprep/*", "/api/dockprep", "/api/dockprep/*"}
+
+
+def test_every_handle_takes_at_most_one_matcher():
+    """`handle /api /api/* {` is a syntax error in Caddy (handle takes one matcher; Caddy refused to start). Use a named matcher."""
+    bad = [m for m in re.findall(r"^\s*handle\s+([^{\n]+?)\s*\{", CADDY_CODE, re.M) if len(m.split()) > 1]
+    assert bad == []
 
 
 def test_the_upload_matcher_accepts_exactly_what_the_app_streams():
