@@ -16,6 +16,7 @@ let adv = null;
 if ((await getConfig()).md_advanced) {
   adv = initAdvanced($("adv"));
   $("adv-wrap").hidden = false;
+  $("adv-wrap").addEventListener("toggle", () => adv.refresh());  // a viewer made inside a closed section has no size
 }
 // A list of {step, title, items: [[label, value]], level} drawn as boxes (inspection sections and change-log entries).
 function boxes(list, id) {
@@ -59,9 +60,20 @@ $("inspect").addEventListener("click", async () => {
     if (r.ligands.length === 1) $("ligand").value = r.ligands[0];
     $("chains").placeholder = r.chains.join(", ") || "A";
     $("options").disabled = !r.ok;
+    if (adv && r.ok) await showStructure(job);
     say($("inspect-msg"), r.ok ? "Ready to prepare." : `Cannot be prepared: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
   } catch (e) { say($("inspect-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
 });
+
+// The 3D editor draws the structure that was just inspected: a .pdb upload is read locally, anything else comes from the server.
+async function showStructure(job) {
+  try {
+    const f = $("src-up").checked ? $("up").files[0] : null;
+    if (f && /\.pdb$/i.test(f.name) && f.size <= 8 * 1024 ** 2) { adv.setStructure(await f.text()); return; }
+    const s = await authed(() => get(`/mdprep/jobs/${job.id}/structure`));
+    adv.setStructure(s.text);
+  } catch { /* the form still works without the picture; residues can be typed */ }
+}
 
 // ---- 2. prepare -------------------------------------------------------------------------------------------------
 $("md-form").addEventListener("submit", async (ev) => {

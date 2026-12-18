@@ -221,6 +221,32 @@ def post_protocol(jid: str, req: ProtocolReq, user=Depends(current_user)):
         raise _err(e) from None
 
 
+@router.get("/jobs/{jid}/structure")
+def get_structure(jid: str, user=Depends(current_user)):
+    """The structure an inspection read, for the 3D editor: {format, text}. Only inspection jobs, only up to 8 MB."""
+    try:
+        _need_advanced()
+        d = _get_job(user, jid)
+        if store.read_meta(d).get("kind") != "inspect":
+            raise MdprepError("not_found", "Job not found.", 404)
+        for f in sorted(d.iterdir()):
+            if f.is_file() and f.suffix in (".cif", ".pdb") and f.stat().st_size <= 8 * 1024**2:
+                if f.suffix == ".pdb":
+                    return {"format": "pdb", "text": f.read_text(errors="replace")}
+                try:  # the viewer and the build must agree on chain ids and numbers, so always hand out gemmi's PDB form
+                    import gemmi
+
+                    st = gemmi.read_structure(str(f))
+                    while len(st) > 1:
+                        del st[1]
+                    return {"format": "pdb", "text": st.make_pdb_string()}
+                except Exception:  # noqa: BLE001 - an unreadable structure simply has no preview
+                    break
+        raise MdprepError("not_found", "The structure is not available on this server.", 404)
+    except MdprepError as e:
+        raise _err(e) from None
+
+
 @router.get("/jobs/{jid}/recipe")
 def get_recipe(jid: str, user=Depends(current_user)):
     """The choices that built this system, as JSON that can be loaded back into the form."""

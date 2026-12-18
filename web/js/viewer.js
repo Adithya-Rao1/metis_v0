@@ -26,6 +26,7 @@ export class SharedViewer {
     }
     container.dataset.webgl = "on";
     this.v = window.$3Dmol.createViewer(container, { backgroundColor: "#1b2026", antialias: true });
+    for (const c of container.querySelectorAll("canvas[id]")) c.removeAttribute("id");  // 3Dmol names every canvas "undefined": duplicate ids with two viewers
   }
   _done() { this.v.zoomTo(); this.v.render(); this.container.dataset.shown = "1"; }
   showMolblock(molblock, highlight = []) {

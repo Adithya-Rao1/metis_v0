@@ -228,3 +228,6 @@ tr.ood td{background:var(--note-bg)}
 .adv-chk{display:inline-flex;align-items:center;gap:.3rem;margin-right:.6rem}
 #adv h3{margin:.9rem 0 .25rem;font-size:1rem}
 #adv-wrap{margin:.75rem 0}
+.adv-view{position:relative;width:100%;height:22rem;border:1px solid var(--line,#3a424b);border-radius:6px;overflow:hidden}
+.adv-sel{margin:.5rem 0;min-height:2.5rem}
+.adv-3d{margin:.5rem 0 1rem}

@@ -147,3 +147,21 @@ def test_other_users_cannot_edit_or_read(on):
 def test_unprepared_job_cannot_be_edited(on):
     jid, d = store.new_job(str(USER.id), "prepare", {})
     assert _client().post(f"/mdprep/jobs/{jid}/protocol", json={"protocol": {}}).status_code == 409
+
+
+def test_structure_of_an_inspection_job(on):
+    c = _client()
+    jid, d = store.new_job(str(USER.id), "inspect", {})
+    (d / "1ABC.pdb").write_text("ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n")
+    r = c.get(f"/mdprep/jobs/{jid}/structure")
+    assert r.status_code == 200 and r.json()["format"] == "pdb" and "ALA" in r.json()["text"]
+    assert _client(OTHER).get(f"/mdprep/jobs/{jid}/structure").status_code == 404
+    pj, _ = _prepared()
+    assert c.get(f"/mdprep/jobs/{pj}/structure").status_code == 404  # only inspection jobs
+
+
+def test_structure_is_404_when_the_flag_is_off(monkeypatch):
+    monkeypatch.delenv("METIS_ENABLE_MD_ADVANCED", raising=False)
+    jid, d = store.new_job(str(USER.id), "inspect", {})
+    (d / "x.pdb").write_text("ATOM")
+    assert _client().get(f"/mdprep/jobs/{jid}/structure").status_code == 404
