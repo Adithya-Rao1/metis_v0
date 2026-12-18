@@ -7,6 +7,9 @@ from mockapi import MockApi, install
 from test_mdprep_a11y import JOB, MdPrepMock, _inspected, _prepared
 
 
+ADV = "aaaaaaaabbbbbbbbccccccccdddddddd"
+
+
 class AdvMock(MdPrepMock):
     def __init__(self):
         super().__init__()
@@ -18,6 +21,13 @@ class AdvMock(MdPrepMock):
             self.posted.append((req.url.split("/api")[-1], json.loads(req.post_data or "{}")))
             if req.url.endswith("/protocol"):
                 return route.fulfill(status=200, body=json.dumps({"stages": ["em", "eq1", "prod"], "prod_ns": 1}), headers={"content-type": "application/json"})
+        path = req.url.split("?")[0]
+        if path.endswith("/mdprep/advinspect"):
+            return route.fulfill(status=202, body=json.dumps({"id": ADV}), headers={"content-type": "application/json"})
+        if path.endswith(f"/mdprep/jobs/{ADV}"):
+            res = {"ph": 7.0, "titratable": [{"chain": "A", "resnum": 1, "resname": "HIS", "pka": 7.6, "model_pka": 6.5, "state": "HIP", "shifted": True}],
+                   "termini": [{"chain": "A", "n_truncated": True, "c_truncated": False}], "disulfides": []}
+            return route.fulfill(status=200, body=json.dumps({"state": "done", "result": res}), headers={"content-type": "application/json"})
         if req.url.split("?")[0].endswith("/structure"):
             return route.fulfill(status=200, body=json.dumps({"format": "pdb", "text": _pdb3d()}), headers={"content-type": "application/json"})
         if req.url.split("?")[0].endswith(f"/mdprep/jobs/{JOB}/recipe"):
@@ -197,3 +207,15 @@ def test_3d_editor_open_state_has_no_serious_accessibility_violations(make_page)
         pg.check("text=Customise the protocol")
         assert axe_audit(pg) == [], scheme
         assert not audit(pg), scheme
+
+
+def test_pka_values_and_end_facts_appear_in_the_editor(make_page):
+    pg = _page(make_page, True)
+    _with_3d(pg)
+    pg.wait_for_selector("#adv-pka button")
+    assert "A1 HIS 7.6" in pg.inner_text("#adv-pka")
+    pg.click("#adv-pka button")  # selecting from the list opens the residue
+    text = pg.inner_text("#adv-sel")
+    assert "PROPKA pKa 7.60" in text and "the tool uses HIP" in text and "shifted" in text
+    assert "missing residues in the structure, so by default it is capped" in text  # residue 1 is the chain's first
+    assert not pg.errors

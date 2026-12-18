@@ -60,7 +60,7 @@ $("inspect").addEventListener("click", async () => {
     if (r.ligands.length === 1) $("ligand").value = r.ligands[0];
     $("chains").placeholder = r.chains.join(", ") || "A";
     $("options").disabled = !r.ok;
-    if (adv && r.ok) await showStructure(job);
+    if (adv && r.ok) { await showStructure(job); loadPka(); }
     say($("inspect-msg"), r.ok ? "Ready to prepare." : `Cannot be prepared: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
   } catch (e) { say($("inspect-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
 });
@@ -73,6 +73,16 @@ async function showStructure(job) {
     const s = await authed(() => get(`/mdprep/jobs/${job.id}/structure`));
     adv.setStructure(s.text);
   } catch { /* the form still works without the picture; residues can be typed */ }
+}
+
+// PROPKA values for the editor: a job on the server that finishes after the picture is up; the form works without it.
+async function loadPka() {
+  try {
+    const chains = $("chains").value.split(/[\s,]+/).filter(Boolean);
+    const { id } = await authed(async () => post("/mdprep/advinspect", await withStructure({ ph: Number($("ph").value), chains: chains.length ? chains : null })));
+    const j = await pollJob(id, () => {});
+    if (j.state === "done" && j.result) adv.setPka(j.result);
+  } catch { /* no pKa values this time */ }
 }
 
 // ---- 2. prepare -------------------------------------------------------------------------------------------------

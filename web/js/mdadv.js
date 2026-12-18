@@ -55,6 +55,7 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     rowBtn(addLabel, () => { rows.push(add()); render(); }));
 
   // ---- 3D editor: click a residue in the structure to edit it; every choice is drawn back onto the structure ----
+  const pkaList = el("div", { class: "adv-pka", id: "adv-pka", "aria-live": "polite" });
   const view = el("div", { class: "adv-view", id: "adv-view", role: "img", "aria-label": "3D view of the structure being edited" });
   const card = el("div", { class: "adv-sel", id: "adv-sel", "aria-live": "polite" });
   const goto = el("input", { class: "mono", id: "adv-goto", size: 7, placeholder: "A42", "aria-label": "Residue to select, chain then number", autocomplete: "off" });
@@ -63,9 +64,11 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     const a = m && atoms.find((x) => x.chain === m[1] && x.resi === Number(m[2]) && !WATER.has(x.resn));
     if (a) pickResidue({ ...a }); else card.prepend(el("p", { class: "legend", role: "alert", text: "That residue is not in the structure." }));
   } });
-  const viewBox = el("div", { class: "adv-3d", id: "adv-3d", hidden: true }, view, el("div", { class: "inline" }, goto, gotoBtn), card,
+  const viewBox = el("div", { class: "adv-3d", id: "adv-3d", hidden: true }, view, el("div", { class: "inline" }, goto, gotoBtn), card, pkaList,
     el("p", { class: "legend", id: "adv-legend", text: "Click a residue or ion to edit it. Each edit is labelled on the structure. Disulfides are drawn as bars, kept ions as large spheres, kept waters as small spheres." }));
   let gl = null, atoms = [], sel = null, pending = null, has3d = false;
+  let pka = new Map(), endFacts = new Map(), phValue = 7;  // from the server (PROPKA) once its check has finished
+
 
   const resKey = (a) => `${a.chain}${a.resi}`;
   const lookup = (chain, resi) => atoms.find((a) => a.chain === chain && a.resi === resi);
@@ -144,6 +147,8 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     if (!sel) { card.append(el("p", { class: "legend", text: "No residue selected." })); return; }
     const a = sel, key = { chain: a.chain, resnum: a.resi }, name = `${a.chain}${a.resi} ${a.resn}`;
     card.append(el("b", { text: name }));
+    const info = pka.get(`${a.chain}${a.resi}`);
+    if (info) card.append(el("p", { class: "legend", text: `PROPKA pKa ${info.pka.toFixed(2)} (usual ${info.model_pka.toFixed(2)}): at pH ${phValue} the tool uses ${info.state}.${info.shifted ? " This value is shifted from normal." : ""}` }));
     const rows = [];
     const act = (label, fn) => el("button", { class: "btn small", type: "button", text: label, onclick: () => { fn(); render(); } });
     if (a.hetflag && a.resn.length <= 2 && a.elem !== "C") {
@@ -176,6 +181,8 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
       if (ends && (a.resi === ends[0] || a.resi === ends[1])) {
         const end = a.resi === ends[0] ? "n" : "c", t0 = model.termini.find((x) => x.chain === a.chain) || { chain: a.chain, n: "auto", c: "auto" };
         const s = pickList([["auto", "Auto"], ["charged", "Charged"], ["cap", end === "n" ? "Cap (ACE)" : "Cap (NME)"]], t0[end], "Chain end handling");
+        const e = endFacts.get(a.chain), missing = e && (end === "n" ? e.n_truncated : e.c_truncated);
+        if (e) card.append(el("p", { class: "legend", text: `This end is ${missing ? "missing residues in the structure, so by default it is capped" : "a native end, so by default it stays charged"}.` }));
         rows.push(el("span", { text: ` ${end.toUpperCase()}-terminus of chain ${a.chain} ` }), s, act("Set", () => {
           const i = model.termini.findIndex((x) => x.chain === a.chain); const n = { ...t0, [end]: s.value };
           if (i >= 0) model.termini[i] = n; else model.termini.push(n);
@@ -186,6 +193,21 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     if (pending) card.append(el("p", { class: "legend", role: "status", text: "Now click the second cysteine." }));
   }
   const pickList = (opts, value, label) => { const s = el("select", { "aria-label": label }, opts.map((o) => el("option", { value: Array.isArray(o) ? o[0] : o, text: Array.isArray(o) ? o[1] : o }))); s.value = value; return s; };
+
+  function pkaPanel() {
+    pkaList.replaceChildren();
+    const shifted = [...pka.values()].filter((r) => r.shifted);
+    if (!pka.size) return;
+    pkaList.append(el("p", { class: "legend", text: shifted.length ? `Residues whose pKa is shifted from normal (pH ${phValue}). Select one to see what the tool will do:` : "No titratable residue has a notably shifted pKa." }),
+      el("div", { class: "inline" }, shifted.slice(0, 40).map((r) => el("button", { class: "btn small", type: "button", text: `${r.chain}${r.resnum} ${r.resname} ${r.pka.toFixed(1)}`,
+        onclick: () => { const a = atoms.find((x) => x.chain === r.chain && x.resi === r.resnum); if (a) pickResidue({ ...a }); } }))));
+  }
+  function setPka(res) {
+    pka = new Map((res.titratable || []).map((r) => [`${r.chain}${r.resnum}`, r]));
+    endFacts = new Map((res.termini || []).map((t) => [t.chain, t]));
+    phValue = res.ph ?? 7;
+    pkaPanel(); if (sel) selectionCard();
+  }
 
   function parseAtoms() {
     atoms = gl.v.selectedAtoms({}).map((a) => ({ serial: a.serial, chain: a.chain, resi: a.resi, resn: (a.resn || "").trim(), atom: (a.atom || "").trim(), elem: a.elem, hetflag: !!a.hetflag, x: a.x, y: a.y, z: a.z }));
@@ -296,7 +318,7 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
       }))));
   }
 
-  render = function () { renderForm(); if (has3d) { selectionCard(); if (gl && gl.ok) gl.v.resize(); restyle(); } };
+  render = function () { renderForm(); if (has3d) { pkaPanel(); selectionCard(); if (gl && gl.ok) gl.v.resize(); restyle(); } };
 
   function getSpec() {
     const m = model, out = {};
@@ -325,5 +347,5 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
   }
 
   render();
-  return { getSpec, setSpec, setStructure, refresh: () => render() };
+  return { getSpec, setSpec, setStructure, setPka, refresh: () => render() };
 }

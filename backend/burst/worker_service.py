@@ -27,7 +27,7 @@ from starlette.background import BackgroundTask
 from . import signing, tarsafe
 
 log = logging.getLogger("metis.burst.worker")
-OPS = {"mdprep": ("inspect", "prepare", "analyze", "viewer"), "qsar": ("train", "predict")}
+OPS = {"mdprep": ("inspect", "prepare", "analyze", "viewer", "advinspect"), "qsar": ("train", "predict")}
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 ENDPOINT = re.compile(r"^[a-z0-9_]{1,40}$")
 ENSEMBLE_NS = (3, 5, 10, 20)

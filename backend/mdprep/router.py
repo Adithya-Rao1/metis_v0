@@ -221,6 +221,36 @@ def post_protocol(jid: str, req: ProtocolReq, user=Depends(current_user)):
         raise _err(e) from None
 
 
+class AdvInspectReq(StructReq):
+    chains: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9]{1,4}$")]] | None = Field(default=None, max_length=50)
+    ph: float = Field(default=7.0, ge=0, le=14)
+
+
+@router.post("/advinspect", status_code=202)
+async def post_advinspect(req: AdvInspectReq, user=Depends(current_user)):
+    """PROPKA pKa values and chain-end facts for the advanced editor. An ordinary job: poll GET /mdprep/jobs/{id}."""
+    try:
+        _need_advanced()
+        _need(("gemmi", "pdb2pqr"))
+        owner = _owner(user)
+        staged = _validate_input(req)
+        _quota(owner)
+        if not runner.has_room():
+            raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
+        params = {"pdb_id": (req.pdb_id or "").upper(), "strip_glycans": req.strip_glycans, "chains": req.chains, "ph": req.ph}
+        jid, d = store.new_job(owner, "advinspect", params)
+        try:
+            if staged:
+                store.write_input(d, staged[0], staged[1])
+            runner.submit("advinspect", d)
+        except BaseException:
+            _discard(d)
+            raise
+        return {"id": jid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
 @router.get("/jobs/{jid}/structure")
 def get_structure(jid: str, user=Depends(current_user)):
     """The structure an inspection read, for the 3D editor: {format, text}. Only inspection jobs, only up to 8 MB."""

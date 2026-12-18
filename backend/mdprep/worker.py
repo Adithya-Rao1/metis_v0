@@ -117,7 +117,13 @@ def _viewer(d: Path, p: dict) -> dict:
     return export(prep / "run", d / "viewer", int(p.get("max_frames", 25)))
 
 
-OPS = {"inspect": _inspect, "prepare": _prepare, "analyze": _analyze, "viewer": _viewer}
+def _advinspect(d: Path, p: dict) -> dict:
+    from backend.mdprep import advinspect
+
+    return advinspect.run(d, p)
+
+
+OPS = {"inspect": _inspect, "prepare": _prepare, "analyze": _analyze, "viewer": _viewer, "advinspect": _advinspect}
 
 
 def main() -> None:

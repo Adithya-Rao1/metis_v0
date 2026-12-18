@@ -15,6 +15,7 @@ REMOTE_OPS = (
     "prepare",
     "analyze",
     "viewer",
+    "advinspect",
 )  # `inspect` is quick and stays local, so it never boots the worker
 
 

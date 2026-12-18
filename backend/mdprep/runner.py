@@ -30,6 +30,7 @@ _WORKER = str(Path(__file__).with_name("worker.py"))
 TIMEOUTS = {
     "inspect": INSPECT_TIMEOUT_S,
     "prepare": PREP_TIMEOUT_S,
+    "advinspect": 300,  # PROPKA on a whole protein
     "analyze": ANALYSIS_TIMEOUT_S,
     "viewer": ANALYSIS_TIMEOUT_S,
 }
