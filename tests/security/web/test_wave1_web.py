@@ -180,10 +180,10 @@ def test_project_table_shows_2d_thumbs_3d_button_both_ranks_and_conformer_label(
     assert pg.locator("tbody tr img.mol").count() == 4 and pg.locator("tbody tr button:has-text('3D')").count() == 4
     pg.wait_for_function("() => [...document.querySelectorAll('tbody tr img.mol')].every(i => i.complete && i.naturalWidth > 0)")
     pg.click("#rank-save")                                    # ranks exist only after the server has ranked
-    pg.wait_for_function("() => /\\d+ \\(\\d+\\)/.test(document.querySelector('[data-testid=rank]').innerText)")
+    pg.wait_for_function("() => /#\\d+/.test(document.querySelector('[data-testid=rank]').innerText)")
     ranks = pg.eval_on_selector_all("[data-testid=rank]", "els => els.map(e => e.innerText)")
-    assert len(ranks) == 4 and all(re.match(r"\d+ \(\d+\)", r) for r in ranks)          # blended (property-only), both ranks
-    assert "blended" in pg.inner_text("thead") and "property-only" in pg.inner_text("thead")
+    assert len(ranks) == 4 and all(re.match(r"#\d+", r) for r in ranks)
+    assert "Rank" in pg.inner_text("thead") and "Confidence" in pg.inner_text("thead")
     pg.click("tbody tr:first-child button:has-text('3D')")
     pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.includes('computed conformer')")
     assert "computed conformer, not an experimental structure" in pg.inner_text("#viewer-cap")

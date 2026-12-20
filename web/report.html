@@ -10,19 +10,15 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Export and report</h1>
-  <p class="muted">Download this project as CSV, SDF or a PDF report.</p>
   <p class="legend"><a id="back" href="app.html">Back to the project table</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="export-frame" hidden>
   <div class="report">
     <section aria-labelledby="x-h"><h2 id="x-h">Export: <span id="xname"></span></h2>
       <div class="rgrid">
-        <div class="rcard" data-format="csv"><span class="t">CSV</span><span class="n">Table of predictions</span>
-          <span class="legend">One row per compound. Columns per property: value or calibrated probability, interval, coverage, ensemble size N and sample size, with the disclaimer.</span></div>
-        <div class="rcard" data-format="sdf"><span class="t">SDF</span><span class="n">Structures with properties</span>
-          <span class="legend">One record per compound with the same values as SD properties. Coordinates are a computed conformer (method written into each record), not an experimental structure.</span></div>
-        <div class="rcard" data-format="pdf"><span class="t">PDF</span><span class="n">Report</span>
-          <span class="legend">Every compound with its properties, intervals or calibrated probabilities, N and sample size, and the disclaimer.</span></div>
+        <div class="rcard" data-format="csv"><span class="t">CSV</span><span class="n">Table of predictions</span></div>
+        <div class="rcard" data-format="sdf"><span class="t">SDF</span><span class="n">Structures with properties</span></div>
+        <div class="rcard" data-format="pdf"><span class="t">PDF</span><span class="n">Report</span></div>
       </div>
       <p class="mt8"><button class="btn" type="button" data-dl="csv">Download CSV</button>
         <button class="btn" type="button" data-dl="sdf">Download SDF</button>

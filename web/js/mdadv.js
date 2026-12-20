@@ -65,7 +65,7 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     if (a) pickResidue({ ...a }); else card.prepend(el("p", { class: "legend", role: "alert", text: "That residue is not in the structure." }));
   } });
   const viewBox = el("div", { class: "adv-3d", id: "adv-3d", hidden: true }, view, el("div", { class: "inline" }, goto, gotoBtn), card, pkaList,
-    el("p", { class: "legend", id: "adv-legend", text: "Click a residue or ion to edit it. Each edit is labelled on the structure. Disulfides are drawn as bars, kept ions as large spheres, kept waters as small spheres." }));
+    el("p", { class: "legend", id: "adv-legend", text: "Click a residue or ion to edit it." }));
   let gl = null, atoms = [], sel = null, pending = null, has3d = false;
   let pka = new Map(), endFacts = new Map(), phValue = 7;  // from the server (PROPKA) once its check has finished
 
@@ -237,7 +237,6 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
     return el("div", {},
       viewBox,
       el("h3", { text: "Protonation states" }),
-      el("p", { class: "legend", text: "Override the state PROPKA chose for a residue (PDB numbering). Hydrogens are rebuilt from the new state." }),
       list(m.protonation, (r) => [text(r.chain, (v) => (r.chain = v), 3, "A"), num(r.resnum, (v) => (r.resnum = v), { step: 1 }), select(STATES, r.state, (v) => (r.state = v), "Protonation state")],
         () => ({ chain: "A", resnum: 1, state: "HID" }), "Add residue"),
       el("h3", { text: "Disulfide bonds" }),
@@ -251,13 +250,10 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
         c.addEventListener("change", () => { m.ions = IONS.filter((x) => (x === ion ? c.checked : m.ions.includes(x))); });
         return el("label", { class: "adv-chk" }, c, ` ${ion}`);
       })),
-      el("p", { class: "legend", text: "Kept ions are plain charged spheres here; coordination to the protein is not modelled." }),
       el("h3", { text: "Chain ends" }),
-      el("p", { class: "legend", text: "Auto caps ends that are missing in the structure. Charged leaves a native end; Cap adds ACE or NME." }),
       list(m.termini, (r) => [text(r.chain, (v) => (r.chain = v), 3, "A"), el("span", { text: "N" }), select([["auto", "Auto"], ["charged", "Charged"], ["cap", "Cap"]], r.n, (v) => (r.n = v), "N-terminus"),
         el("span", { text: "C" }), select([["auto", "Auto"], ["charged", "Charged"], ["cap", "Cap"]], r.c, (v) => (r.c = v), "C-terminus")], () => ({ chain: "A", n: "auto", c: "auto" }), "Add chain"),
       el("h3", { text: "Point mutations" }),
-      el("p", { class: "legend", text: "The new side chain is modelled, not measured. Up to 5." }),
       list(m.mutations, (r) => [text(r.chain, (v) => (r.chain = v), 3, "A"), num(r.resnum, (v) => (r.resnum = v), { step: 1 }), el("span", { text: "to" }), select(TARGETS, r.to, (v) => (r.to = v), "Mutate to")],
         () => ({ chain: "A", resnum: 1, to: "ALA" }), "Add mutation"));
   }
@@ -301,14 +297,12 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
         field("Energies every (ps)", num(p.output.energy_every_ps, (v) => (p.output.energy_every_ps = v), { min: 0.2, max: 100 })),
         field("Random seed", num(p.seed, (v) => (p.seed = v), { min: 1, max: 2147483647, step: 1 }))),
       el("h3", { text: "Other MDP settings" }),
-      el("p", { class: "legend", text: "One per line. Only a short list of keys is accepted (cutoffs, PME order, LINCS, nstcomm); anything else is refused." }),
       overrides);
   }
 
   let render = function () {};
   function renderForm() {
     host.replaceChildren(
-      el("p", { class: "legend", text: "Optional. Everything left at its default keeps the standard preparation." }),
       el("div", { class: protocolOnly ? "" : "adv-cols" }, protocolOnly ? null : el("div", {}, el("h2", { text: "Structure" }), structure()), el("div", {}, el("h2", { text: "Protocol" }), protocol())),
       protocolOnly ? null : el("div", { class: "inline" }, rowBtn("Save recipe", () => {
         const blob = new Blob([JSON.stringify({ advanced: getSpec() || {} }, null, 1)], { type: "application/json" });

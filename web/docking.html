@@ -9,8 +9,7 @@
 </head>
 <body data-predictions>
 <main>
- <div class="screen-head"><h1>Docking preparation</h1>
-  <p class="muted">Prepares files for Vina or GNINA. It doesn't run docking. Changes are logged with the files, and nothing you upload is stored.</p></div>
+ <div class="screen-head"><h1>Docking preparation</h1></div>
  <div id="page-state"></div>
  <div class="frame" id="dock-frame" hidden>
   <div class="panel">
@@ -18,8 +17,7 @@
       <form id="dock-form" method="post" action="#js-required" novalidate>
         <fieldset class="bare"><legend><b>1. Docking engine</b></legend>
           <label><input type="radio" name="eng" value="vina" checked> AutoDock Vina</label>
-          <label><input type="radio" name="eng" value="gnina"> GNINA</label>
-          <p class="legend" id="eng-note"></p></fieldset>
+          <label><input type="radio" name="eng" value="gnina"> GNINA</label></fieldset>
         <fieldset class="bare mt8"><legend><b>2. Protein</b></legend>
           <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb" checked> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off"></div>
           <div class="inline"><label for="src-up"><input id="src-up" type="radio" name="src" value="upload"> Upload file</label> <label class="sr" for="up">Protein file (.pdb)</label><input id="up" type="file" accept=".pdb,.ent" disabled></div>
@@ -50,7 +48,6 @@
       <div id="result" aria-live="polite"></div>
     </div>
   </div>
-  <div class="foot"><span>Downloads: ligands (PDBQT and SDF), protein (PDBQT and PDB), docking config and box parameters, change log</span></div>
  </div>
 </main>
 <script src="vendor/3Dmol-min.js"></script>

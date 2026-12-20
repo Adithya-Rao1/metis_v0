@@ -161,7 +161,7 @@ async function refreshRun() {
   if (!state.prep) return;
   const s = await authed(() => get(`/mdprep/jobs/${state.prep}/simulation`));
   const running = s.status === "running";
-  $("run-note").textContent = s.enabled ? "Runs the bundle's run.sh with GROMACS on this server, one simulation at a time." : "Running simulations is not enabled on this server. Run the bundle yourself and upload the outputs.";
+  $("run-note").hidden = s.enabled; if (!s.enabled) $("run-note").textContent = "Running simulations is not enabled on this server. Run the bundle yourself and upload the outputs.";
   $("run-start").disabled = !s.enabled || running;
   $("run-stop").disabled = !running;
   const pct = s.total_ns ? Math.min(100, (100 * s.done_ns) / s.total_ns) : 0;

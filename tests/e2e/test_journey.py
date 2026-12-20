@@ -139,14 +139,12 @@ def test_c_ranking_weights_limits_and_min_max(journey):
     lo, hi = card["default_range"]
     assert float(pg.input_value("[data-tmin=synreg]")) == pytest.approx(lo, rel=1e-9)
     assert float(pg.input_value("[data-tmax=synreg]")) == pytest.approx(hi, rel=1e-9)
-    assert pg.get_attribute("#lam", "value") == "25" and pg.inner_text("#lamv") == "0.25"
-    # before saving there is no rank
-    assert all(
-        t.strip() == "-"
-        for t in pg.eval_on_selector_all("[data-testid=rank]", "els=>els.map(e=>e.firstChild.textContent)")
-    )
+    assert pg.get_attribute("#lam", "value") == "25" and pg.inner_text("#lamv") == "25%"
+    # the project is ranked with the defaults on load
+    pg.wait_for_function("() => document.querySelector('[data-testid=rank]').textContent.startsWith('#')")
     # a hard limit that exactly one compound breaks: max = the middle synreg value
     vals = sorted(_first_number(pg.locator("[data-pred=synreg] a").nth(i).inner_text()) for i in range(3))
+    pg.click("summary:has-text('Hard limits')")
     pg.fill("[data-limit-max=synreg]", str(vals[1]))
     pg.fill("[data-weight=syncls]", "3")
     pg.select_option("[data-direction=syncls]", "lower")
@@ -164,9 +162,9 @@ def test_c_ranking_weights_limits_and_min_max(journey):
     assert sent["limits"] == [
         {"endpoint": "synreg", "min": None, "max": vals[1], "use_unfavorable_bound": False}
     ]
-    pg.wait_for_function("() => document.getElementById('rank-msg').textContent.startsWith('Saved')")
+    pg.wait_for_function("() => document.getElementById('rank-msg').textContent.startsWith('Ranked')")
     ranks = pg.eval_on_selector_all("[data-testid=rank]", "els=>els.map(e=>e.firstChild.textContent)")
-    assert all(re.fullmatch(r"\d \(\d\)", r) for r in ranks) and sorted(r[0] for r in ranks) == [
+    assert all(re.fullmatch(r"#\d", r) for r in ranks) and sorted(r[1] for r in ranks) == [
         "1",
         "2",
         "3",
@@ -175,20 +173,20 @@ def test_c_ranking_weights_limits_and_min_max(journey):
     # the failer keeps its numeric rank, shows the word fail and the limit note; and ranks last
     fail_rows = pg.locator("tr.sel-row:has([data-testid=fail])")
     assert fail_rows.count() == 1 and fail_rows.locator("[data-testid=fail]").inner_text() == "fail"
-    assert re.match(r"3 \(\d\)", fail_rows.locator("[data-testid=rank]").inner_text())
+    assert re.match(r"#3", fail_rows.locator("[data-testid=rank]").inner_text())
     assert f"limit: < {vals[1]}" in fail_rows.inner_text()
     # breakdown sums to R
     shares = [
         float(x)
         for x in pg.eval_on_selector_all("#bd-table tbody tr td:last-child", "els=>els.map(e=>e.textContent)")
     ]
-    big_r = float(re.search(r"R = ([\d.]+)", pg.inner_text("#bd-title")).group(1))
-    assert len(shares) == 2 and abs(sum(shares) - big_r) < 0.0035
+    big_r = float(re.search(r"score ([\d.]+)", pg.inner_text("#bd-title")).group(1))
+    assert len(shares) == 2 and abs(sum(shares) - big_r) < 0.011
     # persisted: reload shows the saved config (GET /ranking) and recomputes the ranking
     pg.reload()
     pg.wait_for_function("() => document.querySelector('[data-testid=nfail]')")
     assert pg.input_value("[data-tmin=synreg]") == "-5" and pg.input_value("[data-weight=syncls]") == "3"
-    assert pg.input_value("[data-direction=syncls]") == "lower" and pg.inner_text("#lamv") == "0.50"
+    assert pg.input_value("[data-direction=syncls]") == "lower" and pg.inner_text("#lamv") == "50%"
     assert pg.inner_text("[data-testid=nfail]") == "1 fail a hard limit"
     # a config the API rejects shows its message and is not applied
     pg.fill("[data-weight=syncls]", "0")
@@ -231,7 +229,7 @@ def test_e_exports(journey):
     assert b"$$$$" in got["sdf"] and got["pdf"].startswith(b"%PDF")
     disclaimer = Path(__file__).resolve().parents[2].joinpath("docs/legal/DISCLAIMER.md").read_text()
     assert any(w in got["csv"].decode().lower() for w in re.findall(r"[a-z]{8,}", disclaimer.lower())[:3])
-    assert pg.inner_text("[data-testid=disclaimer]").strip()
+    assert pg.locator("[data-testid=disclaimer]").count() == 0  # the banner was removed; the text lives in the legal pages and the export
 
 
 def test_f_docking_prep_on_1m17_fixture(journey, tmp_path):

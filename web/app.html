@@ -11,7 +11,7 @@
 <main class="wide">
  <section id="projects-view" hidden aria-labelledby="pl-h">
   <div class="screen-head"><h1 id="pl-h">Projects</h1>
-   <p class="muted">Up to 10 compounds per project. Only you can see them.</p></div>
+   <p class="muted">Up to 10 compounds per project.</p></div>
   <div class="frame">
    <form id="new-project" class="toolbar" method="post" action="#js-required" novalidate>
     <label for="np-name">New project name</label>
@@ -24,8 +24,7 @@
  </section>
 
  <section id="project-view" hidden aria-labelledby="pt-h">
-  <div class="screen-head"><h1 id="pt-h">Project: <span id="pname"></span></h1>
-   <p class="muted">One row per compound, with each prediction's interval, ensemble size and sample size.</p></div>
+  <div class="screen-head"><h1 id="pt-h">Project: <span id="pname"></span></h1></div>
   <div class="frame">
    <div class="appbar round-top"><span class="brand">Project</span><span class="sp"></span>
      <a class="btn" id="lnk-add" href="add.html">Add compounds and predict</a>
@@ -38,7 +37,7 @@
     <div class="minw0">
       <div class="tablewrap" tabindex="0" role="region" aria-label="Project table (scrolls horizontally if the window is narrow)">
         <table id="ptable">
-          <caption>Value (interval at stated coverage). Click a value to open its uncertainty panel. Click a column name for its model and data page.</caption>
+          <caption>Predicted values with intervals. Click a value for its uncertainty details.</caption>
           <thead id="thead"></thead><tbody id="tbody"></tbody>
         </table>
       </div>
@@ -51,27 +50,24 @@
       </section>
     </div>
     <aside class="drawer" aria-label="Ranking settings" id="rankpanel">
-      <div><h2>Ranking</h2>
-        <div class="slider"><label for="lam">Uncertainty weight (lambda): <span class="mono" id="lamv">0.25</span></label>
-          <input id="lam" type="range" min="0" max="100" step="1" value="25">
-          <div class="ends"><span>Best properties first</span><span>Least uncertain first</span></div></div>
-        <div class="kv mt6"><span>Hard limits use</span><span>point estimate (or unfavorable bound, per limit)</span></div></div>
-      <div><h2>Weights, direction and target range</h2>
-        <p class="legend">Weight 0 to 10. Target min and max set the scale: the worse end scores 0, the better end 1. Defaults come from the training data.</p>
+      <div><h2>Rank compounds</h2>
+        <p class="legend">Set what matters for this project. Each compound gets one score from its predicted properties.</p>
         <div id="weights" class="rank-rows"></div></div>
-      <div><h2>Hard limits</h2><div id="limits" class="rank-rows"></div>
-        <p class="legend">Compounds that fail a limit stay in the table, marked fail, and rank below the rest.</p></div>
-      <div><button class="btn primary" type="button" id="rank-save">Save and rank</button>
+      <div><h2>Uncertainty</h2>
+        <div class="slider"><label for="lam">How much uncertainty counts: <span class="mono" id="lamv">25%</span></label>
+          <input id="lam" type="range" min="0" max="100" step="1" value="25">
+          <div class="ends"><span>Predicted value only</span><span>Favour confident predictions</span></div></div>
+        <p class="legend" id="lam-help"></p>
+        <p class="legend">Confidence is high when a prediction's interval is narrower than the model's typical interval. For classifiers it is high when the probability is far from 50%.</p></div>
+      <div><details><summary><b>Hard limits</b> (optional)</summary><div id="limits" class="rank-rows"></div>
+        <p class="legend">Compounds that fail a limit stay in the table, marked fail, and rank below the rest.</p></details></div>
+      <div><button class="btn primary" type="button" id="rank-save">Rank compounds</button>
         <p class="legend" id="rank-msg" role="status" aria-live="polite"></p></div>
-      <div><h2>Score breakdown</h2><p class="legend" id="bd-title"></p>
-        <div class="stack" id="stack" role="img" aria-label="Stacked score breakdown by property"></div>
-        <table id="bd-table" class="mt6"><thead><tr><th scope="col">Property</th><th scope="col">d</th><th scope="col">c</th><th scope="col">Share of R</th></tr></thead><tbody></tbody></table>
-        <p class="formula" id="formula-text"></p>
-        <p class="formula" id="formula-num"></p></div>
-      <div class="note-box">Both ranks are shown: blended (property-only). The breakdown for the selected row is a per-property stack that sums to its blended score R. d = desirability from the point estimate over the target range; c = confidence.</div>
+      <div><h2>Why this rank</h2><p class="legend" id="bd-title"></p>
+        <div class="stack" id="stack" role="img" aria-label="Contribution of each property to the score"></div>
+        <table id="bd-table" class="mt6"><thead><tr><th scope="col">Property</th><th scope="col">Value score</th><th scope="col">Confidence</th><th scope="col">Contribution</th></tr></thead><tbody></tbody></table></div>
     </aside>
    </div>
-   <div class="foot"><span>Coverage and sample size are shown beside every value.</span></div>
   </div>
  </section>
  <div id="page-state"></div>

@@ -232,3 +232,20 @@ tr.ood td{background:var(--note-bg)}
 .adv-sel{margin:.5rem 0;min-height:2.5rem}
 .adv-3d{margin:.5rem 0 1rem}
 .adv-pka{margin:.5rem 0}
+
+/* model cards */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start}
+.mcard{border:1px solid var(--line);border-radius:4px;background:var(--panel);display:flex;flex-direction:column;min-width:0}
+.mcard[data-selected="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.mcard-pick{display:flex;gap:10px;align-items:flex-start;padding:12px;cursor:pointer;min-width:0}
+div.mcard-pick{cursor:default}
+.mcard-pick input{margin-top:3px;flex:none}
+.mcard-body{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.mcard-title{font-size:15px;font-weight:600}
+.mcard-blurb{color:var(--fg)} .mcard-use{color:var(--muted);font-size:13px}
+.mcard-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 12px}
+.mcard-metrics{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--panel)}
+.mcard-metrics-body{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mcard-metrics[hidden]{display:none}
+
+[data-testid="rank"] small{display:block;font-size:11px}

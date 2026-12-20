@@ -2,6 +2,7 @@
 import { el, qsId, renderChrome, say, showEmpty, showError, showLoading, stateBox } from "./chrome.js";
 import { authed, describeError, get, post, requireSession } from "./api.js";
 import { openDrawBridge } from "../draw/client.js";
+import { modelCard } from "./modelcards.js";
 
 const $ = (id) => document.getElementById(id);
 const user = await requireSession();
@@ -145,12 +146,7 @@ async function start() {
   } else {
     $("predict-form").hidden = false;
     const props = $("props");
-    for (const m of cards) {
-      props.append(el("label", { for: `ep-${m.endpoint}` },
-        el("input", { id: `ep-${m.endpoint}`, type: "checkbox", "data-endpoint": m.endpoint, checked: true, onchange: () => { fillEns(); renderEta(); } }),
-        el("span", {}, el("a", { href: `model.html?e=${encodeURIComponent(m.endpoint)}`, text: m.endpoint }), ` (${m.kind}${m.units ? ", " + m.units : ""}) `,
-          el("span", { class: "legend", text: `calibrated at N = ${Object.keys(m.coverage_by_n).join(", ")}` }))));
-    }
+    for (const m of cards) props.append(modelCard(m, { select: { checked: true, onchange: () => { fillEns(); renderEta(); } } }));
   }
   const selectedCards = () => cards.filter((m) => $(`ep-${m.endpoint}`)?.checked);
   const cap = TIER_MAX_N[user.tier] ?? 10;
@@ -167,14 +163,14 @@ async function start() {
     const cur = Number(ens.value) || DEFAULT_N, opts = offered();
     const pick = opts.find((o) => o.ok && o.n === cur) || opts.find((o) => o.ok && o.n === DEFAULT_N) || opts.find((o) => o.ok);
     ens.replaceChildren(...opts.map((o) => el("option", { value: o.n, disabled: !o.ok, selected: pick && o.n === pick.n, text: o.ok ? String(o.n) : `${o.n} (${o.why})` })));
-    $("tier-note").textContent = `Your account type is ${user.tier}: ensemble sizes up to N = ${cap}. Only sizes with a published calibration are offered.`;
+    $("tier-note").textContent = `Up to N = ${cap} on your account.`;
   }
   ens.addEventListener("change", () => renderEta());
   function renderEta() {
     const sel = selectedCards(), n = Number(ens.value), nc = Math.max(existing, 1);
     if (!sel.length || !n) { $("eta").textContent = ""; $("predict-submit").disabled = true; return; }
     const secs = sel.reduce((a, m) => a + (m.runtime_by_n_seconds[String(n)] || 0), 0) * nc;
-    $("eta").textContent = `Estimated time: about ${secs < 10 ? secs.toFixed(1) : Math.round(secs)} s for ${nc} compound${nc === 1 ? "" : "s"} at N = ${n}, from the model cards (runtime per compound). The server confirms its own estimate when you start. More members give steadier uncertainty and take longer.`;
+    $("eta").textContent = `About ${secs < 10 ? secs.toFixed(1) : Math.round(secs)} s for ${nc} compound${nc === 1 ? "" : "s"}.`;
     $("predict-submit").disabled = existing === 0;
   }
   if (cards.length) { fillEns(); renderEta(); }

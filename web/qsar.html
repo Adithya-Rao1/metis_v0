@@ -9,8 +9,7 @@
 </head>
 <body data-predictions>
 <main>
- <div class="screen-head"><h1>QSAR: fit a model to your own activity data</h1>
-  <p class="muted">Upload a CSV of structures and measured values. The model is fitted here and checked on a held-out test set against a simple baseline. Your file stays in your browser until you press Create job.</p></div>
+ <div class="screen-head"><h1>QSAR: fit a model to your own activity data</h1></div>
  <div id="page-state"></div>
  <div class="frame" id="qsar-frame" hidden>
   <div class="panel">
@@ -60,7 +59,7 @@
   <div class="panel one" id="predict-panel" hidden>
    <div>
     <h2 id="predict-h">Predict new compounds</h2>
-    <p class="legend" id="predict-note">Up to <span id="lim-smiles"></span> SMILES, one per line. Each result has an interval and a similarity check.</p>
+    <p class="legend" id="predict-note">Up to <span id="lim-smiles"></span> SMILES, one per line.</p>
     <form id="predict-form" method="post" action="#js-required" novalidate aria-labelledby="predict-h">
      <div class="field"><label for="smiles-in">SMILES, one per line</label><textarea id="smiles-in" name="smiles" spellcheck="false" autocomplete="off" aria-describedby="predict-note"></textarea></div>
      <p><button class="btn primary" type="submit" id="predict-btn">Predict</button></p>

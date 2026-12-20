@@ -1,6 +1,7 @@
 // Model and data page, from GET /models (public). Nothing is invented: if no model is published the page says so.
 import { creditLines, el, qs, renderChrome, showEmpty, showError, showLoading } from "./chrome.js";
 import { get } from "./api.js";
+import { coverageRows, flatten, fmt, modelCard, tbl } from "./modelcards.js";
 
 const $ = (id) => document.getElementById(id);
 let user = null;
@@ -20,44 +21,28 @@ async function load() {
     return;
   }
   const want = qs("e");
-  const m = models.find((x) => x.endpoint === want) || models[0];
+  const m = want ? models.find((x) => x.endpoint === want) : null;
+  if (!m) return list(models);
   document.title = `${m.endpoint} model | Metis`;
   $("h").textContent = `Model and data page (${m.endpoint})`;
   document.querySelector(".crumb").textContent = `Models / ${m.endpoint}`;
-  $("picker").replaceChildren(...models.map((x) =>
-    el("a", { class: "chip", href: `model.html?e=${encodeURIComponent(x.endpoint)}`, ...(x.endpoint === m.endpoint ? { "aria-current": "page" } : {}), text: x.endpoint })));
+  $("picker").replaceChildren(el("a", { class: "chip", href: "model.html", text: "All models" }),
+    ...models.map((x) => el("a", { class: "chip", href: `model.html?e=${encodeURIComponent(x.endpoint)}`, ...(x.endpoint === m.endpoint ? { "aria-current": "page" } : {}), text: x.endpoint })));
   render(m);
 }
 
-const fmt = (v) => (typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toPrecision(4)) : typeof v === "boolean" ? (v ? "yes" : "no") : v == null ? "n/a" : String(v));
+// All models as cards: what each predicts, what it is for, and its metrics on demand.
+function list(models) {
+  document.title = "Models | Metis";
+  $("h").textContent = "Models";
+  $("picker").replaceChildren();
+  rep.replaceChildren(el("div", { class: "mgrid", id: "model-cards" }, models.map((x) =>
+    modelCard(x, { actions: el("a", { class: "btn small primary", href: "app.html", text: "Use in a project" }) }))));
+}
+
 const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.href : null; } catch (e) { return null; } };
 
-const isRecord = (v) => v && typeof v === "object" && !Array.isArray(v);
-// An array of objects (reliability bins, coverage by similarity bin) becomes a small table: one row per element, one column per key.
-// Cells are text only (textContent), so nothing from the card can become markup.
-function miniTable(path, rows) {
-  const keys = [...new Set(rows.flatMap((r) => (isRecord(r) ? Object.keys(r) : [])))];
-  return el("table", { class: "subtable" }, el("caption", { class: "legend", text: `${path.replace(/_/g, " ")} (${rows.length} rows)` }),
-    el("thead", {}, el("tr", {}, keys.map((k) => el("th", { scope: "col", text: k.replace(/_/g, " ") })))),
-    el("tbody", {}, rows.map((r) => el("tr", {}, keys.map((k) => el("td", { class: "mono", text: r[k] != null && typeof r[k] === "object" ? JSON.stringify(r[k]) : fmt(r[k]) }))))));
-}
-// Flatten nested JSON (benchmark metrics) into [path, value] rows, preserving every key. Value is text, or a table node for arrays of objects.
-function flatten(obj, prefix = "") {
-  const out = [];
-  for (const [k, v] of Object.entries(obj)) {
-    const path = prefix ? `${prefix}.${k}` : k;
-    if (isRecord(v)) out.push(...flatten(v, path));
-    else if (Array.isArray(v) && v.length && v.every(isRecord)) out.push([path, miniTable(path, v)]);
-    else out.push([path, Array.isArray(v) ? v.map((x) => (isRecord(x) ? JSON.stringify(x) : fmt(x))).join(", ") : fmt(v)]);
-  }
-  return out;
-}
-const tbl = (cap, heads, rows, id) => el("div", { class: "tablewrap" }, el("table", { id }, el("caption", { text: cap }),
-  el("thead", {}, el("tr", {}, heads.map((x) => el("th", { scope: "col", text: x })))),
-  el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => (c && c.nodeType ? el("td", {}, c) : el("td", { class: "mono", text: String(c) }))))))));
-
 function render(m) {
-  const ns = Object.keys(m.coverage_by_n).sort((a, b) => Number(a) - Number(b));
   const keys = [...new Set(m.datasets.flatMap((d) => Object.keys(d)))].filter((k) => k !== "attribution"); // the credit line is shown below the table, not as a column
   const credits = creditLines([m]);
   rep.replaceChildren(
@@ -77,7 +62,7 @@ function render(m) {
     flatten(m.benchmark).length ? tbl(`Held-out ${m.split_type} split. Every metric the publisher recorded is listed; if the model does not beat its baseline, this table shows that.`, ["Metric", "Value"], flatten(m.benchmark), "benchmark-table") : el("p", { class: "legend", text: "No benchmark metrics were recorded for this model." }),
     el("h2", { id: "coverage", text: "Coverage and runtime at each ensemble size" }),
     tbl("Empirical interval coverage on held-out data, median calibration width where applicable, and time per compound at each N offered.", ["Ensemble size N", "Held-out coverage", "Median calibration width", "Runtime (s)"],
-      ns.map((n) => [n, fmt(m.coverage_by_n[n]), m.median_calibration_width_by_n?.[n] != null ? fmt(m.median_calibration_width_by_n[n]) : "n/a", m.runtime_by_n_seconds[n] != null ? fmt(m.runtime_by_n_seconds[n]) : "n/a"]), "coverage-table"),
+      coverageRows(m), "coverage-table"),
     el("div", { class: "note-box", id: "limitations" }, el("b", { text: "Known limitations" }), el("br"), m.limitations),
     el("p", { class: "legend", "data-testid": "weights-hash", text: `Model weights sha256: ${m.weights_sha256}` }));
 }

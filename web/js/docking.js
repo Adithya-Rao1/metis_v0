@@ -10,10 +10,7 @@ renderChrome({ current: "docking.html", crumb: "Docking prep", user });
 $("dock-frame").hidden = false;
 const viewer = new SharedViewer($("viewer"));
 
-const NOTES = { vina: "AutoDock Vina: protein and ligands as PDBQT; box parameters as a Vina config.", gnina: "GNINA: protein as PDBQT or PDB, ligands as SDF; box parameters as a GNINA config." };
 const eng = () => document.querySelector('input[name="eng"]:checked').value;
-const setNote = () => ($("eng-note").textContent = NOTES[eng()]);
-document.querySelectorAll('input[name="eng"]').forEach((r) => r.addEventListener("change", setNote)); setNote();
 const src = () => document.querySelector('input[name="src"]:checked').value;
 document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => { $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb"; }));
 if (qs("pdb")) $("pdbid").value = qs("pdb").slice(0, 8);
@@ -182,7 +179,7 @@ function render() {
       ),
     el("div", { class: "kv mt8" }, el("span", { text: "Box center (A)" }), el("span", { class: "mono", id: "bc", text: site.center.join(", ") }),
       el("span", { text: "Box size (A)" }), el("span", { class: "mono", id: "bs", text: site.size.join(", ") })),
-    el("p", { class: "legend", text: "Site confidence is not scored; where several methods ran, agreement between them is in the report file." }));
+  );
   }
   for (const n of sites.notes || []) out.push(el("p", { class: "note-box", text: String(n) }));
   out.push(el("div", { class: "note-box mt8" }, el("b", { text: "Change log" }), " (downloaded with the files): ",

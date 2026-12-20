@@ -10,7 +10,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Add compounds and predict</h1>
-  <p class="muted" data-testid="cap-note">Up to 10 compounds per project. Problems are reported per record.</p>
+  <p class="muted" data-testid="cap-note">Up to 10 compounds per project.</p>
   <p class="legend"><a id="back" href="app.html">Back to the project</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="add-frame" hidden>
@@ -36,20 +36,17 @@
         <p class="legend" id="file-note" role="status"></p>
       </section>
       <section id="p-draw" role="tabpanel" aria-labelledby="t-draw" hidden>
-        <p class="legend">Draw with Ketcher. Nothing leaves your browser until you press Add.</p>
         <iframe id="ketcher" class="ketcher-frame" title="Structure editor (Ketcher)" sandbox="allow-scripts" data-src="draw/frame.html"></iframe>
         <p class="legend" id="draw-note" role="status"></p>
       </section>
     </div>
     <div>
       <div class="parsed" id="check" aria-live="polite"><b>Check (live)</b></div>
-      <p class="legend">Quick format check only. The server does the full parse.</p>
       <p class="mt12"><button class="btn primary" id="add-submit" type="button">Add to project</button></p>
       <p id="add-msg" class="legend" role="status" aria-live="polite"></p>
       <div id="add-problems" class="parsed"></div>
     </div>
   </div>
-  <div class="foot"><span data-testid="consent-line">Your structures are private. In this preview nothing you enter is shared or used to train any model.</span></div>
  </div>
 
  <div class="frame mt16" id="predict" hidden>
@@ -57,8 +54,8 @@
    <h2>Predict</h2>
    <div id="models-state"></div>
    <div id="predict-form" hidden>
-    <div class="checks"><b>Properties to predict</b><div id="props" class="checks"></div></div>
-    <div class="checks mt12"><b>Ensemble size N</b>
+    <div class="checks"><b>Choose properties</b><div id="props" class="mgrid"></div></div>
+    <div class="checks mt12"><b>Ensemble size</b>
       <label for="ens">Members per estimate <select id="ens"></select></label>
       <span class="legend" id="tier-note" data-testid="tier-note"></span>
       <span class="legend" id="eta" data-testid="eta"></span></div>

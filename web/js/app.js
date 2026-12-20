@@ -119,8 +119,12 @@ async function projectTable(projectId) {
   const defRange = (e) => cards[e]?.default_range ?? null;
 
   const lam = $("lam");
-  lam.value = String(Math.round(cfg.lam * 100)); $("lamv").textContent = cfg.lam.toFixed(2);
-  lam.addEventListener("input", () => { cfg.lam = Number(lam.value) / 100; $("lamv").textContent = cfg.lam.toFixed(2); dirty(); });
+  const lamText = () => {
+    $("lamv").textContent = `${Math.round(cfg.lam * 100)}%`;
+    $("lam-help").textContent = cfg.lam === 0 ? "Compounds are ranked by predicted value alone." : `Compounds with wide intervals are pushed down. ${Math.round(cfg.lam * 100)}% of each score comes from how confident the predictions are.`;
+  };
+  lam.value = String(Math.round(cfg.lam * 100)); lamText();
+  lam.addEventListener("input", () => { cfg.lam = Number(lam.value) / 100; lamText(); dirty(); });
 
   const wbox = $("weights"), lbox = $("limits");
   for (const e of eps) {
@@ -128,16 +132,16 @@ async function projectTable(projectId) {
     const bind = (id, key, conv) => (ev) => { r[key] = conv(ev.target); dirty(); };
     wbox.append(el("fieldset", { class: "bare rank-row", "data-endpoint": e },
       el("legend", {}, el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), unit ? el("span", { class: "legend", text: ` (${unit})` }) : null),
-      el("label", { for: `w-${e}`, text: "Weight" }),
+      el("label", { for: `w-${e}`, text: "Importance (0 to 10)" }),
       el("input", { id: `w-${e}`, class: "num", type: "number", min: 0, max: 10, step: 1, value: r.weight, "data-weight": e, oninput: bind("", "weight", (t) => Math.min(10, Math.max(0, Number(t.value) || 0))) }),
       el("label", { for: `dir-${e}`, text: "Better when" }),
       el("select", { id: `dir-${e}`, "data-direction": e, onchange: (ev) => { r.higher = ev.target.value === "higher"; dirty(); } },
         el("option", { value: "higher", text: "higher", selected: r.higher }), el("option", { value: "lower", text: "lower", selected: !r.higher })),
-      el("label", { for: `tmin-${e}`, text: "Target min" }),
+      el("label", { for: `tmin-${e}`, text: "Scoring range from" }),
       el("input", { id: `tmin-${e}`, class: "num", type: "number", step: "any", "data-tmin": e, value: r.tmin ?? (dr ? dr[0] : ""), oninput: dirty }),
-      el("label", { for: `tmax-${e}`, text: "Target max" }),
+      el("label", { for: `tmax-${e}`, text: "to" }),
       el("input", { id: `tmax-${e}`, class: "num", type: "number", step: "any", "data-tmax": e, value: r.tmax ?? (dr ? dr[1] : ""), oninput: dirty }),
-      el("span", { class: "legend rank-default", text: dr ? `model default: ${dr[0]} to ${dr[1]}` : "no model card: enter both values" }),
+      el("span", { class: "legend rank-default", text: dr ? `default ${dr[0]} to ${dr[1]}` : "enter both values" }),
       dr ? el("button", { class: "btn small", type: "button", text: "Reset range", "aria-label": `Reset target range for ${e} to the model default`,
         onclick: () => { $(`tmin-${e}`).value = dr[0]; $(`tmax-${e}`).value = dr[1]; dirty(); } }) : null));
     lbox.append(el("fieldset", { class: "bare rank-row", "data-endpoint": e },
@@ -149,7 +153,7 @@ async function projectTable(projectId) {
       el("label", { class: "legend span-all" }, el("input", { type: "checkbox", checked: r.unfav, "data-unfav": e, onchange: (ev) => { r.unfav = ev.target.checked; dirty(); } }),
         " use unfavorable interval bound (regression only)")));
   }
-  if (!eps.length) { $("rank-save").disabled = true; say($("rank-msg"), "Ranking needs predictions.", "ok"); }
+  if (!eps.length) { $("rank-save").disabled = true; say($("rank-msg"), "Run predictions first.", "ok"); }
 
   // An untouched or default range is sent as null/null so the model's current default applies (decision 0002).
   function readRange(e) {
@@ -171,7 +175,7 @@ async function projectTable(projectId) {
     return { weights, limits, lam: cfg.lam };
   }
 
-  function dirty() { say($("rank-msg"), "Changed. Press Save and rank to apply.", "ok"); }
+  function dirty() { say($("rank-msg"), "Changed. Press Rank compounds to apply.", "ok"); }
 
   async function rank() {
     const msg = $("rank-msg");
@@ -181,8 +185,7 @@ async function projectTable(projectId) {
       const res = await authed(() => put(`/projects/${projectId}/ranking`, buildConfig()));
       ranking = Object.fromEntries(res.ranking.map((x) => [x.compound_id, x]));
       stale = !!res.stale_model_version;
-      say(msg, "Saved. Ranking computed from the latest predictions.", "ok");
-      $("formula-text").textContent = res.formula;
+      say(msg, "Ranked from the latest predictions.", "ok");
     } catch (e) {
       const d = describeError(e);
       say(msg, d.message, "error");
@@ -194,12 +197,13 @@ async function projectTable(projectId) {
   // ---- table ----
   const thead = $("thead");
   thead.append(el("tr", {},
-    el("th", { scope: "col" }, "Rank", el("small", { text: "blended (property-only)" })),
+    el("th", { scope: "col", text: "Rank" }), el("th", { scope: "col", text: "Confidence" }),
     el("th", { scope: "col", text: "Structure" }),
     eps.map((e) => el("th", { scope: "col" }, el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), el("small", { text: cards[e]?.units || "" }))),
     el("th", { scope: "col" }, "Measured", el("small", { text: "your assay values" }))));
 
   showCredits($("data-credit"), eps.map((e) => cards[e]));
+  const confLabel = (x) => `${x >= 0.66 ? "High" : x >= 0.33 ? "Medium" : "Low"} (${x.toFixed(2)})`;
   const name = (c) => c.label || `Compound ${compounds.indexOf(c) + 1}`;
 
   async function showCompound(id, with3d) {
@@ -232,9 +236,11 @@ async function projectTable(projectId) {
         onclick: (ev) => { if (!ev.target.closest("a,button,input,select")) showCompound(c.id, false); },
         onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === tr) { ev.preventDefault(); showCompound(c.id, false); } } });
       tr.append(el("td", { class: "nowrap", "data-testid": "rank" },
-        r ? `${r.blended_rank} (${r.property_rank})` : "-",
+        r ? `#${r.blended_rank}` : "-",
+        r && r.property_rank !== r.blended_rank ? el("small", { class: "legend", text: `by value alone #${r.property_rank}` }) : null,
         r && !r.passes_limits ? el("span", { class: "limit-note", "data-testid": "fail", text: "fail" }) : null,
         r && !r.passes_limits ? r.limit_failures.map((f) => el("span", { class: "limit-note", text: f.note })) : null));
+      tr.append(el("td", { class: "nowrap", "data-testid": "confidence" }, r ? confLabel(r.confidence_score) : "-"));
       tr.append(el("td", {}, el("div", { class: "molcell nowrap-row" },
         el("img", { class: "mol", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }),
         el("div", { class: "stackcol" },
@@ -296,7 +302,7 @@ async function projectTable(projectId) {
 
   function chips(nfail = 0) {
     const nodes = [el("span", { class: "chip", text: `${compounds.length} of 10 compounds` })];
-    if (ranking) nodes.push(el("span", { class: "chip", text: `Uncertainty weight: ${cfg.lam.toFixed(2)}` }));
+    if (ranking) nodes.push(el("span", { class: "chip", text: `Uncertainty counts ${Math.round(cfg.lam * 100)}%` }));
     const ns = [...new Set(compounds.flatMap((c) => c.predictions.map((x) => x.prediction.ensemble_n)))].sort((a, b) => a - b);
     if (ns.length) nodes.push(el("span", { class: "chip", text: `Ensemble N = ${ns.join(", ")}` }));
     if (ranking) nodes.push(el("span", { class: "chip", "data-testid": "nfail", text: `${nfail} fail a hard limit` }));
@@ -309,21 +315,19 @@ async function projectTable(projectId) {
     const c = compounds.find((x) => x.id === selected);
     const tb = document.querySelector("#bd-table tbody");
     if (!r) {
-      $("bd-title").textContent = "Save a ranking to see the score breakdown.";
-      $("stack").replaceChildren(); tb.replaceChildren(); $("formula-num").textContent = "";
+      $("bd-title").textContent = "Rank the compounds to see why each one lands where it does.";
+      $("stack").replaceChildren(); tb.replaceChildren();
       return;
     }
-    $("bd-title").textContent = `${name(c)}: blended score R = ${r.blended_score.toFixed(3)} (property-only S = ${r.property_score.toFixed(3)}, confidence C = ${r.confidence_score.toFixed(3)})`;
+    $("bd-title").textContent = `${name(c)}: score ${r.blended_score.toFixed(2)} (property value ${r.property_score.toFixed(2)}, confidence ${r.confidence_score.toFixed(2)})`;
     const parts = r.breakdown.map((b) => ({ ...b, share: b.blended_property_part + b.blended_confidence_part }));
     $("stack").replaceChildren(...parts.map((p, i) => el("i", { class: `seg-${i}`, pct: (p.share * 100).toFixed(2), title: `${p.endpoint}: ${p.share.toFixed(3)}` })));
     tb.replaceChildren(...parts.map((p, i) => el("tr", {},
       el("td", {}, el("span", { class: `swatch seg-${i}` }), p.endpoint),
-      el("td", { class: "mono", text: p.desirability.toFixed(3) }), el("td", { class: "mono", text: p.confidence.toFixed(3) }), el("td", { class: "mono", text: p.share.toFixed(3) }))));
-    $("formula-num").textContent = `R = (1 - ${cfg.lam.toFixed(2)}) x ${r.property_score.toFixed(3)} + ${cfg.lam.toFixed(2)} x ${r.confidence_score.toFixed(3)} = ${r.blended_score.toFixed(3)}`;
+      el("td", { class: "mono", text: p.desirability.toFixed(2) }), el("td", { class: "mono", text: confLabel(p.confidence) }), el("td", { class: "mono", text: p.share.toFixed(2) }))));
   }
 
-  $("formula-text").textContent = "R_j = (1 - lam) S_j + lam C_j";
   renderRows();
   await showCompound(selected, false);
-  if (saved.persisted && eps.length) await rank();
+  if (eps.length) await rank();
 }

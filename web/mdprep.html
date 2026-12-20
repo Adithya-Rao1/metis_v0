@@ -9,8 +9,7 @@
 </head>
 <body data-predictions>
 <main>
- <div class="screen-head"><h1>Molecular dynamics: prepare, run, analyse</h1>
-  <p class="muted">Builds GROMACS inputs for a protein-ligand system and logs every choice. Run the simulation here or on your own machine, then upload the outputs for a report and 3D trajectory. Jobs are kept 14 days.</p></div>
+ <div class="screen-head"><h1>Molecular dynamics: prepare, run, analyse</h1></div>
  <div id="page-state"></div>
  <div class="frame" id="md-frame" hidden>
   <div class="panel">
@@ -23,8 +22,7 @@
           <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p></fieldset>
         <fieldset class="bare mt8" id="options" disabled><legend><b>2. System</b></legend>
           <div class="inline"><label for="ligand">Ligand to simulate</label> <select id="ligand"><option value="">None</option></select></div>
-          <div class="inline"><label for="smiles">Ligand SMILES (required when a ligand is selected)</label> <input id="smiles" class="mono" size="26" autocomplete="off" aria-describedby="smiles-help">
-          <span class="legend" id="smiles-help">This server does not look ligands up online, so without it the job fails.</span></div>
+          <div class="inline"><label for="smiles">Ligand SMILES (required when a ligand is selected)</label> <input id="smiles" class="mono" size="26" autocomplete="off"></div>
           <div class="inline"><label for="chains">Chains to keep (blank: all)</label> <input id="chains" class="mono" size="6" placeholder="A"></div>
           <div class="inline"><label for="ph">pH</label> <input id="ph" class="num mono" type="number" step="0.1" min="0" max="14" value="7.0">
             <label for="buffer">Water buffer (A)</label> <input id="buffer" class="num mono" type="number" step="1" min="8" max="30" value="12"></div>
@@ -44,7 +42,7 @@
   <div class="panel" id="run-panel" hidden>
     <div>
       <h2>3. Simulation</h2>
-      <p class="legend" id="run-note"></p>
+      <p class="legend" id="run-note" hidden></p>
       <div class="toolbar flush"><button class="btn primary" type="button" id="run-start" disabled>Run on this server</button>
         <button class="btn" type="button" id="run-stop" disabled>Stop</button></div>
       <p class="mt8"><progress id="run-bar" max="100" value="0" aria-label="Simulation progress"></progress> <span class="mono" id="run-text"></span></p>
@@ -52,7 +50,6 @@
     </div>
     <div>
       <h2>Or upload the outputs of your own run</h2>
-      <p class="legend">Run the bundle's run.sh, then upload the three files it writes.</p>
       <div class="inline"><label for="f-xtc" class="mono">prod.xtc</label> <input id="f-xtc" type="file" accept=".xtc" data-name="prod.xtc"></div>
       <div class="inline"><label for="f-tpr" class="mono">prod.tpr</label> <input id="f-tpr" type="file" accept=".tpr" data-name="prod.tpr"></div>
       <div class="inline"><label for="f-gro" class="mono">em.gro</label> <input id="f-gro" type="file" accept=".gro" data-name="em.gro"></div>
@@ -64,14 +61,12 @@
   <div class="panel" id="results-panel" hidden>
     <div>
       <h2>4. Results report</h2>
-      <p class="legend">Does the ligand stay put, which contacts last, is the protein stable. From a single run.</p>
       <p><button class="btn primary" type="button" id="make-report" disabled>Make report</button> <button class="btn" type="button" id="dl-report" hidden>Download report (zip)</button></p>
       <p class="legend" id="report-msg" role="status" aria-live="polite"></p>
       <div id="report-out"></div>
     </div>
     <div>
       <h2>5. 3D trajectory</h2>
-      <p class="legend">Protein and ligand without water. Frame 0 is the starting pose.</p>
       <p><button class="btn primary" type="button" id="make-viewer" disabled>Prepare 3D view</button></p>
       <p class="legend" id="viewer-msg" role="status" aria-live="polite"></p>
       <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D view of the simulated protein and ligand"></div>
@@ -80,7 +75,6 @@
         <label class="sr" for="frame">Frame</label><input id="frame" type="range" min="0" max="0" value="0" disabled> <span class="mono" id="frame-t"></span></div>
     </div>
   </div>
-  <div class="foot"><span>Downloads: GROMACS bundle (topology, coordinates, .mdp files, index groups, run.sh, change log), results report (markdown, JSON, figures)</span></div>
  </div>
 </main>
 <script src="vendor/3Dmol-min.js"></script>
