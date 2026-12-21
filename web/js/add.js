@@ -7,8 +7,8 @@ import { modelCard } from "./modelcards.js";
 const $ = (id) => document.getElementById(id);
 const user = await requireSession();
 renderChrome({ current: "app.html", crumb: "Projects / Add compounds", user });
-// Mirrors backend/schemas/contracts.py (frozen): ensemble sizes, tier caps, 10-compound cap.
-const ENSEMBLE_SIZES = [3, 5, 10, 20], TIER_MAX_N = { free: 10, edu: 20, paid: 20 }, MAX_COMPOUNDS = 10, DEFAULT_N = 5;
+// Mirrors backend/schemas/contracts.py (frozen): ensemble sizes, tier caps, compound cap.
+const ENSEMBLE_SIZES = [3, 5, 10, 20], TIER_MAX_N = { free: 10, edu: 20, paid: 20 }, MAX_COMPOUNDS = 500, DEFAULT_N = 5;
 const pid = qsId("p");
 const page = $("page-state");
 

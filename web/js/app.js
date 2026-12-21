@@ -2,6 +2,7 @@
 import { el, qsId, renderChrome, showCredits, showEmpty, showError, showLoading, stateBox, say, confirmDialog, askName, fmtDate } from "./chrome.js";
 import { authed, del, depictionUrl, describeError, get, patch, post, put, requireSession } from "./api.js";
 import { SharedViewer } from "./viewer.js";
+import { describeEndpoint } from "./endpoints.js";
 import { cellText, limitText, num } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ async function projectsList() {
     host.replaceChildren(el("ul", { class: "plain-list", "data-testid": "project-list" }, data.projects.map((p) =>
       el("li", { class: "inline", "data-project": p.id },
         el("a", { href: `app.html?p=${p.id}`, class: "proj-link", text: p.name }),
-        el("span", { class: "chip", text: `${p.compound_count} of 10 compounds` }),
+        el("span", { class: "chip", text: `${p.compound_count} of ${p.max_compounds || 500} compounds` }),
         el("span", { class: "legend", text: `created ${fmtDate(p.created_at)}` }),
         el("button", { class: "btn small", type: "button", "aria-label": `Rename project ${p.name}`, text: "Rename", onclick: async () => {
           const name = await askName({ title: "Rename project", label: "Project name", value: p.name, okLabel: "Rename" });
@@ -65,6 +66,7 @@ async function projectTable(projectId) {
   document.title = `${project.name} | Metis`;
   $("lnk-add").href = `add.html?p=${projectId}`;
   $("lnk-export").href = `report.html?p=${projectId}`;
+  $("lnk-pareto").href = `pareto.html?p=${projectId}`;
   $("st-add").href = `add.html?p=${projectId}`; $("st-pred").href = `add.html?p=${projectId}#predict`; $("st-export").href = `report.html?p=${projectId}`;
   document.querySelector(".crumb").textContent = `Projects / ${project.name}`;
   $("rename-project").addEventListener("click", async () => {
@@ -91,7 +93,7 @@ async function projectTable(projectId) {
   if (!compounds.length) {
     showEmpty(stateHost, "This project has no compounds yet.");
     stateHost.append(el("p", {}, el("a", { class: "btn primary", href: `add.html?p=${projectId}`, text: "Add compounds" })));
-    $("chips").replaceChildren(el("span", { class: "chip", text: "0 of 10 compounds" }));
+    $("chips").replaceChildren(el("span", { class: "chip", text: `0 of ${project.max_compounds || 500} compounds` }));
     return;
   }
   $("ptable-row").hidden = false;
@@ -117,7 +119,7 @@ async function projectTable(projectId) {
       tmin: w?.target_min ?? null, tmax: w?.target_max ?? null, excl: !!l };
   }
   if (saveCfg) cfg.lam = saveCfg.lam;
-  const label = (e) => e;
+  const label = (e) => describeEndpoint(cards[e] || { endpoint: e }).title;
   const defRange = (e) => cards[e]?.default_range ?? null;
 
   const lam = $("lam");
@@ -325,7 +327,7 @@ async function projectTable(projectId) {
   }
 
   function chips(nfail = 0) {
-    const nodes = [el("span", { class: "chip", text: `${compounds.length} of 10 compounds` })];
+    const nodes = [el("span", { class: "chip", text: `${compounds.length} of ${project.max_compounds || 500} compounds` })];
     const ns = [...new Set(compounds.flatMap((c) => c.predictions.map((x) => x.prediction.ensemble_n)))].sort((a, b) => a - b);
     if (ns.length) nodes.push(el("span", { class: "chip", text: `Ensemble N = ${ns.join(", ")}` }));
     if (ranking) nodes.push(el("span", { class: "chip", "data-testid": "nfail", text: `${nfail} excluded` }));

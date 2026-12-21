@@ -2,6 +2,7 @@
 import { el, qs, qsId, renderChrome, showCredits, showError, showLoading, stateBox } from "./chrome.js";
 import { authed, depictionUrl, describeError, get, post, requireSession, smilesPicture } from "./api.js";
 import { SharedViewer } from "./viewer.js";
+import { describeEndpoint } from "./endpoints.js";
 import { fmtInt, fmtVal } from "./format.js";
 import { mountNotes } from "./notes.js";
 
@@ -36,7 +37,7 @@ async function load() {
   mountNotes($("notes"), pid);
   const p = detail.prediction;
   const cname = comp.label || `Compound ${project.compounds.indexOf(comp) + 1}`;
-  $("h").textContent = `Uncertainty panel (${cname}, ${ep})`;
+  $("h").textContent = `Uncertainty analysis: ${cname}, ${describeEndpoint(card || { endpoint: ep }).title}`;
   document.title = `${cname}, ${ep} | Metis`;
   document.querySelector(".crumb").textContent = `Projects / ${project.name} / ${cname} / ${ep}`;
 
@@ -46,13 +47,20 @@ async function load() {
   if (p.kind === "classification") {
     card0.append(el("span", { class: "t", text: `Calibrated probability${units}` }),
       el("span", { class: "n mono", "data-testid": "panel-value", text: p.probability.toFixed(2) }),
-      el("span", { class: "legend", "data-testid": "panel-meta", text: `Calibrated probability. Ensemble N = ${p.ensemble_n}. Calibration set size n = ${fmtInt(p.sample_size)}. Empirical coverage ${Math.round(p.coverage * 100)}%.` }));
+      el("span", { class: "legend", "data-testid": "panel-meta", text: `Calibrated probability. Ensemble N = ${p.ensemble_n}. Training set size n = ${fmtInt(p.sample_size)}. Empirical coverage ${Math.round(p.coverage * 100)}%.` }));
   } else {
     card0.append(el("span", { class: "t", text: `Predicted value${units}` }),
       el("span", { class: "n mono", "data-testid": "panel-value", text: `${fmtVal(p.value, "regression")} [${fmtVal(p.interval_low, "regression")}, ${fmtVal(p.interval_high, "regression")}]` }),
-      el("span", { class: "legend", "data-testid": "panel-meta", text: `${Math.round(p.coverage * 100)}% interval. Ensemble N = ${p.ensemble_n}. Calibration set size n = ${fmtInt(p.sample_size)}.` }));
+      el("span", { class: "legend", "data-testid": "panel-meta", text: `${Math.round(p.coverage * 100)}% interval. Ensemble N = ${p.ensemble_n}. Training set size n = ${fmtInt(p.sample_size)}.` }));
   }
-  $("methodnote").textContent = `Method: ${p.method_note}`;
+  const note = p.method_note || "";
+  const ncal = /\(n=(\d+)\)/.exec(note)?.[1], maxsim = /(?:max similarity|similarity to training:) ([\d.]+)/.exec(note)?.[1];
+  const mrows = [["Ensemble", `N = ${p.ensemble_n} of 20 members`]];
+  if (p.kind === "classification") mrows.push(["Calibration", `Venn-Abers, scaffold split${ncal ? `, n = ${fmtInt(Number(ncal))}` : ""}`]);
+  else mrows.push(["Interval", `split conformal, scaffold split, coverage ${Math.round(p.coverage * 100)}%`], ...(ncal ? [["Calibration set", `n = ${fmtInt(Number(ncal))}`]] : []));
+  mrows.push(["Training set", `n = ${fmtInt(p.sample_size)}`]);
+  if (maxsim) mrows.push(["Maximum Tanimoto similarity to training set", maxsim]);
+  $("methodnote").replaceChildren(...mrows.map(([k, v]) => el("li", { text: `${k}: ${v}` })));
   $("runtime").textContent = `This detail view took ${detail.runtime_seconds.toFixed(2)} s to compute.`;
   showCredits($("data-credit"), [card]);
   $("modellink").href = `model.html?e=${encodeURIComponent(ep)}`;

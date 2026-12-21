@@ -1187,10 +1187,5 @@ def test_uncertainty_panel_offers_all_ensemble_sizes(synth_registry):
         assert set(card.coverage_by_n) == {"3", "5", "10", "20"}, card.endpoint
 
 
-@defect(
-    "G-06",
-    "LOW",
-    "add-compounds page states no maximum file size/type limit for CSV/SDF upload (spec 10: size and type limits)",
-)
 def test_add_page_states_upload_limit():
     assert re.search(r"\b\d+\s?(KB|MB)\b|max(imum)? (file )?size", (WEB / "add.html").read_text(), re.I)

@@ -7,7 +7,7 @@ export function cellText(pred) {
   if (pred.kind === "regression") {
     return {
       main: `${fmtVal(pred.value, "regression")} [${fmtVal(pred.interval_low, "regression")}, ${fmtVal(pred.interval_high, "regression")}]`,
-      sub: `${Math.round(pred.coverage * 100)}% interval | N=${pred.ensemble_n} | cal. n=${fmtInt(pred.sample_size)}`,
+      sub: `${Math.round(pred.coverage * 100)}% interval | N=${pred.ensemble_n} | training n=${fmtInt(pred.sample_size)}`,
     };
   }
   return {

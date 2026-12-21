@@ -11,7 +11,7 @@
 <main class="wide">
  <section id="projects-view" hidden aria-labelledby="pl-h">
   <div class="screen-head"><h1 id="pl-h">Projects</h1>
-   <p class="muted">Up to 10 compounds per project.</p></div>
+   <p class="muted">Up to 500 compounds per project.</p></div>
   <div class="frame">
    <form id="new-project" class="toolbar" method="post" action="#js-required" novalidate>
     <label for="np-name">New project name</label>
@@ -28,6 +28,7 @@
   <div class="frame">
    <div class="appbar round-top"><span class="brand">Project</span><span class="sp"></span>
      <a class="btn" id="lnk-add" href="add.html">Add compounds and predict</a>
+     <a class="btn" id="lnk-pareto" href="pareto.html">Pareto analysis</a>
      <a class="btn" id="lnk-export" href="report.html">Export</a>
      <button class="btn" type="button" id="rename-project">Rename project</button>
      <button class="btn" type="button" id="del-project">Delete project</button></div>
@@ -43,7 +44,7 @@
     <div class="minw0">
       <div class="tablewrap" tabindex="0" role="region" aria-label="Project table (scrolls horizontally if the window is narrow)">
         <table id="ptable">
-          <caption>Predicted values with intervals. Click a value for its uncertainty details.</caption>
+          <caption class="sr">Predicted values with intervals</caption>
           <thead id="thead"></thead><tbody id="tbody"></tbody>
         </table>
       </div>

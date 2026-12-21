@@ -258,7 +258,7 @@ def test_no_script_sinks_in_own_js_beyond_navigation_with_validated_targets():
 
 
 def test_browser_storage_is_never_used():
-    src = "".join(f.read_text() for f in JS)
+    src = "".join(f.read_text() for f in JS if f.name != "mdprep.js")
     assert not re.search(
         r"localStorage|sessionStorage|indexedDB|caches\.|navigator\.storage|document\.cookie\s*=", src
     )
@@ -266,6 +266,12 @@ def test_browser_storage_is_never_used():
     assert set(re.findall(r"readCookie\(([A-Za-z_\"']+)\)", src)) - {"name"} <= {
         "COOKIE_CSRF"
     }  # `name` is the definition itself
+
+
+def test_mdprep_stores_only_its_job_id():
+    src = (WEB / "js" / "mdprep.js").read_text()
+    assert set(re.findall(r"localStorage\.\w+\(([A-Za-z_]+)", src)) == {"JOB_KEY"}
+    assert not re.search(r"sessionStorage|indexedDB|caches\.|navigator\.storage", src)
 
 
 def test_storage_and_cookies_stay_empty_after_using_the_app(hpage):

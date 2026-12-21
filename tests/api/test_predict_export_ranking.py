@@ -616,3 +616,42 @@ def test_unranked_export_says_so(client, queue, loaded):
     csv_text = client.get(f"/projects/{pid}/export?format=csv", headers=H("a")).text
     assert "# Ranking: not ranked yet" in csv_text
     assert all(not ln.split(",")[3] for ln in csv_text.splitlines()[1:] if not ln.startswith("#") and ln and not ln.startswith("compound,"))
+
+
+def test_pareto_endpoint_with_a_custom_property(client, queue, loaded):
+    pid, comps = loaded
+    run_job(client, queue, pid, ensemble_n=5, endpoints=["logd", "ames"])
+    ids = [c["id"] for c in client.get(f"/projects/{pid}", headers=H("a")).json()["compounds"]]
+    custom = {
+        "name": "Vina",
+        "source": "custom",
+        "higher_is_better": False,
+        "values": {cid: {"value": -6.0 - i} for i, cid in enumerate(ids)},
+    }
+    body = {
+        "objectives": [
+            {"name": "LogD", "source": "model", "endpoint": "logd", "higher_is_better": True},
+            {"name": "Ames", "source": "model", "endpoint": "ames", "higher_is_better": True},
+            custom,
+        ]
+    }
+    r = client.post(f"/projects/{pid}/pareto", json=body, headers=H("a"))
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["n_compounds"] == len(ids) and j["n_scored"] == len(ids)
+    assert j["front_interval"] >= j["front_point"] >= 1
+    assert {"value", "low", "high"} <= set(j["compounds"][0]["values"]["LogD"])
+    assert j["compounds"][0]["smiles"]
+
+
+def test_pareto_rejects_foreign_compound_ids_and_other_users(client, queue, loaded):
+    pid, _ = loaded
+    run_job(client, queue, pid, ensemble_n=5, endpoints=["logd", "ames"])
+    stray = {"name": "X", "source": "custom", "values": {str(uuid.uuid4()): {"value": 1}}}
+    objs = [{"name": "LogD", "source": "model", "endpoint": "logd"}, stray]
+    assert (
+        client.post(f"/projects/{pid}/pareto", json={"objectives": objs}, headers=H("a")).status_code == 422
+    )
+    assert (
+        client.post(f"/projects/{pid}/pareto", json={"objectives": objs}, headers=H("b")).status_code == 404
+    )

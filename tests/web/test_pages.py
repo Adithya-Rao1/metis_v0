@@ -283,7 +283,7 @@ def test_projects_list_create_and_empty_state(make_page):
     pg2 = make_page(1280, 800)
     pg2.goto(pg2.base + "/app.html")
     pg2.wait_for_selector("[data-project]")
-    assert "4 of 10 compounds" in pg2.inner_text("[data-testid=project-list]")
+    assert "4 of 500 compounds" in pg2.inner_text("[data-testid=project-list]")
 
 
 def test_error_state_has_retry(make_page):
@@ -452,14 +452,14 @@ def test_add_compounds_cap_ensemble_time_and_consent(make_page):
     pg = make_page(1280, 800)
     pg.goto(pg.base + f"/add.html?p={PID}")
     pg.wait_for_selector("#smi")
-    assert "Up to 10 compounds" in pg.inner_text("[data-testid=cap-note]")
+    assert "Up to 500 compounds" in pg.inner_text("[data-testid=cap-note]")
     opts = lambda: pg.eval_on_selector_all("#ens option", "els=>els.map(e=>[e.value,e.disabled,e.selected])")
     assert opts() == [["3", False, False], ["5", False, True], ["10", False, False], ["20", True, False]]
     assert "N = 10" in pg.inner_text("[data-testid=tier-note]")
     assert "About" in pg.inner_text("[data-testid=eta]")
     pg.fill("#smi", "\n".join(f"{'C' * (i + 1)} m{i}" for i in range(12)))
-    assert "10 of 10 slots used (4 already" in pg.inner_text("[data-testid=slots]")
-    assert pg.locator("#check .tag[data-kind=error]").count() == 6
+    assert "16 of 500 slots used (4 already" in pg.inner_text("[data-testid=slots]")
+    assert pg.locator("#check .tag[data-kind=error]").count() == 0
     pg.fill("#smi", "CC(=O\nC1CC\nCC(=O)O")
     assert pg.locator("#check .tag[data-kind=error]").count() == 2
     pg.focus("#t-paste"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight")

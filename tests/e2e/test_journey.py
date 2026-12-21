@@ -95,7 +95,7 @@ def test_b_uncertainty_panel_and_model_page(journey):
     assert re.search(r"-?\d+\.\d \[-?\d+\.\d, -?\d+\.\d\]", pg.inner_text("[data-testid=panel-value]"))
     meta = pg.inner_text("[data-testid=panel-meta]")
     assert "90% interval" in meta and "N = 5" in meta and re.search(r"n = \d", meta)
-    assert pg.inner_text("#methodnote").startswith("Method: ")
+    assert pg.inner_text("#methodnote").startswith("Ensemble: ")
     pcts = [
         int(x)
         for x in re.findall(

@@ -10,7 +10,7 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Add compounds and predict</h1>
-  <p class="muted" data-testid="cap-note">Up to 10 compounds per project.</p>
+  <p class="muted" data-testid="cap-note">Up to 500 compounds per project.</p>
   <p class="legend"><a id="back" href="app.html">Back to the project</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="add-frame" hidden>
@@ -31,7 +31,7 @@
         <textarea id="molblock" spellcheck="false" placeholder="Paste a molfile or SDF here"></textarea>
       </section>
       <section id="p-upload" role="tabpanel" aria-labelledby="t-upload" hidden>
-        <label for="file" class="muted">CSV with a smiles column (and an optional name column), or an SDF file. Up to 10 structures.</label><br>
+        <label for="file" class="muted">CSV with a smiles column (and an optional name column), or an SDF file (maximum 900 KB).</label><br>
         <input id="file" type="file" accept=".csv,.sdf,.sd">
         <p class="legend" id="file-note" role="status"></p>
       </section>
