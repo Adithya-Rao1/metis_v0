@@ -50,8 +50,7 @@ export function modelCard(m, { select = null, actions = [] } = {}) {
   const body = [
     el("span", { class: "mcard-title", text: d.title }),
     el("span", { class: "chip", text: `${m.endpoint} | ${m.kind}${m.units ? " | " + m.units : ""}` }),
-    el("span", { class: "mcard-blurb", text: d.blurb }),
-    d.use ? el("span", { class: "mcard-use" }, el("b", { text: "Use it for: " }), d.use) : null];
+    el("span", { class: "mcard-blurb", text: d.blurb })];
   const mid = `mx-${m.endpoint}`;
   const panel = el("div", { class: "mcard-metrics", id: mid, hidden: true }, metricsPanel(m));
   const toggle = el("button", { class: "btn small", type: "button", "aria-expanded": "false", "aria-controls": mid, text: "Expand metrics",

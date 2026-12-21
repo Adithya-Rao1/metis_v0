@@ -350,7 +350,6 @@ def test_2d_everywhere_and_one_shared_3d_viewer(make_page):
         pg.wait_for_timeout(300)
     pg.wait_for_function("() => document.getElementById('viewer').dataset.shown === '1'")
     assert pg.locator("canvas").count() == 1
-    assert "computed conformer, not an experimental structure" in pg.inner_text("#viewer-cap")
     assert pg.get_attribute("#viewer", "data-webgl") == "on"
 
 
@@ -383,7 +382,6 @@ def test_keyboard_only_through_the_project_table(make_page):
     assert pg.evaluate("document.activeElement.textContent") == "3D"
     pg.keyboard.press("Enter")
     pg.wait_for_function("() => document.getElementById('viewer').dataset.shown === '1'")
-    assert "computed conformer" in pg.inner_text("#viewer-cap")
 
 
 def test_ranking_panel_defaults_and_save(make_page):
@@ -392,11 +390,12 @@ def test_ranking_panel_defaults_and_save(make_page):
     pg.wait_for_selector("tr.sel-row")
     assert pg.get_attribute("#lam", "value") == "25" and pg.inner_text("#lamv") == "25%"
     assert pg.get_attribute("#lam", "min") == "0" and pg.get_attribute("#lam", "max") == "100"
-    assert "Predicted value only" in pg.inner_text("#rankpanel") and "Favour confident predictions" in pg.inner_text("#rankpanel")
+    assert pg.inner_text("#propv") == "75%" and "Property" in pg.inner_text("#rankpanel") and "Confidence" in pg.inner_text("#rankpanel")
     assert pg.input_value("[data-tmin=logd]") == "-2" and pg.input_value("[data-tmax=logd]") == "6"
-    assert "default -2 to 6" in pg.inner_text("[data-endpoint=logd] .rank-default")
-    pg.click("summary:has-text('Hard limits')")
-    pg.fill("[data-limit-max=ames]", "0.5")
+    assert "-2" in pg.get_attribute("[data-endpoint=logd] .icon-btn", "title")
+    pg.select_option("[data-direction=ames]", "lower")
+    pg.fill("[data-tmax=ames]", "0.5")
+    pg.check("[data-exclude=ames]")
     pg.fill("[data-tmin=logd]", "-1")
     pg.fill("[data-tmax=logd]", "5")
     pg.locator("#lam").fill("80")
@@ -405,19 +404,35 @@ def test_ranking_panel_defaults_and_save(make_page):
     sent = [c for c in pg.api.calls if c[0] == "PUT"][-1][2]
     assert sent["lam"] == 0.8 and sent["limits"] == [{"endpoint": "ames", "min": None, "max": 0.5, "use_unfavorable_bound": False}]
     w = {x["endpoint"]: x for x in sent["weights"]}
-    assert w["logd"]["target_min"] == -1 and w["logd"]["target_max"] == 5 and "target_min" not in w["ames"]
+    assert w["logd"]["target_min"] == -1 and w["logd"]["target_max"] == 5 and w["ames"]["target_max"] == 0.5
     ranks = pg.eval_on_selector_all("[data-testid=rank]", "els=>els.map(e=>e.firstChild.textContent)")
-    assert all(re.match(r"#\d", r) for r in ranks)
+    assert all(re.match(r"\d", r) for r in ranks)
     nfail = int(pg.inner_text("[data-testid=nfail]").split()[0])
     assert nfail >= 1 and pg.locator("[data-testid=fail]").count() == nfail
     for i in range(nfail):
         row = pg.locator("tr.sel-row:has([data-testid=fail])").nth(i)
-        assert re.match(r"#\d", row.locator("[data-testid=rank]").inner_text()) and "limit: < 0.5" in row.inner_text()
-    shares = [float(x) for x in pg.eval_on_selector_all("#bd-table tbody tr td:last-child", "els=>els.map(e=>e.textContent)")]
-    big_r = float(re.search(r"score ([\d.]+)", pg.inner_text("#bd-title")).group(1))
-    assert len(shares) == 2 and abs(sum(shares) - big_r) < 0.011
-    pg.click("[data-endpoint=logd] button:has-text('Reset range')")
+        assert re.match(r"\d", row.locator("[data-testid=rank]").inner_text()) and "limit: < 0.5" in row.inner_text()
+    assert pg.locator("[data-testid=score] .sbar").count() == pg.locator("tr.sel-row").count()
+    assert pg.eval_on_selector("[data-testid=score] .sbar i", "e => parseFloat(e.style.width)") > 0
+    pg.click("[data-endpoint=logd] .icon-btn")
     assert pg.input_value("[data-tmin=logd]") == "-2"
+
+
+def test_every_ranking_is_listed_in_the_history_and_steps_track_progress(make_page):
+    pg = make_page(1440, 900)
+    pg.goto(pg.base + "/" + PROJECT)
+    pg.wait_for_selector("tr.sel-row")
+    state = lambda: pg.eval_on_selector_all("#steps li", "els => els.map(e => e.dataset.state)")
+    assert state() == ["done", "done", "done", "current"]  # the project is ranked on load
+    pg.locator("#lam").fill("60")
+    pg.click("#rank-save")
+    pg.wait_for_function("() => document.getElementById('rank-msg').textContent.startsWith('Ranked')")
+    pg.click("#history summary")
+    pg.wait_for_selector("#history-list details.run")
+    assert pg.locator("#history-list details.run").count() == 2 and "history (2)" in pg.inner_text("#history summary").lower()
+    assert "confidence 60%" in pg.inner_text("#history-list details.run:first-child summary")
+    pg.click("#history-list details.run:first-child summary")
+    assert pg.locator("#history-list details.run:first-child tbody tr").count() == 4
 
 
 def test_ranking_422_message_is_shown(make_page):
@@ -606,6 +621,24 @@ def test_docking_prep_form_and_errors(make_page):
     assert "upload the file instead" in pg.inner_text("#prep-msg")
     pg.check("#src-up")
     assert pg.is_enabled("#up") and pg.is_disabled("#pdbid")
+
+
+def test_pdb_fetch_reports_found_missing_and_malformed(make_page):
+    pg = make_page(1440, 900)
+    pg.goto(pg.base + "/docking.html")
+    pg.wait_for_selector("#dock-form")
+    pg.fill("#pdbid", "ab")
+    pg.click("#pdb-fetch")
+    assert "4 characters" in pg.inner_text("#pdb-msg") and pg.get_attribute("#pdb-msg", "data-kind") == "error"
+    pg.fill("#pdbid", "9zzz")
+    pg.click("#pdb-fetch")
+    pg.wait_for_function("() => document.getElementById('pdb-msg').textContent.includes('Could not fetch 9ZZZ')")
+    assert pg.get_attribute("#pdb-msg", "data-kind") == "error"
+    pg.fill("#pdbid", "1m17")
+    pg.click("#pdb-fetch")
+    pg.wait_for_function("() => document.getElementById('pdb-fetch').disabled === false && document.getElementById('pdb-msg').textContent === ''")
+    pg.check("#src-up")
+    assert pg.is_disabled("#pdb-fetch")
 
 
 # ---------------- account ----------------

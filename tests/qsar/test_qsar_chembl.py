@@ -57,13 +57,10 @@ def _fetch(tmp_path, net, target="CHEMBL203", typ="IC50", **kw):
     )
 
 
-def test_fetch_is_off_unless_the_switch_is_exactly_1(tmp_path, monkeypatch):
+def test_fetch_is_off_only_when_the_switch_says_so(tmp_path, monkeypatch):
     net = FakeNet()
-    for v in (None, "", "0", "true", "yes"):
-        if v is None:
-            monkeypatch.delenv("METIS_QSAR_FETCH", raising=False)
-        else:
-            monkeypatch.setenv("METIS_QSAR_FETCH", v)
+    for v in ("0", "off"):
+        monkeypatch.setenv("METIS_QSAR_FETCH", v)
         with pytest.raises(QsarError) as e:
             _fetch(tmp_path, net)
         assert e.value.code == "fetch_disabled" and e.value.status == 503

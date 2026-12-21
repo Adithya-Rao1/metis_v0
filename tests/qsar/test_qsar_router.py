@@ -168,7 +168,6 @@ def test_done_job_returns_the_result_object():
         (csv_body(value_col="missing"), 422, "bad_csv"),
         (csv_body(csv_b64=b64("SMILES,IC50\n" + "CCO,5\n" * (limits.MAX_ROWS + 1))), 413, "too_large"),
         (csv_body(csv_b64=b64(b"x" * (limits.MAX_CSV_BYTES + 100_000))), 413, "too_large"),  # just over the byte cap
-        ({"source": "chembl", "chembl_target": "CHEMBL203"}, 503, "fetch_disabled"),
     ],
 )
 def test_rejections_use_the_documented_error_shape_and_leave_no_folder(body, status, code):
@@ -176,6 +175,13 @@ def test_rejections_use_the_documented_error_shape_and_leave_no_folder(body, sta
     r = c.post("/jobs", body)
     assert r.status_code == status and _detail(r)["code"] == code
     assert store.count_jobs(str(A)) == 0  # validation happens before any folder exists
+
+
+def test_chembl_request_is_refused_when_switched_off(monkeypatch):
+    monkeypatch.setenv("METIS_QSAR_FETCH", "0")
+    r = C().post("/jobs", {"source": "chembl", "chembl_target": "CHEMBL203"})
+    assert r.status_code == 503 and _detail(r)["code"] == "fetch_disabled"
+    assert store.count_jobs(str(A)) == 0
 
 
 def test_bad_chembl_requests(monkeypatch):

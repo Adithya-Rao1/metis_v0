@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.jobs.deps import Scope, get_registry, not_found, require_compound, require_project, scope
 from backend.ranking.engine import RankingError
-from backend.ranking.service import latest_predictions, rank_project
+from backend.ranking.service import effective_ranges, latest_predictions, list_runs, rank_project, save_run
 from backend.schemas.contracts import MAX_COMPOUNDS, RankingConfig, Strict
 from backend.schemas.interfaces import ModelRegistry
 
@@ -371,6 +371,15 @@ def get_ranking_config(project_id: uuid.UUID, sc: Scope = Depends(scope)) -> dic
     return {"config": cfg, "persisted": cfg is not None}
 
 
+@router.get("/projects/{project_id}/rankings")
+def get_ranking_history(project_id: uuid.UUID, sc: Scope = Depends(scope)) -> dict:
+    """Every saved ranking of the project, newest first: config, scoring ranges and each compound's result."""
+    with sc.session() as s:
+        require_project(s, sc.user.id, project_id)
+        runs = list_runs(s, sc.user.id, project_id)
+    return {"runs": runs}
+
+
 @router.put("/projects/{project_id}/ranking")
 def put_ranking(
     project_id: uuid.UUID,
@@ -391,12 +400,14 @@ def put_ranking(
             text("UPDATE project SET ranking_config = CAST(:c AS jsonb) WHERE id = :pid AND owner_id = :uid"),
             {"c": config.model_dump_json(), "pid": project_id, "uid": sc.user.id},
         )
+        run_id = save_run(s, sc.user.id, project_id, config, effective_ranges(registry, config), ranked)
     stale_by_c: dict[str, list[str]] = {}
     for x in stale:
         stale_by_c.setdefault(x["compound_id"], []).append(x["endpoint"])
     return {
         "config": config.model_dump(mode="json"),
         "persisted": True,
+        "run_id": str(run_id),
         "formula": "R_j = (1 - lam) S_j + lam C_j",
         "stale_model_version": bool(stale),
         "stale_predictions": stale,

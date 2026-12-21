@@ -253,7 +253,7 @@ def test_conformer_depiction_atoms(client, loaded):
     pid, comps = loaded
     cid = comps[0]["id"]
     c = client.get(f"/projects/{pid}/compounds/{cid}/conformer", headers=H("a")).json()
-    assert c["label"] == "computed" and "ETKDG" in c["method"] and "M  END" in c["molblock"]
+    assert "ETKDG" in c["method"] and "M  END" in c["molblock"]
     z = [float(line[20:30]) for line in c["molblock"].splitlines()[4:7]]
     assert any(abs(v) > 1e-3 for v in z)  # genuinely 3D
     s = client.get(f"/projects/{pid}/compounds/{cid}/depiction.svg?highlight=0&highlight=1", headers=H("a"))

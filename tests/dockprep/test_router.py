@@ -116,8 +116,8 @@ def test_proteins_rejections(pdb_bytes):
     assert c.post("/dockprep/proteins", content=huge).status_code == 413
 
 
-def test_fetch_disabled_by_default(monkeypatch):
-    monkeypatch.delenv("METIS_DOCKPREP_FETCH", raising=False)
+def test_fetch_can_be_switched_off(monkeypatch):
+    monkeypatch.setenv("METIS_DOCKPREP_FETCH", "0")
     c = TestClient(_app())
     assert c.post("/dockprep/proteins", json={"pdb_id": "1M17"}).status_code == 503
 
@@ -177,3 +177,21 @@ def test_rcsb_fetcher_allowlist_and_limits():
         f.fetch_pdb("1M17/../../x")
     with pytest.raises(DockprepError):
         RcsbFetcher(lambda u, m, t: b"x" * 50, max_bytes=10).fetch_pdb("1M17")
+
+
+def test_pdb_lookup_summarizes_entry(pdb_bytes):
+    c = TestClient(_app(MockFetcher({"1M17": pdb_bytes})))
+    r = c.get("/dockprep/pdb/1m17")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["pdb_id"] == "1M17" and j["size_bytes"] == len(pdb_bytes) and j["chains"] and "HOH" not in j["heteroatom_groups"]
+
+
+def test_pdb_lookup_reports_missing_and_malformed():
+    c = TestClient(_app(MockFetcher({})))
+    assert c.get("/dockprep/pdb/9ZZZ").status_code == 404
+    assert c.get("/dockprep/pdb/xx").status_code == 422
+
+
+def test_pdb_lookup_requires_auth():
+    assert TestClient(_app(authed=False)).get("/dockprep/pdb/1M17").status_code in (401, 403)

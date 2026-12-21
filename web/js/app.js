@@ -1,7 +1,7 @@
 // Projects list and the project table with the ranking panel. All data comes from the API (see docs/WEB_WIRING.md).
 import { el, qsId, renderChrome, showCredits, showEmpty, showError, showLoading, stateBox, say, confirmDialog, askName, fmtDate } from "./chrome.js";
 import { authed, del, depictionUrl, describeError, get, patch, post, put, requireSession } from "./api.js";
-import { SharedViewer, CONFORMER_LABEL } from "./viewer.js";
+import { SharedViewer } from "./viewer.js";
 import { cellText, limitText, num } from "./format.js";
 
 const $ = (id) => document.getElementById(id);
@@ -65,6 +65,7 @@ async function projectTable(projectId) {
   document.title = `${project.name} | Metis`;
   $("lnk-add").href = `add.html?p=${projectId}`;
   $("lnk-export").href = `report.html?p=${projectId}`;
+  $("st-add").href = `add.html?p=${projectId}`; $("st-pred").href = `add.html?p=${projectId}#predict`; $("st-export").href = `report.html?p=${projectId}`;
   document.querySelector(".crumb").textContent = `Projects / ${project.name}`;
   $("rename-project").addEventListener("click", async () => {
     const name = await askName({ title: "Rename project", label: "Project name", value: project.name, okLabel: "Rename" });
@@ -104,15 +105,16 @@ async function projectTable(projectId) {
   const viewer = new SharedViewer($("viewer"));
   let ranking = null;     // {compound_id -> ranked entry}
   let stale = false;
+  let rankedLam = 0.25;  // lambda the current ranking was computed with
   let selected = compounds[0].id;
-  const cfg = { lam: 0.25, rows: {} };  // rows[endpoint] = {weight, higher, tmin, tmax, lmin, lmax, unfav}
+  const cfg = { lam: 0.25, rows: {} };  // rows[endpoint] = {weight, higher, tmin, tmax, excl}
 
   // ---- ranking panel ----
   const saveCfg = saved.persisted ? saved.config : null;
   for (const e of eps) {
     const w = saveCfg?.weights.find((x) => x.endpoint === e), l = saveCfg?.limits.find((x) => x.endpoint === e);
     cfg.rows[e] = { weight: w ? w.weight : 1, higher: w ? w.higher_is_better : (typeof cards[e]?.higher_is_better === "boolean" ? cards[e].higher_is_better : true),
-      tmin: w?.target_min ?? null, tmax: w?.target_max ?? null, lmin: l?.min ?? null, lmax: l?.max ?? null, unfav: !!l?.use_unfavorable_bound };
+      tmin: w?.target_min ?? null, tmax: w?.target_max ?? null, excl: !!l };
   }
   if (saveCfg) cfg.lam = saveCfg.lam;
   const label = (e) => e;
@@ -120,40 +122,33 @@ async function projectTable(projectId) {
 
   const lam = $("lam");
   const lamText = () => {
-    $("lamv").textContent = `${Math.round(cfg.lam * 100)}%`;
-    $("lam-help").textContent = cfg.lam === 0 ? "Compounds are ranked by predicted value alone." : `Compounds with wide intervals are pushed down. ${Math.round(cfg.lam * 100)}% of each score comes from how confident the predictions are.`;
+    const c = Math.round(cfg.lam * 100);
+    $("lamv").textContent = `${c}%`; $("propv").textContent = `${100 - c}%`;
+    $("b-prop").style.width = `${100 - c}%`; $("b-conf").style.width = `${c}%`;
   };
   lam.value = String(Math.round(cfg.lam * 100)); lamText();
   lam.addEventListener("input", () => { cfg.lam = Number(lam.value) / 100; lamText(); dirty(); });
 
-  const wbox = $("weights"), lbox = $("limits");
-  for (const e of eps) {
+  const wbox = $("weights");
+  for (const [i, e] of eps.entries()) {
     const r = cfg.rows[e], dr = defRange(e), unit = cards[e]?.units;
     const bind = (id, key, conv) => (ev) => { r[key] = conv(ev.target); dirty(); };
-    wbox.append(el("fieldset", { class: "bare rank-row", "data-endpoint": e },
-      el("legend", {}, el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), unit ? el("span", { class: "legend", text: ` (${unit})` }) : null),
-      el("label", { for: `w-${e}`, text: "Importance (0 to 10)" }),
-      el("input", { id: `w-${e}`, class: "num", type: "number", min: 0, max: 10, step: 1, value: r.weight, "data-weight": e, oninput: bind("", "weight", (t) => Math.min(10, Math.max(0, Number(t.value) || 0))) }),
-      el("label", { for: `dir-${e}`, text: "Better when" }),
-      el("select", { id: `dir-${e}`, "data-direction": e, onchange: (ev) => { r.higher = ev.target.value === "higher"; dirty(); } },
-        el("option", { value: "higher", text: "higher", selected: r.higher }), el("option", { value: "lower", text: "lower", selected: !r.higher })),
-      el("label", { for: `tmin-${e}`, text: "Scoring range from" }),
-      el("input", { id: `tmin-${e}`, class: "num", type: "number", step: "any", "data-tmin": e, value: r.tmin ?? (dr ? dr[0] : ""), oninput: dirty }),
-      el("label", { for: `tmax-${e}`, text: "to" }),
-      el("input", { id: `tmax-${e}`, class: "num", type: "number", step: "any", "data-tmax": e, value: r.tmax ?? (dr ? dr[1] : ""), oninput: dirty }),
-      el("span", { class: "legend rank-default", text: dr ? `default ${dr[0]} to ${dr[1]}` : "enter both values" }),
-      dr ? el("button", { class: "btn small", type: "button", text: "Reset range", "aria-label": `Reset target range for ${e} to the model default`,
-        onclick: () => { $(`tmin-${e}`).value = dr[0]; $(`tmax-${e}`).value = dr[1]; dirty(); } }) : null));
-    lbox.append(el("fieldset", { class: "bare rank-row", "data-endpoint": e },
-      el("legend", { text: label(e) }),
-      el("label", { for: `lmin-${e}`, text: "Min" }),
-      el("input", { id: `lmin-${e}`, class: "num", type: "number", step: "any", "data-limit-min": e, value: r.lmin ?? "", oninput: (ev) => { r.lmin = num(ev.target.value); dirty(); } }),
-      el("label", { for: `lmax-${e}`, text: "Max" }),
-      el("input", { id: `lmax-${e}`, class: "num", type: "number", step: "any", "data-limit-max": e, value: r.lmax ?? "", oninput: (ev) => { r.lmax = num(ev.target.value); dirty(); } }),
-      el("label", { class: "legend span-all" }, el("input", { type: "checkbox", checked: r.unfav, "data-unfav": e, onchange: (ev) => { r.unfav = ev.target.checked; dirty(); } }),
-        " use unfavorable interval bound (regression only)")));
+    wbox.append(el("div", { class: "prop-row", role: "group", "aria-label": label(e), "data-endpoint": e },
+      el("span", { class: "prop-name" }, el("span", { class: `swatch seg-${i}` }), el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), unit ? el("small", { class: "muted", text: unit }) : null),
+      el("input", { id: `w-${e}`, class: "num", type: "number", min: 0, max: 10, step: 1, value: r.weight, "data-weight": e, "aria-label": `Weight for ${label(e)}`, oninput: bind("", "weight", (t) => Math.min(10, Math.max(0, Number(t.value) || 0))) }),
+      el("select", { id: `dir-${e}`, "data-direction": e, "aria-label": `Better when ${label(e)} is`, onchange: (ev) => { r.higher = ev.target.value === "higher"; dirty(); } },
+        el("option", { value: "higher", text: "\u2191", selected: r.higher, title: "higher" }), el("option", { value: "lower", text: "\u2193", selected: !r.higher, title: "lower" })),
+      el("span", { class: "prop-range" },
+        el("span", { class: "muted", text: "Range" }),
+        el("input", { id: `tmin-${e}`, class: "num", type: "number", step: "any", "data-tmin": e, "aria-label": `Range minimum for ${label(e)}`, value: r.tmin ?? (dr ? dr[0] : ""), oninput: dirty }),
+        el("span", { class: "muted", text: "\u2013" }),
+        el("input", { id: `tmax-${e}`, class: "num", type: "number", step: "any", "data-tmax": e, "aria-label": `Range maximum for ${label(e)}`, value: r.tmax ?? (dr ? dr[1] : ""), oninput: dirty }),
+        dr ? el("button", { class: "icon-btn", type: "button", text: "\u21ba", title: `Default ${dr[0]} to ${dr[1]}`, "aria-label": `Reset range for ${label(e)} to the model default (${dr[0]} to ${dr[1]})`,
+          onclick: () => { $(`tmin-${e}`).value = dr[0]; $(`tmax-${e}`).value = dr[1]; dirty(); } }) : null,
+        el("label", { class: "excl", title: "Compounds on the wrong side of this range are ranked last" },
+          el("input", { type: "checkbox", checked: r.excl, "data-exclude": e, onchange: (ev) => { r.excl = ev.target.checked; dirty(); } }), "Exclude"))));
   }
-  if (!eps.length) { $("rank-save").disabled = true; say($("rank-msg"), "Run predictions first.", "ok"); }
+  if (!eps.length) { $("rank-save").disabled = true; say($("rank-msg"), "Run predictions first", "ok"); }
 
   // An untouched or default range is sent as null/null so the model's current default applies (decision 0002).
   function readRange(e) {
@@ -168,14 +163,15 @@ async function projectTable(projectId) {
       if (tmin != null) { out.target_min = tmin; out.target_max = tmax; }
       return out;
     });
-    const limits = eps.filter((e) => cfg.rows[e].lmin != null || cfg.rows[e].lmax != null).map((e) => {
-      const r = cfg.rows[e];
-      return { endpoint: e, min: r.lmin, max: r.lmax, use_unfavorable_bound: r.unfav };
+    const limits = eps.filter((e) => cfg.rows[e].excl).map((e) => {
+      const r = cfg.rows[e], dr = defRange(e);
+      const lo = num($(`tmin-${e}`).value) ?? dr?.[0] ?? null, hi = num($(`tmax-${e}`).value) ?? dr?.[1] ?? null;
+      return r.higher ? { endpoint: e, min: lo, max: null, use_unfavorable_bound: false } : { endpoint: e, min: null, max: hi, use_unfavorable_bound: false };
     });
     return { weights, limits, lam: cfg.lam };
   }
 
-  function dirty() { say($("rank-msg"), "Changed. Press Rank compounds to apply.", "ok"); }
+  function dirty() { say($("rank-msg"), "Changed", "ok"); }
 
   async function rank() {
     const msg = $("rank-msg");
@@ -185,7 +181,9 @@ async function projectTable(projectId) {
       const res = await authed(() => put(`/projects/${projectId}/ranking`, buildConfig()));
       ranking = Object.fromEntries(res.ranking.map((x) => [x.compound_id, x]));
       stale = !!res.stale_model_version;
-      say(msg, "Ranked from the latest predictions.", "ok");
+      rankedLam = cfg.lam;
+      say(msg, "Ranked", "ok");
+      if ($("history").open) loadHistory();
     } catch (e) {
       const d = describeError(e);
       say(msg, d.message, "error");
@@ -194,16 +192,42 @@ async function projectTable(projectId) {
   }
   $("rank-save").addEventListener("click", rank);
 
+  async function loadHistory() {
+    const box = $("history-list");
+    try {
+      const { runs } = await authed(() => get(`/projects/${projectId}/rankings`));
+      $("history").querySelector("summary").textContent = runs.length ? `History (${runs.length})` : "History";
+      box.replaceChildren(...runs.map((r) => el("details", { class: "run", "data-run": r.id },
+        el("summary", {}, new Date(r.created_at).toLocaleString(), el("span", { class: "muted", text: `  \u00b7  confidence ${Math.round(r.config.lam * 100)}%` })),
+        el("table", { class: "subtable" }, el("tbody", {}, [...r.results].sort((a, b) => a.blended_rank - b.blended_rank).map((x) =>
+          el("tr", {}, el("td", { class: "mono", text: `#${x.blended_rank}` }), el("td", { text: x.label || "-" }), el("td", { class: "mono", text: x.blended_score.toFixed(2) }))))))));
+    } catch (e) { box.replaceChildren(el("span", { class: "legend", text: describeError(e).message })); }
+  }
+  $("history").addEventListener("toggle", () => { if ($("history").open) loadHistory(); });
+
   // ---- table ----
   const thead = $("thead");
   thead.append(el("tr", {},
-    el("th", { scope: "col", text: "Rank" }), el("th", { scope: "col", text: "Confidence" }),
+    el("th", { scope: "col", text: "Rank" }),
     el("th", { scope: "col", text: "Structure" }),
+    el("th", { scope: "col" }, "Score", el("div", { class: "legend-key", "aria-hidden": "true" },
+      eps.map((e, i) => el("span", {}, el("i", { class: `swatch seg-${i}` }), label(e))),
+      el("span", {}, el("i", { class: "swatch ghost" }), "lost to low confidence"))),
     eps.map((e) => el("th", { scope: "col" }, el("a", { href: `model.html?e=${encodeURIComponent(e)}`, text: label(e) }), el("small", { text: cards[e]?.units || "" }))),
     el("th", { scope: "col" }, "Measured", el("small", { text: "your assay values" }))));
 
   showCredits($("data-credit"), eps.map((e) => cards[e]));
-  const confLabel = (x) => `${x >= 0.66 ? "High" : x >= 0.33 ? "Medium" : "Low"} (${x.toFixed(2)})`;
+  const seg = (cls, frac, title) => { const n = el("i", { class: cls, title }); n.style.width = `${(frac * 100).toFixed(2)}%`; return n; };
+  function scoreCell(r) {
+    if (!r) return el("td", { class: "score" }, "-");
+    const segs = [];
+    for (const b of r.breakdown) {
+      const i = eps.indexOf(b.endpoint), got = b.blended_property_part + b.blended_confidence_part, lost = rankedLam * b.weight_share * (1 - b.confidence);
+      segs.push(seg(`seg-${i}`, got, `${b.endpoint} ${got.toFixed(2)}`));
+      if (lost > 0.0005) segs.push(seg(`ghost seg-${i}`, lost, `${b.endpoint} ${lost.toFixed(2)} discounted for low confidence`));
+    }
+    return el("td", { class: "score", "data-testid": "score" }, el("div", { class: "sbar", role: "img", "aria-label": `Score ${r.blended_score.toFixed(2)}` }, segs), el("span", { class: "mono", text: r.blended_score.toFixed(2) }));
+  }
   const name = (c) => c.label || `Compound ${compounds.indexOf(c) + 1}`;
 
   async function showCompound(id, with3d) {
@@ -217,7 +241,7 @@ async function projectTable(projectId) {
       try {
         const conf = await authed(() => get(`/projects/${projectId}/compounds/${c.id}/conformer`));
         viewer.showMolblock(conf.molblock);
-        cap.textContent = `${name(c)}: ${CONFORMER_LABEL}. (${conf.method})`;
+        cap.textContent = name(c);
       } catch (e) { cap.textContent = `3D view unavailable for ${name(c)}: ${describeError(e).message}`; }
     }
     renderRows(false);
@@ -235,23 +259,24 @@ async function projectTable(projectId) {
       const tr = el("tr", { class: "sel-row", tabindex: 0, "aria-selected": String(c.id === selected), "data-compound": c.id,
         onclick: (ev) => { if (!ev.target.closest("a,button,input,select")) showCompound(c.id, false); },
         onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === tr) { ev.preventDefault(); showCompound(c.id, false); } } });
+      const delta = r ? r.property_rank - r.blended_rank : 0;
       tr.append(el("td", { class: "nowrap", "data-testid": "rank" },
-        r ? `#${r.blended_rank}` : "-",
-        r && r.property_rank !== r.blended_rank ? el("small", { class: "legend", text: `by value alone #${r.property_rank}` }) : null,
+        el("span", { class: "rk", text: r ? String(r.blended_rank) : "-" }),
+        delta ? el("span", { class: `delta ${delta > 0 ? "up" : "down"}`, title: `By value alone: ${r.property_rank}`, text: `${delta > 0 ? "\u25b2" : "\u25bc"}${Math.abs(delta)}` }) : null,
         r && !r.passes_limits ? el("span", { class: "limit-note", "data-testid": "fail", text: "fail" }) : null,
         r && !r.passes_limits ? r.limit_failures.map((f) => el("span", { class: "limit-note", text: f.note })) : null));
-      tr.append(el("td", { class: "nowrap", "data-testid": "confidence" }, r ? confLabel(r.confidence_score) : "-"));
       tr.append(el("td", {}, el("div", { class: "molcell nowrap-row" },
         el("img", { class: "mol", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }),
         el("div", { class: "stackcol" },
           el("span", { class: "chip", text: name(c) }),
           el("button", { class: "btn small", type: "button", "aria-label": `Show 3D structure of ${name(c)}`, onclick: () => showCompound(c.id, true), text: "3D" }),
           el("button", { class: "btn small", type: "button", "data-delete-compound": c.id, "aria-label": `Delete ${name(c)}`, onclick: () => deleteCompound(c), text: "Delete" })))));
+      tr.append(scoreCell(r));
       for (const e of eps) {
         const entry = predOf(c, e);
         if (!entry) { tr.append(el("td", { "data-missing": e, class: "muted", text: "not predicted" })); continue; }
         const p = entry.prediction, t = cellText(p);
-        const lim = cfg.rows[e] && (cfg.rows[e].lmin != null || cfg.rows[e].lmax != null) ? { min: cfg.rows[e].lmin, max: cfg.rows[e].lmax } : null;
+        const lim = cfg.rows[e]?.excl ? (cfg.rows[e].higher ? { min: num($(`tmin-${e}`).value) ?? defRange(e)?.[0], max: null } : { min: null, max: num($(`tmax-${e}`).value) ?? defRange(e)?.[1] }) : null;
         tr.append(el("td", { "data-pred": e, "data-n": p.ensemble_n, "data-coverage": p.coverage, "data-sample-size": p.sample_size },
           el("div", { class: "val" },
             el("a", { href: `compound.html?p=${projectId}&c=${c.id}&e=${encodeURIComponent(e)}`, class: "mono", "aria-label": `${label(e)} for ${name(c)}: ${t.main}. Open uncertainty panel`, text: t.main }),
@@ -264,7 +289,6 @@ async function projectTable(projectId) {
     }
     const nfail = ranking ? Object.values(ranking).filter((r) => !r.passes_limits).length : 0;
     chips(nfail);
-    renderBreakdown();
   }
 
   async function deleteCompound(c) {
@@ -302,29 +326,14 @@ async function projectTable(projectId) {
 
   function chips(nfail = 0) {
     const nodes = [el("span", { class: "chip", text: `${compounds.length} of 10 compounds` })];
-    if (ranking) nodes.push(el("span", { class: "chip", text: `Uncertainty counts ${Math.round(cfg.lam * 100)}%` }));
     const ns = [...new Set(compounds.flatMap((c) => c.predictions.map((x) => x.prediction.ensemble_n)))].sort((a, b) => a - b);
     if (ns.length) nodes.push(el("span", { class: "chip", text: `Ensemble N = ${ns.join(", ")}` }));
-    if (ranking) nodes.push(el("span", { class: "chip", "data-testid": "nfail", text: `${nfail} fail a hard limit` }));
+    if (ranking) nodes.push(el("span", { class: "chip", "data-testid": "nfail", text: `${nfail} excluded` }));
     if (stale) nodes.push(el("span", { class: "chip stale-flag", "data-testid": "stale", role: "status", text: "Some predictions come from an older model version. Re-run predictions before relying on this ranking." }));
     $("chips").replaceChildren(...nodes);
-  }
-
-  function renderBreakdown() {
-    const r = ranking?.[selected];
-    const c = compounds.find((x) => x.id === selected);
-    const tb = document.querySelector("#bd-table tbody");
-    if (!r) {
-      $("bd-title").textContent = "Rank the compounds to see why each one lands where it does.";
-      $("stack").replaceChildren(); tb.replaceChildren();
-      return;
-    }
-    $("bd-title").textContent = `${name(c)}: score ${r.blended_score.toFixed(2)} (property value ${r.property_score.toFixed(2)}, confidence ${r.confidence_score.toFixed(2)})`;
-    const parts = r.breakdown.map((b) => ({ ...b, share: b.blended_property_part + b.blended_confidence_part }));
-    $("stack").replaceChildren(...parts.map((p, i) => el("i", { class: `seg-${i}`, pct: (p.share * 100).toFixed(2), title: `${p.endpoint}: ${p.share.toFixed(3)}` })));
-    tb.replaceChildren(...parts.map((p, i) => el("tr", {},
-      el("td", {}, el("span", { class: `swatch seg-${i}` }), p.endpoint),
-      el("td", { class: "mono", text: p.desirability.toFixed(2) }), el("td", { class: "mono", text: confLabel(p.confidence) }), el("td", { class: "mono", text: p.share.toFixed(2) }))));
+    const done = { compounds: compounds.length > 0, predict: eps.length > 0, rank: !!ranking };
+    const cur = ["compounds", "predict", "rank"].find((k) => !done[k]) || "export";
+    for (const li of $("steps").children) li.dataset.state = done[li.dataset.step] ? "done" : li.dataset.step === cur ? "current" : "todo";
   }
 
   renderRows();

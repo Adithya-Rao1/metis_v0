@@ -1,5 +1,4 @@
 // One shared 3Dmol viewer per page (browsers cap WebGL contexts). Falls back to a notice when WebGL is missing.
-export const CONFORMER_LABEL = "computed conformer, not an experimental structure";
 
 export function webglAvailable() {
   try {

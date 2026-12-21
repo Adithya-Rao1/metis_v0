@@ -5,7 +5,7 @@
 
 :root{
   --bg:#f6f7f8; --panel:#ffffff; --line:#c9cfd6; --soft:#eceff2; --fg:#1b2127; --muted:#505b67;
-  --accent:#1f5fa8; --accent-soft:#e3edf8; --on-accent:#ffffff;
+  --accent:#1f5fa8; --accent-soft:#e3edf8; --on-accent:#ffffff; --bar-conf:#a9c8ec; --bar-prop:#1f5fa8;
   --note-bg:#fbf0d9; --note-line:#8a5a00; --err:#a3301c;
   --s1:#1f5fa8; --s2:#7a5ea8; --s3:#2f7f78; --s4:#8a6d1f; --s5:#a1475c; --s6:#566270; --s7:#3d7a3d; --s8:#a15a1f;
   --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -14,12 +14,12 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#14181c; --panel:#1b2026; --line:#3a434d; --soft:#252b32; --fg:#e6e9ec; --muted:#a3adb8;
-  --accent:#6aa5e6; --accent-soft:#1f2f42; --on-accent:#0b1520;
+  --accent:#6aa5e6; --accent-soft:#1f2f42; --on-accent:#0b1520; --bar-conf:#9cc4f2; --bar-prop:#2a62a8;
   --note-bg:#33291a; --note-line:#e0a94a; --err:#ee8470;
   --s1:#6aa5e6; --s2:#b49be0; --s3:#5cc2b8; --s4:#d6b658; --s5:#e58aa1; --s6:#9aa7b4; --s7:#7fc27f; --s8:#e09a62; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#14181c; --panel:#1b2026; --line:#3a434d; --soft:#252b32; --fg:#e6e9ec; --muted:#a3adb8;
-  --accent:#6aa5e6; --accent-soft:#1f2f42; --on-accent:#0b1520;
+  --accent:#6aa5e6; --accent-soft:#1f2f42; --on-accent:#0b1520; --bar-conf:#9cc4f2; --bar-prop:#2a62a8;
   --note-bg:#33291a; --note-line:#e0a94a; --err:#ee8470;
   --s1:#6aa5e6; --s2:#b49be0; --s3:#5cc2b8; --s4:#d6b658; --s5:#e58aa1; --s6:#9aa7b4; --s7:#7fc27f; --s8:#e09a62; color-scheme:dark}
 
@@ -242,10 +242,56 @@ div.mcard-pick{cursor:default}
 .mcard-pick input{margin-top:3px;flex:none}
 .mcard-body{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
 .mcard-title{font-size:15px;font-weight:600}
-.mcard-blurb{color:var(--fg)} .mcard-use{color:var(--muted);font-size:13px}
+.mcard-blurb{color:var(--fg)}
 .mcard-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 12px}
 .mcard-metrics{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--panel)}
 .mcard-metrics-body{display:flex;flex-direction:column;gap:10px;min-width:0}
 .mcard-metrics[hidden]{display:none}
 
 [data-testid="rank"] small{display:block;font-size:11px}
+
+/* ranking: property/confidence balance, property rows, score bars */
+.pane{padding:0 0 14px} .pane-foot{display:flex;align-items:center;gap:10px}
+.balance{display:flex;flex-direction:column;gap:8px}
+.balance-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)} .balance-ends b{color:var(--fg);font-weight:600;margin-left:4px}
+.balance-track{position:relative;height:28px;border-radius:4px;overflow:hidden;background:var(--soft);border:1px solid var(--line);display:flex}
+.balance-track i{display:block;height:100%}
+.b-prop{background:var(--bar-prop)}
+.b-conf{background:var(--bar-conf)}
+.balance-track input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:ew-resize}
+.balance-track:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.prop-head,.prop-row{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:6px 12px;align-items:center}
+.prop-head{font-size:11px;color:var(--muted);margin-bottom:4px}
+.prop-row{padding:6px 0;border-top:1px solid var(--line)}
+.prop-name{display:flex;gap:6px;align-items:center;min-width:0;flex-wrap:wrap} .prop-name a{color:var(--fg);text-decoration:none;font-weight:500}
+.prop-range{grid-column:1/-1;display:flex;gap:6px;align-items:center}
+.prop-range .num{width:80px}
+.icon-btn{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 4px} .icon-btn:hover{color:var(--accent)}
+.rank-rows details.run{margin:4px 0} .rank-rows details.run summary{text-transform:none;letter-spacing:0;font-size:12px}
+.pane details summary{cursor:pointer;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.rank-rows details summary{cursor:pointer;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+td.score{min-width:150px;white-space:nowrap}
+.sbar{display:inline-flex;width:110px;height:12px;border-radius:2px;overflow:hidden;background:var(--soft);vertical-align:middle;margin-right:8px}
+.sbar i{display:block;height:100%}
+.sbar i.ghost{opacity:.3}
+.rk{font-weight:600;margin-right:6px} .delta{font-size:11px;color:var(--muted)}
+.steps{list-style:none;margin:0;padding:10px 12px;display:flex;flex-wrap:wrap;row-gap:8px;gap:0;border-bottom:1px solid var(--line);counter-reset:st}
+.steps li{display:flex;align-items:center;gap:6px;counter-increment:st;font-size:13px;color:var(--muted)}
+.steps li::before{content:counter(st);flex:none;width:12px;height:12px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:7px;line-height:1}
+.steps li+li::after{content:none}
+.steps li:not(:last-child)::after{content:"";display:block;width:24px;height:1px;background:var(--line);margin:0 10px;order:3}
+.steps a{color:inherit;text-decoration:none} .steps a:hover{color:var(--fg)}
+.steps li[data-state="done"]{color:var(--fg)} .steps li[data-state="done"]::before{content:"\2713";font-size:7px;background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.steps li[data-state="current"]{color:var(--fg);font-weight:600} .steps li[data-state="current"]::before{border-color:var(--accent);color:var(--accent)}
+.prop-row input,.prop-row select{width:100%;min-width:0;box-sizing:border-box}
+.prop-row .prop-range input{width:80px}
+.prop-row input:focus-visible,.prop-row select:focus-visible{outline-offset:0}
+.prop-head span{text-align:left}
+.legend-key{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:4px;font-weight:400;font-size:11px;color:var(--muted)}
+.legend-key span{display:inline-flex;align-items:center;gap:4px}
+.legend-key .swatch{margin:0}
+.legend-key .ghost{width:14px;height:8px;border:1px dashed var(--muted);background:none}
+.excl{display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);margin-left:auto}
+.prop-range{flex-wrap:wrap}
+.prop-row input[type=checkbox]{width:16px}
+.prop-row .prop-range .num{width:72px}

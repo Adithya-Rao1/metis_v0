@@ -18,7 +18,7 @@ from . import configs
 from .auth import current_user
 from .bundle import change_log_text, files_b64, make_zip
 from .errors import DockprepError
-from .fetch import RcsbFetcher, StructureFetcher, urllib_http_get, validate_pdb_id
+from .fetch import RcsbFetcher, StructureFetcher, fetch_enabled, urllib_http_get, validate_pdb_id
 from .limits import MAX_BODY_BYTES, MAX_UPLOAD_BYTES, sanitize_name
 from .ratelimit import depiction_limit, dockprep_limit
 from .sandbox import run_sandboxed
@@ -33,14 +33,8 @@ def fetcher_provider():
 
 
 def get_fetcher() -> StructureFetcher:
-    import os
-
-    if os.environ.get("METIS_DOCKPREP_FETCH") != "1":
-        raise DockprepError(
-            "fetch_disabled",
-            "Fetching by PDB ID is not enabled on this server; upload the file instead.",
-            503,
-        )
+    if not fetch_enabled():
+        raise DockprepError("fetch_disabled", "Fetch failed.", 503)
     return RcsbFetcher(urllib_http_get)
 
 
@@ -197,6 +191,38 @@ async def post_ligand_depiction(request: Request, user=Depends(current_user)):
     except DockprepError as e:
         raise _handle(e) from None
     return Response(content=svg, media_type="image/svg+xml", headers=_SVG_HEADERS)
+
+
+_SOLVENT_IONS = {"HOH", "WAT", "DOD"}
+
+
+def _entry_summary(raw: bytes, pid: str) -> dict:
+    title, chains, hets = [], [], {}
+    for ln in raw.decode("utf-8", "replace").splitlines():
+        if ln.startswith("TITLE"):
+            title.append(ln[10:].strip())
+        elif ln.startswith("ATOM") and len(ln) > 21 and ln[21] not in chains:
+            chains.append(ln[21])
+        elif ln.startswith("HETATM") and len(ln) > 20 and ln[17:20].strip() not in _SOLVENT_IONS:
+            hets[ln[17:20].strip()] = hets.get(ln[17:20].strip(), 0) + 1
+    return {
+        "pdb_id": pid,
+        "title": " ".join(title)[:300],
+        "chains": sorted(c.strip() or "A" for c in chains)[:20],
+        "heteroatom_groups": sorted(hets)[:30],
+        "size_bytes": len(raw),
+    }
+
+
+@router.get("/pdb/{pdb_id}", dependencies=[Depends(dockprep_limit)])
+async def get_pdb_summary(pdb_id: str, user=Depends(current_user), fetcher=Depends(fetcher_provider)):
+    """Looks an entry up so the page can say found/not found before a job is started; nothing is stored."""
+    try:
+        pid = validate_pdb_id(pdb_id)
+        raw = await anyio.to_thread.run_sync(lambda: fetcher().fetch_pdb(pid))
+        return _entry_summary(raw, pid)
+    except DockprepError as e:
+        raise _handle(e) from None
 
 
 @router.post("/proteins", dependencies=[Depends(dockprep_limit)])

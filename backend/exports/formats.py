@@ -38,6 +38,40 @@ class ExportCompound:
     measured: dict[str, list[float]] = field(default_factory=dict)
     molblock: Optional[str] = None
     conformer_method: Optional[str] = None
+    ranked: Optional[dict] = None  # one entry of the saved ranking (ranking_run.results), None when never ranked
+
+
+@dataclass
+class ExportRanking:
+    """The saved ranking an export carries: when, how much confidence counted, and each property's weight and scoring range."""
+
+    created_at: str
+    lam: float
+    properties: list[dict]  # {endpoint, weight, higher_is_better, min, max, range_source}
+    limits: list[dict]
+
+
+def _rk(c: ExportCompound, key: str) -> object:
+    return "" if c.ranked is None else c.ranked.get(key, "")
+
+
+def _conf(c: ExportCompound, endpoint: str) -> object:
+    for b in (c.ranked or {}).get("breakdown", []):
+        if b["endpoint"] == endpoint:
+            return b["confidence"]
+    return ""
+
+
+def _ranking_lines(rk: Optional[ExportRanking]) -> list[str]:
+    if rk is None:
+        return ["Ranking: not ranked yet"]
+    out = [f"Ranking saved {rk.created_at}: confidence share {rk.lam:g} (0 = property value only, 1 = confidence only)"]
+    for p in rk.properties:
+        rng = "n/a" if p["min"] is None else f"{p['min']:g} to {p['max']:g} ({p['range_source']})"
+        out.append(f"Score property {p['endpoint']}: weight {p['weight']:g}, {'higher' if p['higher_is_better'] else 'lower'} is better, scoring range {rng}")
+    for lim in rk.limits:
+        out.append(f"Hard limit {lim['endpoint']}: min {lim.get('min')}, max {lim.get('max')}")
+    return out
 
 
 def _cell(v: object) -> object:
@@ -52,6 +86,7 @@ def to_csv(
     compounds: list[ExportCompound],
     endpoints: list[str],
     credits: Sequence[str] = (),
+    ranking: Optional[ExportRanking] = None,
 ) -> str:
     head, body = disclaimer()
     out = io.StringIO()
@@ -60,8 +95,10 @@ def to_csv(
     )
     for line in credits:  # training-data attribution from the model cards
         out.write(f"# {_CTRL.sub(' ', line)}\n")
+    for line in _ranking_lines(ranking):
+        out.write(f"# {_CTRL.sub(' ', line)}\n")
     w = csv.writer(out, lineterminator="\n")
-    cols = ["compound", "label", "canonical_smiles"]
+    cols = ["compound", "label", "canonical_smiles", "rank", "score", "rank_value_only", "score_value_only", "passes_limits"]
     for e in endpoints:
         cols += [
             f"{e}_predicted",
@@ -71,11 +108,21 @@ def to_csv(
             f"{e}_ensemble_n",
             f"{e}_coverage",
             f"{e}_sample_size",
+            f"{e}_confidence",
             f"{e}_measured",
         ]
     w.writerow(cols)
     for c in compounds:
-        row: list[object] = [c.index, _cell(c.label or ""), _cell(c.canonical_smiles)]
+        row: list[object] = [
+            c.index,
+            _cell(c.label or ""),
+            _cell(c.canonical_smiles),
+            _rk(c, "blended_rank"),
+            _rk(c, "blended_score"),
+            _rk(c, "property_rank"),
+            _rk(c, "property_score"),
+            _rk(c, "passes_limits"),
+        ]
         for e in endpoints:
             p = c.predictions.get(e)
             if p is None:
@@ -90,6 +137,7 @@ def to_csv(
                     p.coverage,
                     p.sample_size,
                 ]
+            row.append(_conf(c, e) if p is not None else "")
             row.append(";".join(f"{m:g}" for m in c.measured.get(e, [])))
         w.writerow(row)
     return out.getvalue()
@@ -100,23 +148,35 @@ def _sdf_value(v: str) -> str:
     return "\n".join((" " + ln if ln.startswith(">") else ln) for ln in v.split("\n") if ln.strip())
 
 
-def to_sdf(project_name: str, compounds: list[ExportCompound], credits: Sequence[str] = ()) -> str:
+def to_sdf(
+    project_name: str, compounds: list[ExportCompound], credits: Sequence[str] = (), ranking: Optional[ExportRanking] = None
+) -> str:
     head, body = disclaimer()
     recs = []
     for c in compounds:
         mb = (c.molblock or "").replace("\r\n", "\n").rstrip("\n").split("\n")
         if len(mb) < 4:
             raise ValueError("missing molblock")
-        mb[0] = f"Metis compound {c.index}; computed structure, see DISCLAIMER field"
+        mb[0] = f"Metis compound {c.index}"
         method = c.conformer_method or "none: 2D depiction coordinates only (3D conformer generation failed)"
         three_d = c.conformer_method is not None
         fields = {
             "canonical_smiles": c.canonical_smiles,
             "label": c.label or "",
             "conformer_method": method,
-            "conformer_label": "computed (not experimental)"
-            if three_d
-            else "computed 2D depiction (no 3D conformer)",
+            "conformer_label": "3D conformer" if three_d else "2D depiction (no 3D conformer)",
+            **(
+                {
+                    "metis_rank": str(c.ranked["blended_rank"]),
+                    "metis_score": f"{c.ranked['blended_score']:.4f}",
+                    "metis_rank_value_only": str(c.ranked["property_rank"]),
+                    "metis_score_value_only": f"{c.ranked['property_score']:.4f}",
+                    "metis_passes_limits": str(c.ranked["passes_limits"]).lower(),
+                    "metis_ranking_settings": "\n".join(_ranking_lines(ranking)),
+                }
+                if c.ranked
+                else {}
+            ),
             "DISCLAIMER": f"{head}. {body}",
             **({"TRAINING_DATA_ATTRIBUTION": "\n".join(credits)} if credits else {}),
         }
@@ -125,7 +185,9 @@ def to_sdf(project_name: str, compounds: list[ExportCompound], credits: Sequence
                 txt = f"predicted {p.value:g} (interval {p.interval_low:g} to {p.interval_high:g}, coverage {p.coverage:g})"
             else:
                 txt = f"predicted probability {p.probability:g} (calibrated)"
-            fields[f"pred_{e}"] = f"{txt}; ensemble N={p.ensemble_n}; training sample size {p.sample_size}"
+            conf = _conf(c, e)
+            conf_txt = f"; confidence {conf:.3f}" if conf != "" else ""
+            fields[f"pred_{e}"] = f"{txt}; ensemble N={p.ensemble_n}; training sample size {p.sample_size}{conf_txt}"
         for e, vals in sorted(c.measured.items()):
             fields[f"measured_{e}"] = ";".join(f"{m:g}" for m in vals)
         props = "".join(f">  <{k}>\n{_sdf_value(v) or '-'}\n\n" for k, v in fields.items())
@@ -138,7 +200,11 @@ def _latin(s: str) -> str:
 
 
 def to_pdf(
-    project_name: str, compounds: list[ExportCompound], endpoints: list[str], credits: Sequence[str] = ()
+    project_name: str,
+    compounds: list[ExportCompound],
+    endpoints: list[str],
+    credits: Sequence[str] = (),
+    ranking: Optional[ExportRanking] = None,
 ) -> bytes:
     from fpdf import FPDF
 
@@ -171,13 +237,23 @@ def to_pdf(
     )
     for line in credits:
         pdf.multi_cell(0, 4, _latin(line), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+    for line in _ranking_lines(ranking):
+        pdf.multi_cell(0, 4, _latin(line), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
-    for c in compounds:
+    order = sorted(compounds, key=lambda x: (x.ranked is None, (x.ranked or {}).get("blended_rank", 0), x.index))
+    for c in order:
         pdf.set_font("Helvetica", "B", 10)
+        rank_txt = (
+            f"Rank {c.ranked['blended_rank']} (score {c.ranked['blended_score']:.2f}; by value alone {c.ranked['property_rank']}, {c.ranked['property_score']:.2f}"
+            + ("" if c.ranked["passes_limits"] else "; fails a hard limit")
+            + ")  "
+            if c.ranked
+            else ""
+        )
         pdf.multi_cell(
             0,
             5,
-            _latin(f"Compound {c.index}" + (f": {c.label}" if c.label else "")),
+            _latin(rank_txt + f"Compound {c.index}" + (f": {c.label}" if c.label else "")),
             wrapmode="CHAR",
             new_x="LMARGIN",
             new_y="NEXT",
@@ -196,6 +272,9 @@ def to_pdf(
             else:
                 line = f"{e}: predicted probability {p.probability:g} (calibrated)"
             line += f"; N={p.ensemble_n}; sample size {p.sample_size}"
+            conf = _conf(c, e)
+            if conf != "":
+                line += f"; confidence {conf:.3f}"
             if c.measured.get(e):
                 line += "; measured " + ", ".join(f"{m:g}" for m in c.measured[e])
             pdf.multi_cell(0, 4, _latin(line), wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")

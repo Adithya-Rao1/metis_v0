@@ -19,7 +19,8 @@
           <label><input type="radio" name="eng" value="vina" checked> AutoDock Vina</label>
           <label><input type="radio" name="eng" value="gnina"> GNINA</label></fieldset>
         <fieldset class="bare mt8"><legend><b>2. Protein</b></legend>
-          <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb" checked> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off"></div>
+          <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb" checked> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off"> <button class="btn small" type="button" id="pdb-fetch">Fetch</button></div>
+          <p class="legend" id="pdb-msg" role="status" aria-live="polite"></p>
           <div class="inline"><label for="src-up"><input id="src-up" type="radio" name="src" value="upload"> Upload file</label> <label class="sr" for="up">Protein file (.pdb)</label><input id="up" type="file" accept=".pdb,.ent" disabled></div>
           <div class="inline"><label for="chains">Chains to keep (blank: all)</label> <input id="chains" class="mono" size="6" placeholder="A"></div>
           <label><input type="checkbox" id="waters" checked> Remove waters</label>

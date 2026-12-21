@@ -257,6 +257,8 @@ def _ad_type(a: Chem.Atom) -> str:
             return "NA"
         if a.GetDegree() == 1 and a.GetTotalNumHs() == 0:  # nitrile N
             return "NA"
+        if a.GetDegree() == 2 and a.GetTotalNumHs() == 0 and a.GetFormalCharge() == 0 and any(b.GetBondType() == Chem.BondType.DOUBLE for b in a.GetBonds()):  # imine, oxime, azo N
+            return "NA"
         return "N"
     if s == "O":
         return "OA"
@@ -268,6 +270,7 @@ def _ad_type(a: Chem.Atom) -> str:
 
 
 def write_ligand_pdbqt(molh: Chem.Mol, conf_id: int, name: str, log: LigandLog) -> str:
+    Chem.SanitizeMol(molh)  # aromaticity flags go stale after protonation and embedding; atom typing reads them
     rdPartialCharges.ComputeGasteigerCharges(molh)
     conf = molh.GetConformer(conf_id)
     n = molh.GetNumAtoms()
@@ -449,7 +452,6 @@ def prepare_ligand(
         m.SetProp("_Name", name)
         m.SetProp("MetisConformerMethod", method)
         m.SetProp("MetisPH", str(ph))
-        m.SetProp("MetisNote", "computed conformer, not an experimental structure")
         sw.write(m, confId=k)
     sw.close()
     sdf_text = buf.getvalue()
@@ -463,7 +465,6 @@ def prepare_ligand(
         "mol_weight": round(Descriptors.MolWt(molh), 3),
         "net_charge": Chem.GetFormalCharge(molh),
         "canonical_smiles_prepared": Chem.MolToSmiles(Chem.RemoveHs(molh)),
-        "label": "computed conformer, not an experimental structure",
     }
     return {
         "files": {f"{name}.pdbqt": pdbqt, f"{name}.sdf": sdf_text},

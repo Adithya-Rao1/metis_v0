@@ -146,8 +146,6 @@ def conformer(project_id: uuid.UUID, compound_id: uuid.UUID, sc: Scope = Depends
         "compound_id": c["id"],
         "molblock": conf["molblock"],
         "method": conf["method"],
-        "label": "computed",
-        "note": "Computed conformer (not experimental); one low-energy embedding, not a conformer ensemble.",
         "persisted": False,
     }
 

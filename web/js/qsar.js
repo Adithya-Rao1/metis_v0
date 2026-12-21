@@ -128,7 +128,7 @@ function showCreateError(e, form) {
   const msgOf = () => (e.detail && typeof e.detail === "object" && e.detail.message ? String(e.detail.message) : describeError(e).message);
   if (code === "fetch_disabled") {
     disableFetch();
-    say($("form-error"), "Fetching from ChEMBL is not enabled on this server. Upload a CSV instead.", "error");
+    say($("form-error"), "Fetch failed.", "error");
   } else if (code === "bad_target") {
     showFieldErrors(form, { chembl_target: msgOf() }, { alert: false });
     $("chembl-target").focus();

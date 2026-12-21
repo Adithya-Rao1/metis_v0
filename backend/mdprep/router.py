@@ -23,13 +23,13 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.accounts.hooks import on_account_deleted
+from backend.dockprep.fetch import fetch_enabled
 
-from . import limits, runner, simulation, store, tools
 from . import advanced as adv
-from . import protocol_edit
+from . import limits, protocol_edit, runner, simulation, store, tools
 from .auth import current_user
 from .errors import MdprepError
-from .fetch import check_pdb_id
+from .fetch import check_pdb_id, download_entry
 from .limits import MAX_ACTIVE_PER_USER, MAX_TRAJECTORY_BYTES, MAX_UPLOAD_BYTES
 
 log = logging.getLogger("metis.mdprep")
@@ -96,6 +96,24 @@ def _validate_input(req: StructReq) -> tuple[str, bytes] | None:
         raise MdprepError("bad_request", "Structure file is empty or too large.", 422)
     ext = ".pdb" if (req.filename or "").lower().endswith(".pdb") else ".cif"
     return f"input{ext}", raw
+
+
+async def _stage(req: StructReq) -> tuple[tuple[str, bytes] | None, dict[str, bytes]]:
+    """The structure to stage in the job folder and any ligand definitions. A PDB id is downloaded here, on the API host
+    (allowlisted RCSB, size-limited), so the worker that runs the job never touches the internet. With fetching off the
+    id is left for the job, which then fails with fetch_disabled as before."""
+    staged = _validate_input(req)
+    if staged or not req.pdb_id or not fetch_enabled():
+        return staged, {}
+    raw, comps = await anyio.to_thread.run_sync(download_entry, req.pdb_id)
+    return ("input.cif", raw), comps
+
+
+def _write_staged(d: Path, staged: tuple[str, bytes] | None, comps: dict[str, bytes]) -> None:
+    if staged:
+        store.write_input(d, staged[0], staged[1])
+    for name, data in comps.items():
+        store.write_input(d, f"comp_{name}.cif", data)
 
 
 def _discard(d: Path) -> None:
@@ -171,7 +189,7 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
     try:
         _need(tools.PREP_NEEDS, "prepare")
         owner = _owner(user)
-        staged = _validate_input(req)  # a rejected request must leave no job folder and use no quota
+        staged, comps = await _stage(req)  # a rejected request must leave no job folder and use no quota
         _quota(owner)
         if not runner.has_room():
             raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
@@ -188,8 +206,7 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
         params["pdb_id"] = (req.pdb_id or "").upper()
         jid, d = store.new_job(owner, "prepare", params)
         try:
-            if staged:
-                store.write_input(d, staged[0], staged[1])
+            _write_staged(d, staged, comps)
             runner.submit("prepare", d)
         except BaseException:
             _discard(d)
@@ -233,15 +250,14 @@ async def post_advinspect(req: AdvInspectReq, user=Depends(current_user)):
         _need_advanced()
         _need(("gemmi", "pdb2pqr"))
         owner = _owner(user)
-        staged = _validate_input(req)
+        staged, comps = await _stage(req)
         _quota(owner)
         if not runner.has_room():
             raise MdprepError("busy", "The preparation queue is full; try again later.", 503)
         params = {"pdb_id": (req.pdb_id or "").upper(), "strip_glycans": req.strip_glycans, "chains": req.chains, "ph": req.ph}
         jid, d = store.new_job(owner, "advinspect", params)
         try:
-            if staged:
-                store.write_input(d, staged[0], staged[1])
+            _write_staged(d, staged, comps)
             runner.submit("advinspect", d)
         except BaseException:
             _discard(d)

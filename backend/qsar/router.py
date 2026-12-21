@@ -128,9 +128,7 @@ async def post_job(request: Request, user=Depends(current_user)):
             staged = csvcheck.validate(req.csv_b64, req.smiles_col, req.value_col)  # before any folder exists
         else:
             if not chembl.fetch_enabled():
-                raise QsarError(
-                    "fetch_disabled", "Fetching from ChEMBL is not enabled on this server; upload a CSV.", 503
-                )
+                raise QsarError("fetch_disabled", "Fetch failed.", 503)
             params["chembl_target"] = chembl.check_target(req.chembl_target or "")
         _quota(owner)
         if not runner.has_room():

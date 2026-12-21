@@ -82,7 +82,6 @@ def test_a_project_table_has_every_required_field(journey, stack):
     # 3D conformer labelled as computed, one shared WebGL viewer
     pg.locator("tr.sel-row button:has-text('3D')").nth(1).click()
     pg.wait_for_function("() => document.getElementById('viewer').dataset.shown === '1'")
-    assert "computed conformer, not an experimental structure" in pg.inner_text("#viewer-cap")
     assert pg.locator("#viewer canvas").count() == 1
     assert csp_errors(pg) == []
 
@@ -107,7 +106,6 @@ def test_b_uncertainty_panel_and_model_page(journey):
     assert len(pcts) == 3 and 98 <= sum(pcts) <= 102
     assert pg.get_attribute("#viewer", "data-webgl") == "on"
     pg.wait_for_function("() => document.getElementById('viewer').dataset.shown === '1'")
-    assert "computed conformer" in pg.inner_text("#viewer-cap")
     if pg.locator("#fragments button").count():
         pg.locator("#fragments button").first.click()
         pg.wait_for_function("() => document.querySelector('#d2 img').src.includes('highlight=')")
@@ -141,22 +139,22 @@ def test_c_ranking_weights_limits_and_min_max(journey):
     assert float(pg.input_value("[data-tmax=synreg]")) == pytest.approx(hi, rel=1e-9)
     assert pg.get_attribute("#lam", "value") == "25" and pg.inner_text("#lamv") == "25%"
     # the project is ranked with the defaults on load
-    pg.wait_for_function("() => document.querySelector('[data-testid=rank]').textContent.startsWith('#')")
+    pg.wait_for_function("() => document.querySelector('[data-testid=rank]').textContent.match(/^\\d/)")
     # a hard limit that exactly one compound breaks: max = the middle synreg value
     vals = sorted(_first_number(pg.locator("[data-pred=synreg] a").nth(i).inner_text()) for i in range(3))
-    pg.click("summary:has-text('Hard limits')")
-    pg.fill("[data-limit-max=synreg]", str(vals[1]))
+    pg.select_option("[data-direction=synreg]", "lower")
+    pg.check("[data-exclude=synreg]")
     pg.fill("[data-weight=syncls]", "3")
     pg.select_option("[data-direction=syncls]", "lower")
     pg.fill("[data-tmin=synreg]", "-5")
-    pg.fill("[data-tmax=synreg]", "10")
+    pg.fill("[data-tmax=synreg]", str(vals[1]))
     pg.locator("#lam").fill("50")
     with pg.expect_request(lambda r: r.method == "PUT" and r.url.endswith("/ranking")) as req:
         pg.click("#rank-save")
     sent = req.value.post_data_json
     assert req.value.headers.get("x-csrf-token")
     w = {x["endpoint"]: x for x in sent["weights"]}
-    assert w["synreg"]["target_min"] == -5 and w["synreg"]["target_max"] == 10  # edited range is sent
+    assert w["synreg"]["target_min"] == -5 and w["synreg"]["target_max"] == vals[1]  # edited range is sent
     assert "target_min" not in w["syncls"]  # untouched range is left to the model default
     assert w["syncls"]["weight"] == 3 and w["syncls"]["higher_is_better"] is False and sent["lam"] == 0.5
     assert sent["limits"] == [
@@ -164,30 +162,25 @@ def test_c_ranking_weights_limits_and_min_max(journey):
     ]
     pg.wait_for_function("() => document.getElementById('rank-msg').textContent.startsWith('Ranked')")
     ranks = pg.eval_on_selector_all("[data-testid=rank]", "els=>els.map(e=>e.firstChild.textContent)")
-    assert all(re.fullmatch(r"#\d", r) for r in ranks) and sorted(r[1] for r in ranks) == [
+    assert all(re.fullmatch(r"\d", r) for r in ranks) and sorted(r[0] for r in ranks) == [
         "1",
         "2",
         "3",
     ]
-    assert pg.inner_text("[data-testid=nfail]") == "1 fail a hard limit"
+    assert pg.inner_text("[data-testid=nfail]") == "1 excluded"
     # the failer keeps its numeric rank, shows the word fail and the limit note; and ranks last
     fail_rows = pg.locator("tr.sel-row:has([data-testid=fail])")
     assert fail_rows.count() == 1 and fail_rows.locator("[data-testid=fail]").inner_text() == "fail"
-    assert re.match(r"#3", fail_rows.locator("[data-testid=rank]").inner_text())
+    assert re.match(r"3", fail_rows.locator("[data-testid=rank]").inner_text())
     assert f"limit: < {vals[1]}" in fail_rows.inner_text()
-    # breakdown sums to R
-    shares = [
-        float(x)
-        for x in pg.eval_on_selector_all("#bd-table tbody tr td:last-child", "els=>els.map(e=>e.textContent)")
-    ]
-    big_r = float(re.search(r"score ([\d.]+)", pg.inner_text("#bd-title")).group(1))
-    assert len(shares) == 2 and abs(sum(shares) - big_r) < 0.011
+    # every row carries a score bar
+    assert pg.locator("[data-testid=score] .sbar").count() == 3
     # persisted: reload shows the saved config (GET /ranking) and recomputes the ranking
     pg.reload()
     pg.wait_for_function("() => document.querySelector('[data-testid=nfail]')")
     assert pg.input_value("[data-tmin=synreg]") == "-5" and pg.input_value("[data-weight=syncls]") == "3"
     assert pg.input_value("[data-direction=syncls]") == "lower" and pg.inner_text("#lamv") == "50%"
-    assert pg.inner_text("[data-testid=nfail]") == "1 fail a hard limit"
+    assert pg.inner_text("[data-testid=nfail]") == "1 excluded"
     # a config the API rejects shows its message and is not applied
     pg.fill("[data-weight=syncls]", "0")
     pg.fill("[data-weight=synreg]", "0")

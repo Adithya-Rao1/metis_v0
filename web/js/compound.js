@@ -1,7 +1,7 @@
 // Uncertainty panel for one prediction: GET /predictions/{id}/uncertainty (PredictionDetail) plus the compound's depiction and conformer.
 import { el, qs, qsId, renderChrome, showCredits, showError, showLoading, stateBox } from "./chrome.js";
 import { authed, depictionUrl, describeError, get, post, requireSession, smilesPicture } from "./api.js";
-import { SharedViewer, CONFORMER_LABEL } from "./viewer.js";
+import { SharedViewer } from "./viewer.js";
 import { fmtInt, fmtVal } from "./format.js";
 import { mountNotes } from "./notes.js";
 
@@ -79,7 +79,7 @@ async function load() {
     $("d2").replaceChildren(el("img", { class: "mol big", src: depictionUrl(pid, cid, hl), alt: `2D structure of ${cname}${frag ? " with the selected fragment highlighted" : ""}` }));
     $("d2cap").textContent = frag ? `Highlighted fragment: ${Math.round(frag.share * 100)}% of model disagreement.` : cname;
     const mb = await ensureConformer();
-    if (mb) { viewer.showMolblock(mb, hl); cap.textContent = `${cname}${frag ? ", highlighted fragment" : ""}. ${CONFORMER_LABEL}.`; }
+    if (mb) { viewer.showMolblock(mb, hl); cap.textContent = `${cname}${frag ? ", highlighted fragment" : ""}`; }
   }
   // Fragment attribution is shown only if the server sent the field at all (it is omitted unless METIS_ENABLE_ATTRIBUTION is on).
   const fr = $("fragments");

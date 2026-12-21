@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Optional
 
@@ -131,3 +132,54 @@ def rank_project(
                     }
                 )
     return ranked, stale
+
+
+def effective_ranges(registry: ModelRegistry, config: RankingConfig) -> dict[str, dict]:
+    """Scoring range per ranked property and where it came from: the user's edit or the model's training-data default."""
+    out: dict[str, dict] = {}
+    for w in config.weights:
+        if w.target_min is not None:
+            out[w.endpoint] = {"min": w.target_min, "max": w.target_max, "source": "user"}
+            continue
+        rng = registry.model_card(w.endpoint).default_range
+        out[w.endpoint] = {"min": rng[0], "max": rng[1], "source": "dataset"} if rng else {"min": None, "max": None, "source": "none"}
+    return out
+
+
+def save_run(
+    session: Session,
+    owner_id: uuid.UUID,
+    project_id: uuid.UUID,
+    config: RankingConfig,
+    ranges: dict[str, dict],
+    ranked: list[RankedCompound],
+) -> uuid.UUID:
+    labels = {
+        str(r[0]): r[1]
+        for r in session.execute(
+            text("SELECT id, label FROM compound WHERE project_id = :pid AND owner_id = :uid"),
+            {"pid": project_id, "uid": owner_id},
+        )
+    }
+    results = [{**r.model_dump(mode="json"), "label": labels.get(r.compound_id)} for r in ranked]
+    return session.execute(
+        text(
+            "INSERT INTO ranking_run (owner_id, project_id, config, ranges, results) "
+            "VALUES (:uid, :pid, CAST(:c AS jsonb), CAST(:g AS jsonb), CAST(:r AS jsonb)) RETURNING id"
+        ),
+        {"uid": owner_id, "pid": project_id, "c": config.model_dump_json(), "g": json.dumps(ranges), "r": json.dumps(results)},
+    ).scalar_one()
+
+
+def list_runs(session: Session, owner_id: uuid.UUID, project_id: uuid.UUID, limit: int = 50) -> list[dict]:
+    rows = session.execute(
+        text(
+            "SELECT id, created_at, config, ranges, results FROM ranking_run WHERE project_id = :pid AND owner_id = :uid "
+            "ORDER BY created_at DESC, id LIMIT :n"
+        ),
+        {"pid": project_id, "uid": owner_id, "n": limit},
+    ).mappings()
+    return [
+        {"id": str(r["id"]), "created_at": r["created_at"], "config": r["config"], "ranges": r["ranges"], "results": r["results"]}
+        for r in rows
+    ]

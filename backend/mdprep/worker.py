@@ -6,6 +6,7 @@ contain structure content."""
 
 import json
 import os
+import shutil
 import sys
 import traceback
 from dataclasses import asdict
@@ -62,6 +63,9 @@ def _prepare(d: Path, p: dict) -> dict:
     from backend.mdprep.prepare import Options, Refused, prepare
 
     out = d / "run"
+    out.mkdir(parents=True, exist_ok=True)
+    for f in d.glob("comp_*.cif"):  # ligand definitions staged by the API host
+        shutil.copy(f, out / f.name[len("comp_") :])
     src = next((str(d / n) for n in ("input.cif", "input.pdb") if (d / n).exists()), (p.get("pdb_id") or ""))
     opts = Options(
         source=src,

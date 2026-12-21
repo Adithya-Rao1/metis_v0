@@ -3,6 +3,7 @@ import { el, qs, renderChrome, say, stateBox } from "./chrome.js";
 import { api, authed, b64ToBlob, bytesToB64, depictionUrl, describeError, get, post, requireSession, saveBlob, smilesPicture } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 import { num } from "./format.js";
+import { wirePdbLookup } from "./pdblookup.js";
 
 const $ = (id) => document.getElementById(id);
 const user = await requireSession();
@@ -12,7 +13,8 @@ const viewer = new SharedViewer($("viewer"));
 
 const eng = () => document.querySelector('input[name="eng"]:checked').value;
 const src = () => document.querySelector('input[name="src"]:checked').value;
-document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => { $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb"; }));
+document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => { $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb"; $("pdb-fetch").disabled = src() !== "pdb"; }));
+wirePdbLookup({ input: $("pdbid"), button: $("pdb-fetch"), status: $("pdb-msg") });
 if (qs("pdb")) $("pdbid").value = qs("pdb").slice(0, 8);
 
 // ---- ligand picker: a project compound gets a 2D depiction ----
@@ -156,7 +158,7 @@ function render() {
   if (pdbFile && viewer.ok) {
     viewer.showDocking({ pdb: decode(pdbFile), sdf: sdfName ? decode(ligand.files[sdfName]) : null, box: site ? { center: site.center, size: site.size } : null,
       siteResidues: site ? site.residues.map(parseResidue).filter(Boolean) : [] });
-    $("viewer-cap").textContent = `Prepared protein${rpt.pdb_id ? " " + rpt.pdb_id : ""} (experimental coordinates, changes listed below), search box${sdfName ? " and the prepared ligand (a computed conformer, not an experimental structure)" : ""}.`;
+    $("viewer-cap").textContent = `Prepared protein${rpt.pdb_id ? " " + rpt.pdb_id : ""}, search box${sdfName ? " and ligand" : ""}`;
   }
   const log = [...protein.change_log, ...sites.change_log, ...(ligand ? ligand.change_log : [])];
   const out = [];

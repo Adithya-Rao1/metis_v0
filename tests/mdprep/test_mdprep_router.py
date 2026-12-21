@@ -325,3 +325,44 @@ def test_files_lists_what_the_analysis_needs():
     r = c.get(f"/mdprep/jobs/{jid}/files").json()
     assert r["needed"] == ["prod.xtc", "prod.tpr", "em.gro"] and r["present"] == ["prod.xtc"]
     assert _client(OTHER).get(f"/mdprep/jobs/{jid}/files").status_code == 404
+
+
+def _rmod():
+    import importlib
+
+    return importlib.import_module("backend.mdprep.router")
+
+
+def test_pdb_id_is_downloaded_on_the_api_host_and_staged_for_the_worker(monkeypatch):
+    monkeypatch.setenv("METIS_DOCKPREP_FETCH", "1")
+    calls = []
+
+    def fake_download(pid):
+        calls.append(pid)
+        return b"data_1M17\n", {"AQ4": b"data_AQ4\n"}
+
+    monkeypatch.setattr(_rmod(), "download_entry", fake_download)
+    r = _client().post("/mdprep/jobs", json={"pdb_id": "1m17"})
+    assert r.status_code == 202 and calls == ["1m17"]
+    d = store.job_dir(str(USER.id), r.json()["id"])
+    assert (d / "input.cif").read_bytes() == b"data_1M17\n" and (d / "comp_AQ4.cif").read_bytes() == b"data_AQ4\n"
+
+
+def test_pdb_id_is_left_to_the_job_when_fetching_is_off(monkeypatch):
+    monkeypatch.setenv("METIS_DOCKPREP_FETCH", "0")
+    monkeypatch.setattr(_rmod(), "download_entry", lambda pid: pytest.fail("must not download with fetching off"))
+    r = _client().post("/mdprep/jobs", json={"pdb_id": "1M17"})
+    assert r.status_code == 202
+    assert not (store.job_dir(str(USER.id), r.json()["id"]) / "input.cif").exists()
+
+
+def test_a_failed_download_leaves_no_job_folder(monkeypatch):
+    monkeypatch.setenv("METIS_DOCKPREP_FETCH", "1")
+
+    def boom(pid):
+        raise MdprepError("fetch_failed", "Structure could not be fetched.", 502)
+
+    monkeypatch.setattr(_rmod(), "download_entry", boom)
+    c = _client()
+    assert c.post("/mdprep/jobs", json={"pdb_id": "1M17"}).status_code == 502
+    assert store.count_jobs(str(USER.id)) == 0

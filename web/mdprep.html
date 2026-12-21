@@ -16,7 +16,8 @@
     <div>
       <form id="md-form" method="post" action="#js-required" novalidate>
         <fieldset class="bare"><legend><b>1. Structure</b></legend>
-          <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb"> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off" disabled></div>
+          <div class="inline"><label for="src-pdb"><input id="src-pdb" type="radio" name="src" value="pdb"> PDB ID</label> <label class="sr" for="pdbid">PDB ID</label><input id="pdbid" class="mono" size="6" maxlength="8" placeholder="1M17" autocomplete="off" disabled> <button class="btn small" type="button" id="pdb-fetch">Fetch</button></div>
+          <p class="legend" id="pdb-msg" role="status" aria-live="polite"></p>
           <div class="inline"><label for="src-up"><input id="src-up" type="radio" name="src" value="upload" checked> Upload file</label> <label class="sr" for="up">Structure file (.cif or .pdb)</label><input id="up" type="file" accept=".cif,.pdb,.ent"></div>
           <p class="mt8"><button class="btn" type="button" id="inspect">Inspect structure</button></p>
           <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p></fieldset>

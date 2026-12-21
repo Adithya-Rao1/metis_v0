@@ -234,7 +234,7 @@ def test_export_csv(client, queue, loaded):
     head, body = disclaimer()
     assert body in r.text and r.text.startswith("# ")
     rows = [ln for ln in r.text.splitlines() if not ln.startswith("# ")]
-    assert rows[0].startswith("compound,label,canonical_smiles,ames_predicted") and len(rows) == 4
+    assert rows[0].startswith("compound,label,canonical_smiles,rank,score,rank_value_only,score_value_only,passes_limits,ames_predicted") and len(rows) == 4
     assert "verdict" not in r.text.lower()
 
 
@@ -262,16 +262,15 @@ def test_export_sdf(client, queue, loaded):
             body in rec
             and "<conformer_method>" in rec
             and "ETKDG" in rec
-            and "computed (not experimental)" in rec
         )
-        assert rec.splitlines()[0].startswith("Metis compound") and "DISCLAIMER" in rec.splitlines()[0]
+        assert rec.splitlines()[0].startswith("Metis compound")
         m = Chem.MolFromMolBlock(rec.split("M  END")[0] + "M  END\n")
         assert m is not None and m.GetConformer().Is3D()
     assert "predicted" in recs[0] and "ensemble N=5" in recs[0]
     suppl = Chem.SDMolSupplier()
     suppl.SetData(r.text)
     mols = [m for m in suppl if m is not None]
-    assert len(mols) == 3 and mols[0].GetProp("conformer_label").startswith("computed")
+    assert len(mols) == 3 and mols[0].GetProp("conformer_label") == "3D conformer"
 
 
 def test_export_pdf(client, queue, loaded):
@@ -547,3 +546,73 @@ def test_exports_carry_the_training_data_attribution(client, queue, loaded):
     assert f"# {CREDIT}\n" in client.get(f"/projects/{pid}/export?format=csv", headers=H("a")).text
     assert CREDIT in client.get(f"/projects/{pid}/export?format=sdf", headers=H("a")).text
     assert b"Test data" in client.get(f"/projects/{pid}/export?format=pdf", headers=H("a")).content
+
+
+RANK_CFG = {
+    "weights": [
+        {"endpoint": "logd", "weight": 2, "higher_is_better": True},
+        {"endpoint": "ames", "weight": 1, "higher_is_better": False, "target_min": 0.0, "target_max": 1.0},
+    ],
+    "limits": [],
+    "lam": 0.25,
+}
+
+
+def test_every_ranking_is_kept_and_listed_newest_first(client, queue, loaded):
+    pid, _ = loaded
+    run_job(client, queue, pid, endpoints=["logd", "ames"])
+    assert client.get(f"/projects/{pid}/rankings", headers=H("a")).json() == {"runs": []}
+    first = client.put(f"/projects/{pid}/ranking", json=RANK_CFG, headers=H("a")).json()
+    second = client.put(f"/projects/{pid}/ranking", json={**RANK_CFG, "lam": 0.6}, headers=H("a")).json()
+    runs = client.get(f"/projects/{pid}/rankings", headers=H("a")).json()["runs"]
+    assert [r["id"] for r in runs] == [second["run_id"], first["run_id"]]
+    assert [r["config"]["lam"] for r in runs] == [0.6, 0.25]
+    assert len(runs[0]["results"]) == 3 and {"blended_rank", "property_rank", "label", "breakdown"} <= set(runs[0]["results"][0])
+    assert runs[1]["ranges"]["ames"] == {"min": 0.0, "max": 1.0, "source": "user"}
+    assert runs[1]["ranges"]["logd"]["source"] == "dataset" and runs[1]["ranges"]["logd"]["min"] is not None
+
+
+def test_a_rejected_config_is_not_kept(client, queue, loaded):
+    pid, _ = loaded
+    run_job(client, queue, pid, endpoints=["logd"])
+    bad = {"weights": [{"endpoint": "nope", "weight": 1, "higher_is_better": True}]}
+    assert client.put(f"/projects/{pid}/ranking", json=bad, headers=H("a")).status_code == 422
+    assert client.get(f"/projects/{pid}/rankings", headers=H("a")).json() == {"runs": []}
+
+
+def test_rankings_are_private_to_the_owner(client, queue, loaded):
+    pid, _ = loaded
+    run_job(client, queue, pid, endpoints=["logd", "ames"])
+    client.put(f"/projects/{pid}/ranking", json=RANK_CFG, headers=H("a"))
+    assert client.get(f"/projects/{pid}/rankings", headers=H("b")).status_code == 404
+
+
+def test_exports_carry_rank_score_confidence_and_ranges(client, queue, loaded):
+    pid, _ = loaded
+    run_job(client, queue, pid, endpoints=["logd", "ames"])
+    ranked = {x["compound_id"]: x for x in client.put(f"/projects/{pid}/ranking", json=RANK_CFG, headers=H("a")).json()["ranking"]}
+    csv_text = client.get(f"/projects/{pid}/export?format=csv", headers=H("a")).text
+    comments = [ln for ln in csv_text.splitlines() if ln.startswith("# ")]
+    assert any("confidence share 0.25" in ln for ln in comments)
+    assert any("Score property ames" in ln and "scoring range 0 to 1 (user)" in ln for ln in comments)
+    assert any("Score property logd" in ln and "(dataset)" in ln for ln in comments)
+    import csv as _csv
+    import io
+
+    rows = list(_csv.DictReader(io.StringIO("\n".join(ln for ln in csv_text.splitlines() if not ln.startswith("# ")))))
+    assert sorted(int(r["rank"]) for r in rows) == [1, 2, 3]
+    best = min(ranked.values(), key=lambda x: x["blended_rank"])
+    top = next(r for r in rows if r["rank"] == "1")
+    assert abs(float(top["score"]) - best["blended_score"]) < 1e-9
+    assert top["logd_confidence"] != "" and top["logd_interval_low"] != "" and top["ames_probability"] != ""
+    sdf = client.get(f"/projects/{pid}/export?format=sdf", headers=H("a")).text
+    assert sdf.count("<metis_rank>") == 3 and "<metis_ranking_settings>" in sdf and "confidence " in sdf
+    pdf = client.get(f"/projects/{pid}/export?format=pdf", headers=H("a"))
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and b"Rank 1" in pdf.content
+
+
+def test_unranked_export_says_so(client, queue, loaded):
+    pid = seeded(client, queue, loaded)
+    csv_text = client.get(f"/projects/{pid}/export?format=csv", headers=H("a")).text
+    assert "# Ranking: not ranked yet" in csv_text
+    assert all(not ln.split(",")[3] for ln in csv_text.splitlines()[1:] if not ln.startswith("#") and ln and not ln.startswith("compound,"))

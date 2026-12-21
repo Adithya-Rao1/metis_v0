@@ -4,6 +4,7 @@ import { confirmDialog, el, getConfig, qs, renderChrome, say } from "./chrome.js
 import { api, authed, bytesToB64, del, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 import { initAdvanced } from "./mdadv.js";
+import { wirePdbLookup } from "./pdblookup.js";
 
 const $ = (id) => document.getElementById(id);
 const JOB_RE = /^[0-9a-f]{32}$/;
@@ -29,8 +30,10 @@ const state = { prep: null, timer: null, frames: 0, playing: null };
 
 const src = () => document.querySelector('input[name="src"]:checked').value;
 document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => {
-  $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb";
+  $("up").disabled = src() !== "upload"; $("pdbid").disabled = src() !== "pdb"; $("pdb-fetch").disabled = src() !== "pdb";
 }));
+$("pdb-fetch").disabled = true;
+wirePdbLookup({ input: $("pdbid"), button: $("pdb-fetch"), status: $("pdb-msg") });
 
 function structureBody() {
   if (src() === "pdb") {
@@ -161,7 +164,7 @@ async function refreshRun() {
   if (!state.prep) return;
   const s = await authed(() => get(`/mdprep/jobs/${state.prep}/simulation`));
   const running = s.status === "running";
-  $("run-note").hidden = s.enabled; if (!s.enabled) $("run-note").textContent = "Running simulations is not enabled on this server. Run the bundle yourself and upload the outputs.";
+  $("run-note").hidden = true;
   $("run-start").disabled = !s.enabled || running;
   $("run-stop").disabled = !running;
   const pct = s.total_ns ? Math.min(100, (100 * s.done_ns) / s.total_ns) : 0;

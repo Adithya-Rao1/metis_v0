@@ -8,12 +8,10 @@ Runs on the worker: model predictions; MD `prepare`, `analyze` and `viewer`; doc
 training and QSAR predictions. Stays on the API host: MD `inspect`, structure depictions (small and frequent), the
 optional local GROMACS run (`METIS_MD_RUN`, off by default), and the ChEMBL download.
 
-- **MD prep needs the user's own input; the worker never fetches from RCSB.** `METIS_DOCKPREP_FETCH` is off on the worker (the
-  unit does not set it, and nothing forwards it from the API host), so a PDB code alone fails with `fetch_disabled`. The user must
-  upload the structure file and, when a ligand is simulated, give its SMILES (`ligand_smiles`). Without a SMILES the worker tries
-  to read the ligand's definition from RCSB and fails with `fetch_disabled`. There is no separate ligand-structure upload.
-  Proved on a real CPX42 on 2026-12-17: 1M17 chain A with ligand AQ4 and its SMILES prepared in about 70 s with fetching off.
-  Do not turn fetching on to work around this: it would let the worker call out to the internet.
+- **The worker never fetches from RCSB.** `METIS_DOCKPREP_FETCH` is off on the worker. With it on at the API host, a PDB code
+  is downloaded there (allowlisted host, size limit) together with the definitions of the entry's ligands, and staged in the job
+  folder that is shipped to the worker. With it off at the API host, a PDB code alone fails with `fetch_disabled` and the user
+  uploads the file and gives the ligand SMILES. Do not turn fetching on at the worker: it would let the worker call out to the internet.
 - A QSAR model is a pickle. When training ran on the worker, predictions also run on the worker (the model is sent with
   each request) so the API host never loads a file the worker wrote. If you later turn burst off, models trained on the
   worker would be loaded locally; delete them or retrain first.

@@ -31,6 +31,12 @@
      <a class="btn" id="lnk-export" href="report.html">Export</a>
      <button class="btn" type="button" id="rename-project">Rename project</button>
      <button class="btn" type="button" id="del-project">Delete project</button></div>
+   <ol class="steps" id="steps" aria-label="Project steps">
+     <li data-step="compounds"><a id="st-add" href="add.html">Compounds</a></li>
+     <li data-step="predict"><a id="st-pred" href="add.html">Predictions</a></li>
+     <li data-step="rank"><span>Ranking</span></li>
+     <li data-step="export"><a id="st-export" href="report.html">Export</a></li>
+   </ol>
    <div class="toolbar" id="chips" aria-live="polite"></div>
    <div id="ptable-state"></div>
    <div class="row" id="ptable-row" hidden>
@@ -49,23 +55,19 @@
         <div><h2 class="mt0">2D view</h2><div id="dock2d"></div></div>
       </section>
     </div>
-    <aside class="drawer" aria-label="Ranking settings" id="rankpanel">
-      <div><h2>Rank compounds</h2>
-        <p class="legend">Set what matters for this project. Each compound gets one score from its predicted properties.</p>
-        <div id="weights" class="rank-rows"></div></div>
-      <div><h2>Uncertainty</h2>
-        <div class="slider"><label for="lam">How much uncertainty counts: <span class="mono" id="lamv">25%</span></label>
-          <input id="lam" type="range" min="0" max="100" step="1" value="25">
-          <div class="ends"><span>Predicted value only</span><span>Favour confident predictions</span></div></div>
-        <p class="legend" id="lam-help"></p>
-        <p class="legend">Confidence is high when a prediction's interval is narrower than the model's typical interval. For classifiers it is high when the probability is far from 50%.</p></div>
-      <div><details><summary><b>Hard limits</b> (optional)</summary><div id="limits" class="rank-rows"></div>
-        <p class="legend">Compounds that fail a limit stay in the table, marked fail, and rank below the rest.</p></details></div>
-      <div><button class="btn primary" type="button" id="rank-save">Rank compounds</button>
-        <p class="legend" id="rank-msg" role="status" aria-live="polite"></p></div>
-      <div><h2>Why this rank</h2><p class="legend" id="bd-title"></p>
-        <div class="stack" id="stack" role="img" aria-label="Contribution of each property to the score"></div>
-        <table id="bd-table" class="mt6"><thead><tr><th scope="col">Property</th><th scope="col">Value score</th><th scope="col">Confidence</th><th scope="col">Contribution</th></tr></thead><tbody></tbody></table></div>
+    <aside class="drawer" aria-label="Scoring" id="rankpanel">
+      <section class="pane"><h2>Score</h2>
+        <div class="balance">
+          <div class="balance-ends"><span title="Narrow prediction intervals score high">Confidence <b class="mono" id="lamv">25%</b></span><span>Property <b class="mono" id="propv">75%</b></span></div>
+          <div class="balance-track"><i class="b-conf" id="b-conf"></i><i class="b-prop" id="b-prop"></i>
+            <input id="lam" type="range" min="0" max="100" step="1" value="25" aria-label="Weight on prediction confidence"></div>
+        </div></section>
+      <section class="pane"><h2>Properties</h2>
+        <div class="prop-head" aria-hidden="true"><span></span><span>Weight</span><span>Better</span></div>
+        <div id="weights" class="rank-rows"></div></section>
+      <section class="pane"><details id="history"><summary>History</summary><div id="history-list" class="rank-rows"></div></details></section>
+      <div class="pane pane-foot"><button class="btn primary" type="button" id="rank-save">Rank</button>
+        <span class="legend" id="rank-msg" role="status" aria-live="polite"></span></div>
     </aside>
    </div>
   </div>

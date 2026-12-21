@@ -3,6 +3,7 @@ HTTPS, a size limit, a timeout and no cross-host redirects."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Protocol
 from urllib.parse import urlparse
@@ -15,6 +16,10 @@ HttpGet = Callable[[str, int, float], bytes]  # (url, max_bytes, timeout_s) -> b
 
 class StructureFetcher(Protocol):
     def fetch_pdb(self, pdb_id: str) -> bytes: ...
+
+
+def fetch_enabled() -> bool:
+    return os.environ.get("METIS_DOCKPREP_FETCH", "1") not in ("0", "off")
 
 
 def validate_pdb_id(pdb_id: str) -> str:

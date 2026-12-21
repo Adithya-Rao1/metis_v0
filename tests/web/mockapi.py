@@ -73,6 +73,7 @@ class MockApi:
         self.depiction_route = depiction_route       # POST /dockprep/depiction answers an SVG; False: the route does not exist (404)
         self.user = {**USER, "tier": tier}
         self.config = ranked
+        self.runs: list[dict] = []
         self.calls: list[tuple[str, str, object]] = []
         self.overrides: dict[tuple[str, str], tuple[int, object, dict]] = {}   # (method, path regex) -> (status, body, headers)
         self.notes: list[dict] = []                  # project notes (stateful: POST/PATCH/DELETE change this list)
@@ -186,6 +187,8 @@ class MockApi:
                 return 204, None, {}
         if path == "/dockprep/depiction" and method == "POST":
             return (200, SVG, {"content-type": "image/svg+xml"}) if self.depiction_route else (404, {"detail": "not found"}, {})
+        if path == f"/projects/{PID}/rankings" and method == "GET":
+            return 200, {"runs": list(reversed(self.runs))}, {}
         if path == f"/projects/{PID}/ranking" and method == "GET":
             return 200, {"config": self.config, "persisted": self.config is not None}, {}
         if path == f"/projects/{PID}/ranking" and method == "PUT":
@@ -194,6 +197,8 @@ class MockApi:
                 ranking = self.rank(body)
             except Exception as e:  # noqa: BLE001 - mirrors the API's 422
                 return 422, {"detail": str(e)}, {}
+            names = {c["id"]: c.get("label") for c in self.compounds()}
+            self.runs.append({"id": f"run{len(self.runs) + 1}", "created_at": f"2026-01-01T00:0{len(self.runs) % 10}:00Z", "config": body, "ranges": {}, "results": [{**r, "label": names.get(r["compound_id"])} for r in ranking]})
             return 200, {"config": body, "persisted": True, "formula": "R_j = (1 - lam) S_j + lam C_j", "stale_model_version": False, "stale_predictions": [], "ranking": ranking}, {}
         if m := re.fullmatch(rf"/projects/{PID}/compounds/([^/]+)/depiction\.svg", path):
             return 200, SVG, {"content-type": "image/svg+xml"}
@@ -219,6 +224,12 @@ class MockApi:
             if method == "POST":
                 self.consents[body["scope"]] = body["granted"]
             return 200, {"consents": {k: {"granted": v, "granted_at": None} for k, v in self.consents.items()}, "history": []}, {}
+        if path.startswith("/dockprep/pdb/"):
+            pid = path.rsplit("/", 1)[1]
+            if pid == "1M17":
+                return 200, {"pdb_id": "1M17", "title": "EGFR kinase domain with erlotinib", "chains": ["A"], "heteroatom_groups": ["AQ4"], "size_bytes": 1000}, {}
+            if pid == "9ZZZ":
+                return 404, {"detail": {"code": "not_found", "message": "PDB ID not found."}}, {}
         if path.startswith("/dockprep/"):
             return 503, {"detail": {"code": "fetch_disabled", "message": "Fetching by PDB ID is not enabled on this server; upload the file instead."}}, {}
         return 404, {"detail": "not found"}, {}

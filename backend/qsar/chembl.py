@@ -43,7 +43,7 @@ class Transient(Exception):
 
 
 def fetch_enabled() -> bool:
-    return os.environ.get("METIS_QSAR_FETCH") == "1"
+    return os.environ.get("METIS_QSAR_FETCH", "1") not in ("0", "off")
 
 
 def check_target(target: str) -> str:
@@ -170,9 +170,7 @@ def fetch_activities(
 ) -> FetchInfo:
     """Download binding-assay activity records for `target` into `dest` (CSV with the COLUMNS above)."""
     if not fetch_enabled():
-        raise QsarError(
-            "fetch_disabled", "Fetching from ChEMBL is not enabled on this server; upload a CSV.", 503
-        )
+        raise QsarError("fetch_disabled", "Fetch failed.", 503)
     target, activity_type = check_target(target), check_activity_type(activity_type)
     session = _Session(http_get or urllib_http_get, clock, sleep)  # looked up at call time: tests replace it
     query = urllib.parse.urlencode(

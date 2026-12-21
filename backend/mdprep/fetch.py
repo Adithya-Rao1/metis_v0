@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
 from backend.dockprep.errors import DockprepError
-from backend.dockprep.fetch import urllib_http_get, validate_pdb_id
+from backend.dockprep.fetch import fetch_enabled, urllib_http_get, validate_pdb_id
 
 from .errors import MdprepError
 from .limits import MAX_UPLOAD_BYTES
@@ -23,10 +22,8 @@ def check_pdb_id(pdb_id: str) -> str:
 
 
 def _get(url: str) -> bytes:
-    if os.environ.get("METIS_DOCKPREP_FETCH") != "1":
-        raise MdprepError(
-            "fetch_disabled", "Fetching from RCSB is not enabled on this server; upload the file.", 503
-        )
+    if not fetch_enabled():
+        raise MdprepError("fetch_disabled", "Fetch failed.", 503)
     try:
         return urllib_http_get(url, MAX_UPLOAD_BYTES, 30.0)
     except DockprepError as e:
@@ -38,6 +35,31 @@ def fetch_entry(pdb_id: str, dest: Path) -> Path:
     out = dest / f"{pid}.cif"
     out.write_bytes(_get(f"https://files.rcsb.org/download/{pid}.cif"))
     return out
+
+
+_SOLVENT = {"HOH", "WAT", "DOD"}
+MAX_COMPONENTS = 12
+
+
+def download_entry(pdb_id: str) -> tuple[bytes, dict[str, bytes]]:
+    """Runs on the API host: the entry's mmCIF plus the definitions of its ligands (for their SMILES), so the burst worker
+    never needs the internet. A ligand whose definition cannot be fetched is skipped; the job then asks for a SMILES."""
+    import tempfile
+
+    import gemmi
+
+    with tempfile.TemporaryDirectory(prefix="mdfetch_") as td:
+        dest = Path(td)
+        raw = fetch_entry(pdb_id, dest).read_bytes()
+        st = gemmi.make_structure_from_block(gemmi.cif.read_string(raw.decode("utf-8", "replace")).sole_block())
+        names = sorted({r.name for ch in st[0] for r in ch if r.het_flag == "H" and r.name not in _SOLVENT})
+        comps: dict[str, bytes] = {}
+        for n in names[:MAX_COMPONENTS]:
+            try:
+                comps[n.upper()] = fetch_component(n, dest).read_bytes()
+            except (MdprepError, OSError):
+                continue
+        return raw, comps
 
 
 def fetch_component(comp_id: str, dest: Path) -> Path:

@@ -575,6 +575,7 @@ _OWNED = {
     "prediction": "SELECT to_jsonb(t) FROM prediction t WHERE t.owner_id = :u",
     "measurement": "SELECT to_jsonb(t) FROM measurement t WHERE t.owner_id = :u",
     "note": "SELECT to_jsonb(t) FROM note t WHERE t.owner_id = :u",
+    "ranking_run": "SELECT to_jsonb(t) FROM ranking_run t WHERE t.owner_id = :u",
     "grants": "SELECT to_jsonb(t) FROM grant_ t WHERE t.owner_id = :u",
 }
 

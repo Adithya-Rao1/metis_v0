@@ -21,7 +21,6 @@ def test_erlotinib_prep_files_parse():
     assert info["atoms"] == len(atoms) and info["torsdof"] >= 8
     m = _sdf_mol(r["files"]["erlotinib.sdf"])
     assert m.GetNumConformers() == 1 and m.GetProp("MetisConformerMethod").startswith("ETKDGv3")
-    assert m.GetProp("MetisNote") == "computed conformer, not an experimental structure"
     assert {a["type"] for a in atoms} <= {"C", "A", "N", "NA", "OA", "HD"}
     assert r["report"]["net_charge"] == 0
 
@@ -74,3 +73,23 @@ def test_bad_ligand_rejected():
     for kw in ({"smiles": "not a smiles ((("}, {"smiles": "C" * 3000}, {}, {"smiles": "CCO", "ph": 20}):
         with pytest.raises(DockprepError):
             prepare_ligand(**kw)
+
+
+def _types(smiles):
+    files = prepare_ligand(smiles=smiles, n_conformers=1)["files"]
+    out = {}
+    for ln in next(v for k, v in files.items() if k.endswith(".pdbqt")).splitlines():
+        if ln.startswith(("ATOM", "HETATM")):
+            out.setdefault(ln[12:16].strip().rstrip("0123456789"), []).append(ln[77:79].strip())
+    return out
+
+
+def test_fused_pyridone_carbons_are_aromatic_typed():
+    t = _types("Nc1ccc(-c2ccc3ncc4ccc(=O)n(-c5cccc(C(F)(F)F)c5)c4c3c2)cn1")
+    assert t["C"].count("A") == 23 and t["C"].count("C") == 1  # only the CF3 carbon is not aromatic
+
+
+def test_imine_and_pyridine_nitrogens_are_acceptors_amines_are_not():
+    assert _types("CC(C)=NO")["N"] == ["NA"]
+    assert _types("c1ccncc1")["N"] == ["NA"]
+    assert _types("CCN(CC)CC")["N"] == ["N"]
