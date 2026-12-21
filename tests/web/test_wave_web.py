@@ -46,14 +46,12 @@ def test_post_login_next_refuses_lead_pages(make_page):
     assert got == ["app.html", "app.html", "app.html", "account.html"]
 
 
-# ---------------- W4: honest sign-up wording ----------------
-def test_signup_page_says_open_beta_with_a_selectable_contact_above_the_form(make_page):
+# ---------------- W4: no beta banner above the sign-up form ----------------
+def test_signup_page_has_no_beta_banner(make_page):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/auth.html")
-    box = pg.locator("[data-testid=beta-note]")
-    assert "early beta" in box.inner_text() and "adithya_rao@outlook.com" in box.inner_text()
-    assert pg.locator("#contact-mail").get_attribute("href") == "mailto:adithya_rao@outlook.com"
-    assert box.bounding_box()["y"] < pg.locator("#signup").bounding_box()["y"]
+    pg.wait_for_selector("#signup")
+    assert pg.locator("[data-testid=beta-note]").count() == 0 and "rough edges" not in pg.inner_text("body")
 
 
 # ---------------- W5: one-line footer with the beta marker and legal links on every page ----------------
