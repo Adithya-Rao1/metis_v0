@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.jobs.deps import row_to_prediction
 from backend.ranking.engine import EndpointInfo, RankedCompound, RankingError, rank_compounds
+from backend.ranking.pareto import ParetoConfig, ParetoResult, pareto_fronts
 from backend.schemas.contracts import Prediction, RankingConfig
 from backend.schemas.interfaces import ModelCard, ModelRegistry
 
@@ -142,7 +143,11 @@ def effective_ranges(registry: ModelRegistry, config: RankingConfig) -> dict[str
             out[w.endpoint] = {"min": w.target_min, "max": w.target_max, "source": "user"}
             continue
         rng = registry.model_card(w.endpoint).default_range
-        out[w.endpoint] = {"min": rng[0], "max": rng[1], "source": "dataset"} if rng else {"min": None, "max": None, "source": "none"}
+        out[w.endpoint] = (
+            {"min": rng[0], "max": rng[1], "source": "dataset"}
+            if rng
+            else {"min": None, "max": None, "source": "none"}
+        )
     return out
 
 
@@ -167,7 +172,13 @@ def save_run(
             "INSERT INTO ranking_run (owner_id, project_id, config, ranges, results) "
             "VALUES (:uid, :pid, CAST(:c AS jsonb), CAST(:g AS jsonb), CAST(:r AS jsonb)) RETURNING id"
         ),
-        {"uid": owner_id, "pid": project_id, "c": config.model_dump_json(), "g": json.dumps(ranges), "r": json.dumps(results)},
+        {
+            "uid": owner_id,
+            "pid": project_id,
+            "c": config.model_dump_json(),
+            "g": json.dumps(ranges),
+            "r": json.dumps(results),
+        },
     ).scalar_one()
 
 
@@ -180,6 +191,28 @@ def list_runs(session: Session, owner_id: uuid.UUID, project_id: uuid.UUID, limi
         {"pid": project_id, "uid": owner_id, "n": limit},
     ).mappings()
     return [
-        {"id": str(r["id"]), "created_at": r["created_at"], "config": r["config"], "ranges": r["ranges"], "results": r["results"]}
+        {
+            "id": str(r["id"]),
+            "created_at": r["created_at"],
+            "config": r["config"],
+            "ranges": r["ranges"],
+            "results": r["results"],
+        }
         for r in rows
     ]
+
+
+def pareto_project(
+    session: Session, owner_id: uuid.UUID, project_id: uuid.UUID, config: ParetoConfig
+) -> ParetoResult:
+    rows = session.execute(
+        text(
+            "SELECT id, label, canonical_smiles FROM compound WHERE project_id = :pid AND owner_id = :uid ORDER BY created_at, id"
+        ),
+        {"pid": project_id, "uid": owner_id},
+    ).all()
+    ids = [str(r[0]) for r in rows]
+    latest = latest_predictions(session, owner_id, project_id)
+    preds = {str(cid): {e: p for e, (_, p) in by_e.items()} for cid, by_e in latest.items()}
+    labels = {str(r[0]): (r[1], r[2]) for r in rows}
+    return pareto_fronts(ids, preds, config, labels)

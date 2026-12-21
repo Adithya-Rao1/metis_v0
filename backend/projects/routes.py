@@ -12,7 +12,15 @@ from sqlalchemy.orm import Session
 
 from backend.jobs.deps import Scope, get_registry, not_found, require_compound, require_project, scope
 from backend.ranking.engine import RankingError
-from backend.ranking.service import effective_ranges, latest_predictions, list_runs, rank_project, save_run
+from backend.ranking.pareto import ParetoConfig
+from backend.ranking.service import (
+    effective_ranges,
+    latest_predictions,
+    list_runs,
+    pareto_project,
+    rank_project,
+    save_run,
+)
 from backend.schemas.contracts import MAX_COMPOUNDS, RankingConfig, Strict
 from backend.schemas.interfaces import ModelRegistry
 
@@ -416,3 +424,27 @@ def put_ranking(
             for r in ranked
         ],
     }
+
+
+@router.post("/projects/{project_id}/pareto")
+def post_pareto(project_id: uuid.UUID, config: ParetoConfig, sc: Scope = Depends(scope)) -> dict:
+    """Pareto fronts (point-estimate and interval-aware) over model predictions and user-supplied properties. Not stored."""
+    with sc.session() as s:
+        require_project(s, sc.user.id, project_id)
+        ids = {
+            r[0]
+            for r in s.execute(
+                text("SELECT id FROM compound WHERE project_id = :pid AND owner_id = :uid"),
+                {"pid": project_id, "uid": sc.user.id},
+            )
+        }
+        for o in config.objectives:
+            if o.values and not set(o.values) <= ids:
+                raise HTTPException(
+                    status_code=422, detail=f"property {o.name} has values for compounds outside this project"
+                )
+        try:
+            result = pareto_project(s, sc.user.id, project_id, config)
+        except RankingError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+    return result.model_dump(mode="json")

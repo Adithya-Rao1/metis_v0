@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pareto analysis | Metis</title>
+<link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-predictions>
+<main class="wide">
+ <div class="screen-head"><h1 id="h">Pareto analysis</h1>
+  <p class="legend"><a id="back" href="app.html">Project table</a></p></div>
+ <div id="page-state"></div>
+ <div id="pf-view" hidden>
+  <div class="frame">
+   <section class="pf-pane" aria-labelledby="pf-obj-h">
+    <h2 id="pf-obj-h" class="mt0">Objectives</h2>
+    <div id="pf-model" class="pf-rows" data-testid="pf-model-list"></div>
+    <details class="pf-custom" id="pf-custom-box">
+     <summary>User-supplied properties (CSV)</summary>
+     <div class="field"><label for="pf-csv-text">CSV input</label><textarea id="pf-csv-text" spellcheck="false" autocomplete="off"></textarea></div>
+     <div class="inline"><label for="pf-csv-file">CSV file</label><input id="pf-csv-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+      <button class="btn" type="button" id="pf-csv-parse">Parse</button></div>
+     <div id="pf-csv-report" class="legend" role="status" aria-live="polite" data-testid="pf-csv-report"></div>
+     <div id="pf-custom" class="pf-rows" data-testid="pf-custom-list"></div>
+    </details>
+    <div class="inline mt8"><button class="btn primary" type="button" id="pf-run">Compute fronts</button>
+     <span class="legend" id="pf-msg" role="status" aria-live="polite"></span></div>
+   </section>
+  </div>
+  <div id="pf-result-state"></div>
+  <div class="frame pf-result" id="pf-result" hidden>
+   <section class="pf-pane" aria-labelledby="pf-sum-h">
+    <h2 id="pf-sum-h" class="mt0">Pareto fronts</h2>
+    <fieldset class="pf-mode"><legend>Dominance criterion</legend>
+     <label><input type="radio" name="pf-mode" value="point" checked> Point estimate</label>
+     <label><input type="radio" name="pf-mode" value="interval"> Interval</label></fieldset>
+    <p id="pf-counts" data-testid="pf-counts"></p>
+    <p class="legend" id="pf-unscored" data-testid="pf-unscored"></p>
+   </section>
+   <div class="pf-split">
+    <section class="pf-pane minw0" aria-labelledby="pf-plot-h">
+     <h2 id="pf-plot-h" class="mt0">Objective space</h2>
+     <div class="inline">
+      <label for="pf-x">X axis</label><select id="pf-x"></select>
+      <label for="pf-y">Y axis</label><select id="pf-y"></select>
+      <label><input type="checkbox" id="pf-bars"> Prediction intervals</label></div>
+     <div class="pf-plotwrap"><svg id="pf-svg" class="pf-svg" viewBox="0 0 640 420" role="group" aria-label="Scatter plot of compounds. Use arrow keys to move between points and Enter to select." data-testid="pf-svg"></svg>
+      <div id="pf-tip" class="pf-tip" role="tooltip" hidden data-testid="pf-tip"></div></div>
+     <ul class="pf-key" aria-label="Legend" id="pf-key"></ul>
+    </section>
+    <aside class="pf-pane pf-detail" aria-labelledby="pf-det-h" aria-live="polite">
+     <h2 id="pf-det-h" class="mt0">Selected compound</h2>
+     <div id="pf-detail" data-testid="pf-detail"></div>
+    </aside>
+   </div>
+   <section class="pf-pane" aria-labelledby="pf-tab-h">
+    <h2 id="pf-tab-h" class="mt0">Compound table</h2>
+    <div class="inline">
+     <label for="pf-search">Label filter</label><input id="pf-search" type="search" autocomplete="off">
+     <label><input type="checkbox" id="pf-front-only"> Non-dominated only</label>
+     <button class="btn small" type="button" id="pf-export">Export CSV</button>
+     <span class="legend" id="pf-rowcount" role="status" aria-live="polite"></span></div>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Pareto table (scrolls horizontally if the window is narrow)">
+     <table id="pf-table" aria-label="Pareto table" data-testid="pf-table"><thead id="pf-thead"></thead><tbody id="pf-tbody"></tbody></table>
+    </div>
+   </section>
+  </div>
+ </div>
+</main>
+<script type="module" src="js/pareto.js"></script>
+</body>
+</html>
