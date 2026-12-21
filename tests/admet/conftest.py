@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from ml_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
+from admet_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
 
 CLEARED_YAML = """datasets:
   - id: SynthReg

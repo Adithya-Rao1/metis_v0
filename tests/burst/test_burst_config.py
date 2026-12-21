@@ -157,7 +157,7 @@ def test_hetzner_refuses_to_start_without_a_model_manifest(monkeypatch, ca, tmp_
 def test_the_manifest_folder_defaults_to_the_code_registry_and_static_mode_does_not_need_it(
     monkeypatch, tmp_path
 ):
-    from ml.registry.registry import REGISTRY_ROOT
+    from admet.registry.registry import REGISTRY_ROOT
 
     monkeypatch.delenv("METIS_REGISTRY_DIR", raising=False)
     assert settings.registry_manifest() == REGISTRY_ROOT / "manifest.json"
@@ -255,7 +255,7 @@ def test_an_answer_for_another_endpoint_or_ensemble_is_refused(worker, monkeypat
 
 
 def test_an_endpoint_this_host_does_not_publish_never_wakes_the_worker(worker):
-    from ml.registry.registry import NotTrained
+    from admet.registry.registry import NotTrained
 
     local = FakeRegistry()
 
@@ -347,8 +347,8 @@ def test_the_pip_constraints_are_exact_and_agree_with_the_requirements_files():
     for rel in (
         "requirements.txt",
         "requirements-md.txt",
-        "deploy/requirements-ml-cpu.txt",
-        "ml/requirements.txt",
+        "deploy/requirements-admet-cpu.txt",
+        "admet/requirements.txt",
     ):
         for ln in (ROOT / rel).read_text().splitlines():
             m = re.match(r"^([A-Za-z0-9_.\-]+)==([\w.]+)\s*(#.*)?$", ln.strip())
@@ -409,3 +409,14 @@ def test_hetzner_mode_also_refuses_a_key_in_the_certificate_file(monkeypatch, ca
     hetzner(monkeypatch, ca)
     with pytest.raises(settings.BurstConfigError, match="private key"):
         settings.validate()
+
+
+def test_worker_main_pins_fetching_off(monkeypatch):
+    import os
+
+    from backend.burst import worker_main
+
+    monkeypatch.setenv("METIS_DOCKPREP_FETCH", "1")
+    monkeypatch.delenv("METIS_BURST_SECRET", raising=False)
+    worker_main.main(["--port", "1"])  # refuses to start without a secret, after the switches are pinned
+    assert os.environ["METIS_DOCKPREP_FETCH"] == "0" and os.environ["METIS_QSAR_FETCH"] == "0"

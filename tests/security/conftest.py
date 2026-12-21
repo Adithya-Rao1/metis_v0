@@ -77,7 +77,7 @@ def synth_registry(tmp_path_factory):
             sys.path.insert(0, str(p))
     from synth_registry import build_registry
 
-    from ml.registry.registry import FileModelRegistry
+    from admet.registry.registry import FileModelRegistry
 
     root = build_registry(tmp_path_factory.mktemp("sec_synth_registry"))
     return FileModelRegistry(root), root

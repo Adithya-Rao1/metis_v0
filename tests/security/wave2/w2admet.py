@@ -6,16 +6,16 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-for p in (ROOT, ROOT / "tests" / "ml"):
+for p in (ROOT, ROOT / "tests" / "admet"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from ml_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
+from admet_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
 
-from ml.benchmarks.protocol import run_benchmark  # noqa: E402
-from ml.registry.publish import publish  # noqa: E402
-from ml.train import train_endpoint as TE  # noqa: E402
-from ml.train.member import SklearnMember  # noqa: E402
+from admet.benchmarks.protocol import run_benchmark  # noqa: E402
+from admet.registry.publish import publish  # noqa: E402
+from admet.train import train_endpoint as TE  # noqa: E402
+from admet.train.member import SklearnMember  # noqa: E402
 
 FAST = {"n_estimators": 6}
 MANIFEST = """datasets:

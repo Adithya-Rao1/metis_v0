@@ -46,7 +46,7 @@ Layout (fixed; the unit file, the scripts and the tests depend on it):
 
 | Path | What |
 | --- | --- |
-| `/opt/metis` | code (`backend`, `ml`, `qsarkit`, `docs/legal`), **root:root**; the worker can read and run it, never change it |
+| `/opt/metis` | code (`backend`, `admet`, `qsarkit`, `docs/legal`), **root:root**; the worker can read and run it, never change it |
 | `/opt/metis/venv` | Python 3.12 environment (the system Python of Ubuntu 24.04, 3.12.3) |
 | `/opt/metis/mdenv` | micromamba prefix with Python 3.12, AmberTools and fpocket, from the explicit lock `deploy/burst/tools-environment.lock` |
 | `/var/lib/metis-worker` | job folders, owned by `metis`, mode 0700 |
@@ -76,7 +76,7 @@ symlinks, so symlinks to them do not work.
    `METIS_BURST_CA_FILE=/etc/metis/burst/worker-cert.pem`). The one key is generated here and baked into the snapshot, so every
    worker made from it shares it: anyone who can read the snapshot has it. Requests are still HMAC-signed. The key never goes
    in the repository, in `deploy/.env`, in `/etc/metis-burst.env`, or in the cloud-init user data. Replace it by rebuilding.
-4. Copy the model bundles (`manifest.json` and `artifacts/` for logd, ksol, mppb) to `/opt/metis/ml/registry/`, owned by root.
+4. Copy the model bundles (`manifest.json` and `artifacts/` for logd, ksol, mppb) to `/opt/metis/admet/registry/`, owned by root.
    **The worker's manifest must be the one the API host publishes** (the API host's copy goes in `deploy/registry/`): the API
    host refuses any answer whose model version differs (`model_mismatch`), so rebuild the snapshot whenever the manifest
    changes. Compare `sha256sum manifest.json` on both hosts, or let the verifier do it: step 6 takes the API host's hash with
@@ -124,7 +124,7 @@ unpatched server**. So:
   `deploy/burst/pip-constraints.txt` and the tools in `deploy/burst/tools-environment.lock`.
 - **Updating those two files is a separate, deliberate step** (they are the tested set; the rebuild does not move them).
   To take newer Python packages: build a scratch venv from the requirements files without the constraints, run the test
-  suites (`tests/burst`, `tests/mdprep`, `tests/dockprep`, `tests/qsar`, `tests/ml`) and `pip-audit`, then replace
+  suites (`tests/burst`, `tests/mdprep`, `tests/dockprep`, `tests/qsar`, `tests/admet`) and `pip-audit`, then replace
   `pip-constraints.txt` with the new `pip freeze`. To take newer tools: edit `tools-environment.yml`, create the environment
   with micromamba, run the tool checks (`verify-worker.sh`) and an MD prep, then replace the lock with
   `micromamba env export --explicit --md5 --prefix <env>`. Commit the two files with the change that needed them.
@@ -151,7 +151,7 @@ unpatched server**. So:
 | `METIS_BURST_MAX_UPTIME_S` | 21600 | Hard cap on one boot. |
 | `METIS_BURST_MAX_BOOTS_PER_DAY` | 12 | Jobs fail with a clear message when reached. |
 | `METIS_BURST_STATE_DIR` | temp dir (`/var/lib/metis/burst` in compose) | The boot counter. Compose mounts the `burststate` volume there, so a restart does not reset the daily cap. |
-| `METIS_REGISTRY_DIR` | the code's `ml/registry` folder (`/etc/metis/registry` in compose) | The folder holding `manifest.json` of the published models, no weights. `hetzner` mode refuses to start without a manifest that lists models. |
+| `METIS_REGISTRY_DIR` | the code's `admet/registry` folder (`/etc/metis/registry` in compose) | The folder holding `manifest.json` of the published models, no weights. `hetzner` mode refuses to start without a manifest that lists models. |
 
 Compose mounts three things into the app container (the root filesystem is read-only): `deploy/burst-ca/worker-cert.pem` at `/etc/metis/burst/worker-cert.pem` (the
 public certificate, one file, read-only; `up` fails if the file is missing, and a private key in it stops the app at startup), `deploy/registry/` at `/etc/metis/registry` (the manifest, read-only) and the `burststate` volume.

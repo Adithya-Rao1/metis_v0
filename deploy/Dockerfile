@@ -20,15 +20,15 @@ WORKDIR /w
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-md.txt ./
-COPY ml/requirements.txt ./ml-requirements.txt
-COPY deploy/requirements-ml-cpu.txt ./
-# ml/requirements.txt (scikit-learn, scipy, PyYAML; joblib comes with scikit-learn) is required by the model
+COPY admet/requirements.txt ./admet-requirements.txt
+COPY deploy/requirements-admet-cpu.txt ./
+# admet/requirements.txt (scikit-learn, scipy, PyYAML; joblib comes with scikit-learn) is required by the model
 # registry. Its test-only `pytest` pin is filtered out so no dev tooling ships in the image.
 # torch comes first, CPU-only, from the PyTorch CPU index; the second install then finds it already satisfied.
-RUN grep -v '^pytest' ml-requirements.txt > ml-runtime.txt \
+RUN grep -v '^pytest' admet-requirements.txt > admet-runtime.txt \
     && python -m venv /opt/venv \
     && /opt/venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 \
-    && /opt/venv/bin/pip install -r requirements.txt -r requirements-md.txt -r ml-runtime.txt -r requirements-ml-cpu.txt
+    && /opt/venv/bin/pip install -r requirements.txt -r requirements-md.txt -r admet-runtime.txt -r requirements-admet-cpu.txt
 
 # Stage 3: runtime.
 FROM python:3.12.8-slim-bookworm
@@ -50,7 +50,7 @@ RUN test "$(command -v python)" = /opt/venv/bin/python \
     && for t in tleap antechamber sqm parmchk2 packmol-memgen memembed gmx fpocket; do test "$(command -v $t)" = /opt/tools/bin/$t || exit 1; done
 WORKDIR /app
 COPY --chown=root:root backend/ /app/backend/
-COPY --chown=root:root ml/ /app/ml/
+COPY --chown=root:root admet/ /app/admet/
 # qsarkit/ (the vendored QSAR toolkit, MIT, with its LICENSE) is imported by backend/qsar's worker child interpreters.
 COPY --chown=root:root qsarkit/ /app/qsarkit/
 # leadstudio/ is deliberately NOT copied: Lead Studio is not part of the deployed preview (backend.main skips it on ImportError).

@@ -61,7 +61,7 @@ def test_the_registry_dependency_switches_to_the_remote_adapter(monkeypatch):
     from backend.jobs import deps
 
     monkeypatch.setattr(deps, "_remote", None)
-    monkeypatch.setattr("ml.registry.get_registry", lambda: FakeRegistry())
+    monkeypatch.setattr("admet.registry.get_registry", lambda: FakeRegistry())
     assert not isinstance(deps.get_registry(), RemoteModelRegistry)  # off: the local registry
     _on(monkeypatch)
     got = deps.get_registry()

@@ -12,7 +12,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 IMAGE_TEXT = (WORKFLOWS / "image.yml").read_text()
 IMAGE = yaml.safe_load(IMAGE_TEXT)
 TOOLS_ENV = (ROOT / "deploy" / "tools-environment.yml").read_text()
-ML_CPU = (ROOT / "deploy" / "requirements-ml-cpu.txt").read_text()
+ML_CPU = (ROOT / "deploy" / "requirements-admet-cpu.txt").read_text()
 
 
 def _instructions(name: str) -> list[str]:
@@ -81,8 +81,8 @@ def test_torch_comes_from_the_cpu_index_and_everything_is_pinned():
     assert not re.search(r"cu1\d\d|nvidia|cuda", DOCKERFILE.lower().replace("# ", ""))
     torch_pin = re.search(r"^torch==([\d.]+)$", ML_CPU, re.M)
     assert torch_pin and f"torch=={torch_pin.group(1)}" in DOCKERFILE  # the two pins stay in step
-    assert re.search(r"^chemprop==2\.\d+\.\d+$", ML_CPU, re.M)  # chemprop v2 (ml/train/chemprop_member.py)
-    for rel in ("requirements-md.txt", "deploy/requirements-ml-cpu.txt"):
+    assert re.search(r"^chemprop==2\.\d+\.\d+$", ML_CPU, re.M)  # chemprop v2 (admet/train/chemprop_member.py)
+    for rel in ("requirements-md.txt", "deploy/requirements-admet-cpu.txt"):
         for ln in (ROOT / rel).read_text().splitlines():
             ln = ln.split("#")[0].strip()
             if ln:
@@ -97,7 +97,7 @@ def test_image_workflow_has_build_scan_sbom_audit_and_smoke_steps():
     assert (
         "pip-audit" in IMAGE_TEXT
         and "requirements-md.txt" in IMAGE_TEXT
-        and "requirements-ml-cpu.txt" in IMAGE_TEXT
+        and "requirements-admet-cpu.txt" in IMAGE_TEXT
     )
     assert "/health" in IMAGE_TEXT and "--read-only" in IMAGE_TEXT
     assert "secrets." not in IMAGE_TEXT and "pull_request_target" not in IMAGE_TEXT

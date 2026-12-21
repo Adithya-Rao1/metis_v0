@@ -1,5 +1,5 @@
 # Holds manifest.json of the published models, mounted read-only into the app (METIS_REGISTRY_DIR). Not committed:
-# it is build output of ml/registry/publish.py and changes with each model release.
+# it is build output of admet/registry/publish.py and changes with each model release.
 *
 !.gitignore
 !README.md

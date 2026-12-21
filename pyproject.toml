@@ -34,7 +34,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 "backend/accounts/hardening.py" = ["E501", "SIM102"]
 "backend/accounts/router.py" = ["E501"]
 "backend/accounts/security.py" = ["SIM905"]
-"ml/registry/sync_db.py" = ["E501"]
+"admet/registry/sync_db.py" = ["E501"]
 # dockprep: E501 = long messages/comments; B008 = FastAPI Depends() defaults (idiomatic).
 "backend/dockprep/*.py" = ["E501"]
 "backend/dockprep/router.py" = ["B008"]
@@ -62,24 +62,24 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 "backend/ranking/service.py" = ["E501", "UP045"]
 "backend/schemas/contracts.py" = ["E501", "E741", "UP045"]
 "backend/schemas/interfaces.py" = ["E501", "UP045"]
-"ml/benchmarks/protocol.py" = ["B023", "E501", "F401", "I001"]
-"ml/data/cards.py" = ["E501"]
-"ml/data/clean.py" = ["I001"]
-"ml/data/loader.py" = ["I001"]
-"ml/data/manifest.py" = ["E501"]
-"ml/data/splits.py" = ["B905"]
-"ml/registry/predictor.py" = ["E501", "F841"]
-"ml/registry/publish.py" = ["E501", "I001"]
-"ml/registry/registry.py" = ["E501"]
-"ml/train/bundle.py" = ["B905", "E501", "I001", "UP037"]
-"ml/train/chemprop_member.py" = ["B905", "E501", "I001"]
-"ml/train/ensemble.py" = ["E501", "UP035", "UP037"]
-"ml/train/member.py" = ["E501", "I001", "UP037"]
-"ml/train/train_endpoint.py" = ["B905", "E501", "E702", "F401", "I001", "UP035"]
-"ml/uncertainty/attribution.py" = ["E501", "E731", "UP035"]
-"ml/uncertainty/conformal.py" = ["B905", "E501", "SIM300", "UP037"]
-"ml/uncertainty/decompose.py" = ["E501"]
-"ml/uncertainty/similarity.py" = ["UP037"]
+"admet/benchmarks/protocol.py" = ["B023", "E501", "F401", "I001"]
+"admet/data/cards.py" = ["E501"]
+"admet/data/clean.py" = ["I001"]
+"admet/data/loader.py" = ["I001"]
+"admet/data/manifest.py" = ["E501"]
+"admet/data/splits.py" = ["B905"]
+"admet/registry/predictor.py" = ["E501", "F841"]
+"admet/registry/publish.py" = ["E501", "I001"]
+"admet/registry/registry.py" = ["E501"]
+"admet/train/bundle.py" = ["B905", "E501", "I001", "UP037"]
+"admet/train/chemprop_member.py" = ["B905", "E501", "I001"]
+"admet/train/ensemble.py" = ["E501", "UP035", "UP037"]
+"admet/train/member.py" = ["E501", "I001", "UP037"]
+"admet/train/train_endpoint.py" = ["B905", "E501", "E702", "F401", "I001", "UP035"]
+"admet/uncertainty/attribution.py" = ["E501", "E731", "UP035"]
+"admet/uncertainty/conformal.py" = ["B905", "E501", "SIM300", "UP037"]
+"admet/uncertainty/decompose.py" = ["E501"]
+"admet/uncertainty/similarity.py" = ["UP037"]
 # Lead Studio (leadstudio/): copied from the owner's MIT GraphDQN repo. The edit operators in molmods/ are kept as they were
 # (star imports, long lines, demo-era style), only their import paths changed, so they are exempt from every rule.
 "leadstudio/molmods/*.py" = ["ALL"]
@@ -93,7 +93,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["backend", "ml", "leadstudio"]
+files = ["backend", "admet", "leadstudio"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 check_untyped_defs = true
@@ -180,47 +180,47 @@ module = "backend.schemas.contracts"
 disable_error_code = ["assignment", "operator"]
 
 [[tool.mypy.overrides]]
-module = "ml.data.baselines"
+module = "admet.data.baselines"
 disable_error_code = ["attr-defined"]
 
 [[tool.mypy.overrides]]
-module = "ml.data.clean"
+module = "admet.data.clean"
 disable_error_code = ["attr-defined"]
 
 [[tool.mypy.overrides]]
-module = "ml.data.manifest"
+module = "admet.data.manifest"
 disable_error_code = ["arg-type"]
 
 [[tool.mypy.overrides]]
-module = "ml.data.splits"
+module = "admet.data.splits"
 disable_error_code = ["attr-defined", "var-annotated"]
 
 [[tool.mypy.overrides]]
-module = "ml.registry.predictor"
+module = "admet.registry.predictor"
 disable_error_code = ["arg-type", "union-attr"]
 
 [[tool.mypy.overrides]]
-module = "ml.registry.publish"
+module = "admet.registry.publish"
 disable_error_code = ["index", "arg-type"]
 
 [[tool.mypy.overrides]]
-module = "ml.train.ensemble"
+module = "admet.train.ensemble"
 disable_error_code = ["union-attr"]
 
 [[tool.mypy.overrides]]
-module = "ml.train.train_endpoint"
+module = "admet.train.train_endpoint"
 disable_error_code = ["assignment"]
 
 [[tool.mypy.overrides]]
-module = "ml.uncertainty.attribution"
+module = "admet.uncertainty.attribution"
 disable_error_code = ["arg-type", "attr-defined", "type-var"]
 
 [[tool.mypy.overrides]]
-module = "ml.uncertainty.conformal"
+module = "admet.uncertainty.conformal"
 disable_error_code = ["arg-type", "union-attr"]
 
 [[tool.mypy.overrides]]
-module = "ml.uncertainty.similarity"
+module = "admet.uncertainty.similarity"
 disable_error_code = ["attr-defined"]
 
 [tool.bandit]

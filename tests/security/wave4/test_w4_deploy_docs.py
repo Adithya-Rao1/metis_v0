@@ -127,18 +127,18 @@ def test_ci_runs_this_security_suite_and_the_migrations_twice():
         "python -m pytest -q --ignore=tests/web --ignore=tests/security/web" in run
     )  # tests/security (incl. wave3, wave4) runs on pgserver
     assert run.count("python -m backend.core.migrate") >= 2
-    assert re.search(r"ruff check backend ml leadstudio", run) and re.search(
-        r"bandit -c pyproject.toml -r backend ml leadstudio", run
+    assert re.search(r"ruff check backend admet leadstudio", run) and re.search(
+        r"bandit -c pyproject.toml -r backend admet leadstudio", run
     )
 
 
 def test_requirements_are_exactly_pinned():
     for rel in (
         "requirements.txt",
-        "ml/requirements.txt",
+        "admet/requirements.txt",
         "requirements-dev.txt",
         "requirements-md.txt",
-        "deploy/requirements-ml-cpu.txt",
+        "deploy/requirements-admet-cpu.txt",
     ):
         for ln in (ROOT / rel).read_text().splitlines():
             ln = ln.split("#")[0].strip()

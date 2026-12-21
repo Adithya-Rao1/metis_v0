@@ -2,7 +2,8 @@
 
 import pytest
 
-from backend.mdprep import adv_prep, advanced as adv
+from backend.mdprep import adv_prep
+from backend.mdprep import advanced as adv
 from backend.mdprep.changelog import ChangeLog
 
 

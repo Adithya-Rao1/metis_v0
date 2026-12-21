@@ -25,7 +25,7 @@ Notes:
 - MPPB has only 262 test compounds, and its intervals are conservative (coverage above target). KSOL's intervals are
   slightly narrow (0.88 against 0.90).
 - Not shipping means not published to the registry manifest. The trained bundles are kept on the training host.
-- A model is shipped by publishing its bundle (ml.registry.publish.publish) into the registry. Publish only the three
+- A model is shipped by publishing its bundle (admet.registry.publish.publish) into the registry. Publish only the three
   endpoints above for the preview.
 - CYP endpoints and AqSolDB remain blocked by the licence gate.
 
@@ -47,9 +47,9 @@ Result on Lambda: `~/metis-v1-storage/registry_preview/` (79 MB: `manifest.json`
 - a 20-member prediction for aspirin ran for each endpoint (LogD -3.87 with interval -4.98 to -2.76; KSOL 2.78 with interval 1.07 to 4.48 in the model's log10 units; MPPB 1.63 with interval 0.27 to 2.99), taking about 2 s per compound after the model load. These values are only a sanity check that the models load and answer in a plausible range, not a validation.
 
 Not checked: the same load inside the Docker image (the image has never been built; the torch and chemprop pins are not
-known to match the training environment, `IMAGE_AND_CI.md` section 7), and the database rows (`ml.registry.sync_db`
+known to match the training environment, `IMAGE_AND_CI.md` section 7), and the database rows (`admet.registry.sync_db`
 writes them at deploy time).
 
-**To put them in the image:** copy `manifest.json` and `artifacts/` from the preview registry into `ml/registry/` of the
-release checkout before `docker compose build` (`ml/registry/artifacts/` is git-ignored on purpose: the weights are not
-committed, and `.dockerignore` does not exclude `ml/`). The training registry must never be copied there.
+**To put them in the image:** copy `manifest.json` and `artifacts/` from the preview registry into `admet/registry/` of the
+release checkout before `docker compose build` (`admet/registry/artifacts/` is git-ignored on purpose: the weights are not
+committed, and `.dockerignore` does not exclude `admet/`). The training registry must never be copied there.

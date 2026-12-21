@@ -13,7 +13,7 @@ import psycopg
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tests" / "ml"):
+for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tests" / "admet"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
@@ -28,6 +28,8 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 from synth_registry import build_registry  # noqa: E402
 
+from admet.registry import sync_db  # noqa: E402
+from admet.registry.registry import FileModelRegistry  # noqa: E402
 from backend.accounts.config import AccountsConfig  # noqa: E402
 from backend.accounts.mailer import InMemoryMailer  # noqa: E402
 from backend.core.db import make_engine, make_session_factory  # noqa: E402
@@ -36,8 +38,6 @@ from backend.core.settings import get_settings  # noqa: E402
 from backend.jobs import deps  # noqa: E402
 from backend.jobs.queue import InProcessJobQueue  # noqa: E402
 from backend.main import create_app  # noqa: E402
-from ml.registry import sync_db  # noqa: E402
-from ml.registry.registry import FileModelRegistry  # noqa: E402
 
 WEB = ROOT / "web"
 PW = "correct horse battery staple"

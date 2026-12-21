@@ -83,3 +83,35 @@ def build_soluble(
             ("Final net charge", f"{unit_charge(out2):+.4f}"),
         ],
     )
+
+
+_RELAX_IN = """hydrogen relaxation
+ &cntrl
+  imin=1, maxcyc={steps}, ncyc={half}, ntb=1, cut=9.0,
+  ntr=1, restraint_wt=100.0, restraintmask='!@H=',
+ /
+"""
+
+
+def relax_hydrogens(workdir: Path, log: ChangeLog, steps: int = 1000) -> bool:
+    """Minimize only the hydrogens (every heavy atom held) so clashing methyl and polar hydrogens settle before GROMACS
+    sees the system. Best effort: on any failure the built coordinates are kept."""
+    (workdir / "relax_h.in").write_text(_RELAX_IN.format(steps=steps, half=steps // 2))
+    cmd = ["sander", "-O", "-i", "relax_h.in", "-o", "relax_h.out", "-p", "sys.prmtop", "-c", "sys.inpcrd"]
+    cmd += ["-ref", "sys.inpcrd", "-r", "sys_relaxed.rst7"]
+    try:
+        r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=1800)
+        ok = r.returncode == 0 and (workdir / "sys_relaxed.rst7").exists()
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    if not ok:
+        log.add("System", "Hydrogen relaxation", [("Result", "skipped (sander did not finish); built coordinates kept")], level="warning")
+        return False
+    energies = re.findall(r"^\s+\d+\s+(-?\d\.\d+E[+-]\d+)", (workdir / "relax_h.out").read_text(), flags=re.M)
+    (workdir / "sys.inpcrd").replace(workdir / "sys_prerelax.inpcrd")
+    (workdir / "sys_relaxed.rst7").replace(workdir / "sys.inpcrd")
+    rows = [("Method", f"sander minimization, {steps} steps, all heavy atoms held"), ("Hydrogens moved", "only")]
+    if energies:
+        rows.append(("Potential energy (kcal/mol)", f"{float(energies[0]):.0f} to {float(energies[-1]):.0f}"))
+    log.add("System", "Hydrogen relaxation", rows)
+    return True

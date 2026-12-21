@@ -4,19 +4,19 @@ import subprocess
 
 import pytest
 
-from backend.schemas.interfaces import ModelCard, ModelRegistry, PredictionDetail
-from ml.benchmarks.protocol import run_benchmark
-from ml.data.manifest import LicenseError
-from ml.registry.publish import PublishRefused, assert_real, publish
-from ml.registry.registry import (
+from admet.benchmarks.protocol import run_benchmark
+from admet.data.manifest import LicenseError
+from admet.registry.publish import PublishRefused, assert_real, publish
+from admet.registry.registry import (
     REGISTRY_ROOT,
     FileModelRegistry,
     NotTrained,
     UntrainedRegistry,
     default_registry,
 )
-from ml.train import train_endpoint as TE
-from ml.train.member import SklearnMember
+from admet.train import train_endpoint as TE
+from admet.train.member import SklearnMember
+from backend.schemas.interfaces import ModelCard, ModelRegistry, PredictionDetail
 
 FAST = {"n_estimators": 6}
 
@@ -99,7 +99,7 @@ def test_shipped_registry_is_untrained_today(monkeypatch):
     monkeypatch.delenv("METIS_REGISTRY_DIR", raising=False)
     try:
         tracked = subprocess.run(  # noqa: S603, S607
-            ["git", "ls-files", "--", "ml/registry/manifest.json"],  # noqa: S607
+            ["git", "ls-files", "--", "admet/registry/manifest.json"],  # noqa: S607
             cwd=REGISTRY_ROOT.parents[1],
             capture_output=True,
             text=True,
@@ -108,7 +108,7 @@ def test_shipped_registry_is_untrained_today(monkeypatch):
     except OSError:  # no git on this machine (a container without it): nothing to check against
         tracked = None
     if tracked is not None and tracked.returncode == 0:
-        assert tracked.stdout.strip() == "", "ml/registry/manifest.json must not be committed"
+        assert tracked.stdout.strip() == "", "admet/registry/manifest.json must not be committed"
     if (REGISTRY_ROOT / "manifest.json").exists():
         pytest.skip("a local manifest.json is installed on this host; the checked-in tree has none")
     r = default_registry()
@@ -254,7 +254,7 @@ def test_publish_refuses_mismatched_benchmark(pub, cleared_manifest):
 
 def test_attribution_off_by_default_computes_nothing_and_says_nothing(pub, monkeypatch):
     monkeypatch.delenv("METIS_ENABLE_ATTRIBUTION", raising=False)
-    import ml.uncertainty.attribution as attr
+    import admet.uncertainty.attribution as attr
 
     def boom(*a, **k):
         raise AssertionError("attribute() must not run when attribution is off")
@@ -268,8 +268,8 @@ def test_attribution_off_by_default_computes_nothing_and_says_nothing(pub, monke
 
 
 def test_manifest_attribution_reaches_the_card_and_falls_back_to_a_derived_line(tmp_path):
+    from admet.data.manifest import load_manifest
     from backend.schemas.interfaces import ModelCard
-    from ml.data.manifest import load_manifest
 
     shipped = load_manifest()
     assert (

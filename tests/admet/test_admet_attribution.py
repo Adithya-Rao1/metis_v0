@@ -1,9 +1,9 @@
 import pytest
 from rdkit import Chem
 
-from ml.train.ensemble import EnsemblePool
-from ml.train.member import SklearnMember
-from ml.uncertainty.attribution import NOTE, attribute, fragment_atoms, mask_fragment
+from admet.train.ensemble import EnsemblePool
+from admet.train.member import SklearnMember
+from admet.uncertainty.attribution import NOTE, attribute, fragment_atoms, mask_fragment
 
 
 @pytest.fixture(scope="module")

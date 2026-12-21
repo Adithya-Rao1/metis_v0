@@ -127,7 +127,7 @@ def test_no_ip_addresses_or_internal_hostnames_are_tracked():
     }
     ips = [
         h
-        for h in scan(ip, skip=VENDOR + ("tests/", "leadstudio/data/", "ml/data/"))
+        for h in scan(ip, skip=VENDOR + ("tests/", "leadstudio/data/", "admet/data/"))
         if h[2] not in ok and not re.search(r"\d+\.\d+\.\d+\.\d+$", h[0])
     ]
     # version-like quads in lock/requirement/metadata files are not addresses

@@ -1,6 +1,6 @@
 # ADMET code lives in a separate repo
 
-`ml/` is a git submodule of the private `admet-uncertainty` repo; the tests that need Metis's backend stay in `tests/ml`.
+`admet/` is a git submodule of the private `admet-uncertainty` repo; the tests that need Metis's backend stay in `tests/admet`.
 
 ```
 git clone --recurse-submodules <metis-url>

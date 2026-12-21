@@ -1,7 +1,7 @@
 """A tiny SYNTHETIC published model registry for the browser end-to-end tests.
 
 Everything here is synthetic: random-forest members trained on generated molecules with generated labels
-(tests/ml/ml_synth.py). The endpoints are named `synreg` / `syncls` and the datasets "Synthetic ...". These are not
+(tests/admet/admet_synth.py). The endpoints are named `synreg` / `syncls` and the datasets "Synthetic ...". These are not
 real predictions and must never be described as such.
 """
 
@@ -11,15 +11,15 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-if str(ROOT / "tests" / "ml") not in sys.path:
-    sys.path.insert(0, str(ROOT / "tests" / "ml"))
+if str(ROOT / "tests" / "admet") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tests" / "admet"))
 
-from ml_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
+from admet_synth import classification_labels, make_molecules, regression_labels  # noqa: E402
 
-from ml.benchmarks.protocol import run_benchmark  # noqa: E402
-from ml.registry.publish import publish  # noqa: E402
-from ml.train import train_endpoint as TE  # noqa: E402
-from ml.train.member import SklearnMember  # noqa: E402
+from admet.benchmarks.protocol import run_benchmark  # noqa: E402
+from admet.registry.publish import publish  # noqa: E402
+from admet.train import train_endpoint as TE  # noqa: E402
+from admet.train.member import SklearnMember  # noqa: E402
 
 FAST = {"n_estimators": 6}
 MANIFEST = """datasets:

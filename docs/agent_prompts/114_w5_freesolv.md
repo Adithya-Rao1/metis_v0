@@ -3,7 +3,7 @@
 Worktree `<worktrees>/metis_v0/w5-freesolv`. Python `<project>/metis_v0/.venv/bin/python` (absolute path <project>/metis_v0/.venv/bin/python). Do NOT push or contact anyone; no absolute home paths in committed files.
 
 ## Context
-The owner verified FreeSolv is CC-BY-4.0 (2026-11-05). Main now has `ml/data/datasets.yaml` FreeSolv = cleared (date_checked 2026-11-05, confirmed_by owner) and `ml/data/manifest.py` no longer hard-codes FreeSolv (`ALWAYS_REFUSED` is empty, alias/source regex removed). The licence gate for everything else must stay exactly as strict: only allow-listed licences can be cleared, non-commercial / no-derivatives terms (e.g. CC BY-NC-SA, CC BY-ND) can never be cleared under ANY id/name/alias, a cleared entry needs an ISO `date_checked` (not in the future) and a real `confirmed_by`, pending/excluded/unknown datasets are not trainable.
+The owner verified FreeSolv is CC-BY-4.0 (2026-11-05). Main now has `admet/data/datasets.yaml` FreeSolv = cleared (date_checked 2026-11-05, confirmed_by owner) and `admet/data/manifest.py` no longer hard-codes FreeSolv (`ALWAYS_REFUSED` is empty, alias/source regex removed). The licence gate for everything else must stay exactly as strict: only allow-listed licences can be cleared, non-commercial / no-derivatives terms (e.g. CC BY-NC-SA, CC BY-ND) can never be cleared under ANY id/name/alias, a cleared entry needs an ISO `date_checked` (not in the future) and a real `confirmed_by`, pending/excluded/unknown datasets are not trainable.
 
 ## Do
 Update the tests that encoded "FreeSolv can never be cleared / is excluded" so they test the NEW policy without weakening the gate:
