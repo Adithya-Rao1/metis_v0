@@ -255,14 +255,6 @@ def test_f_docking_prep_on_1m17_fixture(journey, tmp_path):
     with pg.expect_download() as dl:
         pg.click("#dl-log")
     assert dl.value.suggested_filename == "change_log.txt"
-    # a PDB ID cannot be fetched on this server (fetch is disabled): the page says so, plainly
-    pg.check("#src-pdb")
-    pg.fill("#pdbid", "1M17")
-    pg.click("#prep")
-    pg.wait_for_selector("#result .state-error")
-    assert (
-        "not enabled" in pg.inner_text("#prep-msg").lower() or "upload" in pg.inner_text("#prep-msg").lower()
-    )
     assert csp_errors(pg) == []
 
 

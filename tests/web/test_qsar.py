@@ -138,7 +138,7 @@ def test_fetch_disabled_is_handled_gracefully(make_page):
     pg.fill("#chembl-target", "CHEMBL203")
     pg.click("#create")
     pg.wait_for_function("document.getElementById('form-error').textContent.length > 0")
-    assert "not enabled" in pg.inner_text("#form-error") and pg.is_hidden("#chembl-opt") and pg.is_checked("#src-csv")
+    assert "Fetch failed" in pg.inner_text("#form-error") and pg.is_hidden("#chembl-opt") and pg.is_checked("#src-csv")
     assert pg.errors == [] or all("403" in e for e in pg.errors)
 
 

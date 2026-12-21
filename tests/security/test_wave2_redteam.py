@@ -939,11 +939,11 @@ class TestDockprep:
             with pytest.raises(DockprepError):
                 urllib_http_get(u, 10, 1)
 
-    def test_fetch_disabled_by_default(self, monkeypatch):
+    def test_fetch_can_be_switched_off(self, monkeypatch):
         from backend.dockprep.errors import DockprepError
         from backend.dockprep.router import get_fetcher
 
-        monkeypatch.delenv("METIS_DOCKPREP_FETCH", raising=False)
+        monkeypatch.setenv("METIS_DOCKPREP_FETCH", "0")
         with pytest.raises(DockprepError):
             get_fetcher()
 
