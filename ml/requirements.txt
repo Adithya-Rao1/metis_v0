@@ -1,8 +1,0 @@
-rdkit==2026.9.1  # never 2026.9.3 (breaks scaffold decomposition, see requirements.txt)
-scikit-learn==1.9.1
-PyYAML==6.0.3
-numpy==2.5.4
-deap==1.4.4  # LGPL-3.0, Lead Studio GA (see docs/LICENSES.md)
-scipy==1.18.1
-pytest==9.2.0
-psycopg[binary]==3.3.7  # only for python -m ml.registry.sync_db
