@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 K=/etc/metis/worker-key.pem; C=/etc/metis/worker-cert.pem; D=/etc/metis
 n=0; missed=0
 
-REG=/opt/metis/ml/registry; M=$REG/manifest.json
+REG=/opt/metis/admet/registry; M=$REG/manifest.json
 if [ ! -f "$M" ] && [ -n "${METIS_TEST_REGISTRY:-}" ]; then
     cp -a "$METIS_TEST_REGISTRY"/. "$REG"/ && chown -R root:root "$REG" && chmod -R go-w "$REG"
 fi
@@ -66,7 +66,7 @@ t "a private key planted inside the venv"        "printf '%s\n' \"\$PEM\" > /opt
 t "a private key planted in the tools env"       "printf '%s\n' \"\$PEM\" > /opt/metis/mdenv/share-key.dat" "rm -f /opt/metis/mdenv/share-key.dat"
 # the marker is built from parts so that this file itself holds no complete key header (the repository hygiene test greps for it)
 OSSH="-----BEGIN OPENSSH PRIV""ATE KEY-----"
-t "an OpenSSH private key planted"               "printf '%s\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n' \"\$OSSH\" > /opt/metis/ml/deploy.key" "rm -f /opt/metis/ml/deploy.key"
+t "an OpenSSH private key planted"               "printf '%s\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n' \"\$OSSH\" > /opt/metis/admet/deploy.key" "rm -f /opt/metis/admet/deploy.key"
 t "a key named id_ed25519 (any content)"         "echo x > /opt/metis/qsarkit/id_ed25519"  "rm -f /opt/metis/qsarkit/id_ed25519"
 t "a .p12 keystore planted"                      "echo x > /opt/metis/docs/legal/store.p12" "rm -f /opt/metis/docs/legal/store.p12"
 
@@ -82,7 +82,7 @@ MB=/root/manifest.orig; cp -p "$M" "$MB"
 restore_m() { rm -f "$M"; cp -p "$MB" "$M"; }
 jmut() { /opt/metis/venv/bin/python - "$1" <<'PY'
 import json, sys
-p = "/opt/metis/ml/registry/manifest.json"
+p = "/opt/metis/admet/registry/manifest.json"
 m = json.load(open(p))
 e = next(iter(m["models"].values()))
 exec(sys.argv[1])

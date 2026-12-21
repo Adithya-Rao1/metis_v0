@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from ml.uncertainty.decompose import decompose
+from admet.uncertainty.decompose import decompose
 
 
 def test_sums_to_one_and_noise_unknown():

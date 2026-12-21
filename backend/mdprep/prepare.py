@@ -92,6 +92,7 @@ def prepare(o: Options) -> ChangeLog:
         membrane.assemble(work, bool(sites), log)
     else:
         build.build_soluble(work, bool(sites), o.buffer, o.salt, log, bonds)
+    build.relax_hydrogens(work, log)
     gromacs.convert(work, log)
     proto = spec.protocol if spec is not None else None
     gromacs.add_restraints(work, log, proto.restraints.selection if proto else "heavy")

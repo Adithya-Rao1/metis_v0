@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ssl-keyfile")
     ap.add_argument("--ssl-certfile")
     a = ap.parse_args(argv)
+    os.environ["METIS_DOCKPREP_FETCH"] = os.environ["METIS_QSAR_FETCH"] = "0"  # the API host stages downloads; the worker never fetches
     import uvicorn
 
     try:

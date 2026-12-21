@@ -54,8 +54,8 @@ def test_the_installer_follows_the_approved_layout():
     for rel in (
         "requirements.txt",
         "requirements-md.txt",
-        "ml-runtime.txt",
-        "deploy/requirements-ml-cpu.txt",
+        "admet-runtime.txt",
+        "deploy/requirements-admet-cpu.txt",
     ):
         assert rel in INSTALL, rel
     assert "pip-constraints.txt" in INSTALL and "pip check" in INSTALL.replace('"$PIP" check', "pip check")
@@ -63,7 +63,7 @@ def test_the_installer_follows_the_approved_layout():
     # code and tools are root-owned: the worker can run them and never change them
     assert 'chown -R root:root "$OPT"' in INSTALL and "chmod -R go-w" in INSTALL
     assert (
-        "ml/registry/manifest.json" in INSTALL and "ml/registry/artifacts" in INSTALL
+        "admet/registry/manifest.json" in INSTALL and "admet/registry/artifacts" in INSTALL
     )  # models are a separate, checked step
     # the unit is installed but not enabled: cloud-init enables it after it writes the secret
     assert "systemctl enable" not in INSTALL and "metis-worker.service" in INSTALL
@@ -180,9 +180,9 @@ def test_the_verifier_accepts_its_options(args):
 def _manifest_check(tmp_path, manifest_text):
     """Run the verifier's own structure check (the python it embeds) against a registry folder holding this manifest."""
     snippet = VERIFY.split("<<'MANIFESTCHECK'\n", 1)[1].split("\nMANIFESTCHECK", 1)[0]
-    (tmp_path / "ml/registry").mkdir(parents=True)
+    (tmp_path / "admet/registry").mkdir(parents=True)
     if manifest_text is not None:
-        (tmp_path / "ml/registry/manifest.json").write_text(manifest_text)
+        (tmp_path / "admet/registry/manifest.json").write_text(manifest_text)
     return subprocess.run(
         [sys.executable, "-I", "-"],
         input=snippet,

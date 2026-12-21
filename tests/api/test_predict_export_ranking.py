@@ -201,7 +201,7 @@ def test_registry_unavailable_503(app, client, monkeypatch):
     from backend.jobs import deps
 
     del app.dependency_overrides[deps.get_registry]
-    monkeypatch.setitem(sys.modules, "ml.registry", None)  # simulate the ml package being absent
+    monkeypatch.setitem(sys.modules, "admet.registry", None)  # simulate the admet package being absent
     assert client.get("/models").status_code == 503
 
 

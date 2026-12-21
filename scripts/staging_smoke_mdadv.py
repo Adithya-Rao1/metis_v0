@@ -1,6 +1,12 @@
 """Smoke test against a running staging server: log in, advanced prepare on the 1M17-like fixture, bundle, protocol edit."""
-import base64, io, json, sys, time, zipfile
+import base64
+import io
+import json
+import sys
+import time
+import zipfile
 from pathlib import Path
+
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]

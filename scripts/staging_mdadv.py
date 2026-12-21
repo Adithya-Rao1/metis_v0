@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tests" / "ml"):
+for p in (ROOT, ROOT / "tests" / "e2e", ROOT / "tests" / "dockprep", ROOT / "tests" / "admet"):
     sys.path.insert(0, str(p))
 
 state = Path(sys.argv[1]).resolve()
@@ -37,6 +37,8 @@ from onesite import Site  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 from synth_registry import build_registry  # noqa: E402
 
+from admet.registry import sync_db  # noqa: E402
+from admet.registry.registry import FileModelRegistry  # noqa: E402
 from backend.accounts.config import AccountsConfig  # noqa: E402
 from backend.accounts.mailer import InMemoryMailer  # noqa: E402
 from backend.core.db import make_engine, make_session_factory  # noqa: E402
@@ -45,8 +47,6 @@ from backend.core.settings import get_settings  # noqa: E402
 from backend.jobs import deps  # noqa: E402
 from backend.jobs.queue import InProcessJobQueue  # noqa: E402
 from backend.main import create_app  # noqa: E402
-from ml.registry import sync_db  # noqa: E402
-from ml.registry.registry import FileModelRegistry  # noqa: E402
 
 srv = pgserver.get_server(state / "pg", cleanup_mode="stop")
 uri = srv.get_uri()

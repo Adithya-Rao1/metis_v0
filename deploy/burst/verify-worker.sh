@@ -125,7 +125,7 @@ chk "pip check is clean" "$OPT/venv/bin/pip" check
 chk "parmed is the compiled build" "$OPT/venv/bin/python" -c "import parmed, glob, os; assert glob.glob(os.path.dirname(parmed.__file__) + '/**/*.so', recursive=True)"
 
 echo "== models"
-MANIFEST="$OPT/ml/registry/manifest.json"
+MANIFEST="$OPT/admet/registry/manifest.json"
 if [ -e "$MANIFEST" ] || [ -L "$MANIFEST" ]; then
     # a root-owned regular file that the worker and everyone else cannot change: the API host refuses answers of any other version
     chk "manifest is a regular file, root:root, not writable by group or others" \
@@ -137,7 +137,7 @@ if [ -e "$MANIFEST" ] || [ -L "$MANIFEST" ]; then
     fi
     if RUNDIR="$OPT" RUN "$OPT/venv/bin/python" - > "$W/manifest.log" 2>&1 <<'MANIFESTCHECK'
 import json
-m = json.load(open("ml/registry/manifest.json"))
+m = json.load(open("admet/registry/manifest.json"))
 assert isinstance(m, dict), "the manifest is not a JSON object"
 models = m.get("models")
 assert isinstance(models, dict) and models, "the manifest lists no models"
@@ -149,7 +149,7 @@ MANIFESTCHECK
     then ok "manifest is a JSON object that lists at least one complete model entry"; sed -n 1p "$W/manifest.log" | sed 's/^/      /'
     else bad "manifest is a JSON object that lists at least one complete model entry"; tail -3 "$W/manifest.log"; fi
     chk "every bundle passes hash validation through the repo loader" bash -c "cd $OPT && runuser -u metis -- env -i PATH='$UPATH' $OPT/venv/bin/python -c \"
-from ml.registry.registry import FileModelRegistry
+from admet.registry.registry import FileModelRegistry
 r = FileModelRegistry(); [r._bundle(c.endpoint) for c in r.list_models()]\""
 elif [ $FINAL = 1 ] || [ "$EXPECT_ARG" = 1 ]; then
     bad "model manifest is installed ($MANIFEST)"

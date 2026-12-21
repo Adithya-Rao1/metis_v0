@@ -5,7 +5,7 @@
 #
 # What it does (docs/runbooks/BURST_WORKER.md has the full procedure around it):
 #   1. applies the pending OS updates, installs the system packages, creates the `metis` user and the directories;
-#   2. copies backend/, ml/, qsarkit/ and docs/legal/ to /opt/metis (root-owned: the worker can read and run, never change it);
+#   2. copies backend/, admet/, qsarkit/ and docs/legal/ to /opt/metis (root-owned: the worker can read and run, never change it);
 #   3. builds /opt/metis/venv (system Python 3.12; torch CPU first, then the same four requirements files as the API image,
 #      held to deploy/burst/pip-constraints.txt) and runs `pip check`;
 #   4. builds /opt/metis/mdenv from the explicit lock deploy/burst/tools-environment.lock with a checksummed micromamba, which
@@ -25,7 +25,7 @@ export DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = 24.04 ] || { echo "this installer is for Ubuntu 24.04 (found ${PRETTY_NAME:-unknown})" >&2; exit 1; }
-for f in requirements.txt requirements-md.txt ml/requirements.txt deploy/requirements-ml-cpu.txt \
+for f in requirements.txt requirements-md.txt admet/requirements.txt deploy/requirements-admet-cpu.txt \
          deploy/burst/pip-constraints.txt deploy/burst/tools-environment.lock deploy/burst/metis-worker.service; do
     [ -f "$SRC/$f" ] || { echo "missing $SRC/$f (run from a complete checkout)" >&2; exit 1; }
 done
@@ -49,8 +49,8 @@ install -d -o root -g metis -m 0750 /etc/metis
 
 echo "== 2. code"
 # no model files (they are copied in a separate, checked step), no caches
-tar -C "$SRC" --exclude='__pycache__' --exclude='ml/registry/artifacts/*' --exclude='ml/registry/manifest.json' \
-    -cf - backend ml qsarkit docs/legal | tar -C "$OPT" --no-same-owner --no-same-permissions -xf -
+tar -C "$SRC" --exclude='__pycache__' --exclude='admet/registry/artifacts/*' --exclude='admet/registry/manifest.json' \
+    -cf - backend admet qsarkit docs/legal | tar -C "$OPT" --no-same-owner --no-same-permissions -xf -
 chown -R root:root "$OPT"
 chmod -R go-w "$OPT"
 
@@ -59,11 +59,11 @@ python3 -m venv "$OPT/venv"
 PIP="$OPT/venv/bin/pip"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-grep -v '^pytest' "$SRC/ml/requirements.txt" > "$tmp/ml-runtime.txt"  # its test-only pin, as in deploy/Dockerfile
-torch=$(grep -E '^torch==' "$SRC/deploy/requirements-ml-cpu.txt")
+grep -v '^pytest' "$SRC/admet/requirements.txt" > "$tmp/admet-runtime.txt"  # its test-only pin, as in deploy/Dockerfile
+torch=$(grep -E '^torch==' "$SRC/deploy/requirements-admet-cpu.txt")
 "$PIP" install --quiet --index-url "$TORCH_INDEX" -c "$SRC/deploy/burst/pip-constraints.txt" "$torch"
 "$PIP" install --quiet -c "$SRC/deploy/burst/pip-constraints.txt" \
-    -r "$SRC/requirements.txt" -r "$SRC/requirements-md.txt" -r "$tmp/ml-runtime.txt" -r "$SRC/deploy/requirements-ml-cpu.txt"
+    -r "$SRC/requirements.txt" -r "$SRC/requirements-md.txt" -r "$tmp/admet-runtime.txt" -r "$SRC/deploy/requirements-admet-cpu.txt"
 "$PIP" check
 "$PIP" freeze > "$OPT/venv-freeze.txt"
 

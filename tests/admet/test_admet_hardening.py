@@ -8,13 +8,13 @@ import shutil
 import joblib
 import pytest
 
-from ml.benchmarks.protocol import run_benchmark
-from ml.data.manifest import LicenseError, load_manifest, normalise_licence
-from ml.registry.publish import PublishRefused, publish
-from ml.registry.registry import FileModelRegistry, model_version_id
-from ml.train import train_endpoint as TE
-from ml.train.bundle import bundle_sha256, load_bundle
-from ml.train.member import SklearnMember
+from admet.benchmarks.protocol import run_benchmark
+from admet.data.manifest import LicenseError, load_manifest, normalise_licence
+from admet.registry.publish import PublishRefused, publish
+from admet.registry.registry import FileModelRegistry, model_version_id
+from admet.train import train_endpoint as TE
+from admet.train.bundle import bundle_sha256, load_bundle
+from admet.train.member import SklearnMember
 
 FAST = {"n_estimators": 6}
 
@@ -246,7 +246,7 @@ def pg(tmp_path_factory):
 def test_f79_sync_creates_published_rows_matching_prediction_ids(pg, reg, cleared_manifest):
     import psycopg
 
-    from ml.registry import sync_db
+    from admet.registry import sync_db
 
     res = sync_db.sync(pg, reg, cleared_manifest)
     assert res == {"syncls": "published", "synreg": "published"}
@@ -266,7 +266,7 @@ def test_f79_sync_creates_published_rows_matching_prediction_ids(pg, reg, cleare
 def test_f79_not_published_when_gate_fails_and_conflict_detected(pg, reg, tmp_path, cleared_manifest):
     import psycopg
 
-    from ml.registry import sync_db
+    from admet.registry import sync_db
 
     pending = tmp_path / "p.yaml"
     pending.write_text(
@@ -291,7 +291,7 @@ def test_f79_not_published_when_gate_fails_and_conflict_detected(pg, reg, tmp_pa
 
 
 def test_f79_cli_requires_migration_url(monkeypatch, capsys):
-    from ml.registry import sync_db
+    from admet.registry import sync_db
 
     monkeypatch.delenv("METIS_MIGRATION_URL", raising=False)
     assert sync_db.main([]) == 2

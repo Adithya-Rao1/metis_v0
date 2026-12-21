@@ -27,7 +27,7 @@ The machine was shared with other agents running test suites at the same time, s
 | tests/leadstudio | 280 | 4 | 4 | |
 | tests/maintenance | 7 | 0 | 0 | |
 | tests/mdprep | 59 | 0 | 1 | |
-| tests/ml | 90 | 0 | 1 | |
+| tests/admet | 90 | 0 | 1 | |
 | tests/security | 894 | 8 | 0 | 26 xfailed (run before the security test fixes below) |
 | tests/web | 209 | 1 | 0 | |
 | Total | 2147 | 15 | 7 | 26 xfailed |
@@ -58,10 +58,10 @@ Reproducible, real failures:
 - tests/leadstudio/test_policy.py:67: DQN policy is optional and needs torch.
 - tests/leadstudio/test_wave5_lead2.py:153: could not import `torch`.
 - tests/mdprep/test_pipeline_e2e.py:25: MD preparation tools are not installed.
-- tests/ml/test_ml_train.py:119: could not import `chemprop`.
+- tests/admet/test_admet_train.py:119: could not import `chemprop`.
 
 Missing external tools or packages: fpocket, MD preparation tools, torch, transformers, chemprop. Playwright (Chromium) is present and used by the e2e/web/security browser tests.
 
 ## Licence-status test fixes behind this baseline
 
-FreeSolv was cleared (CC-BY-4.0, owner-verified 2026-11-05, commit 9c9de74), and the seven OpenADMET ExpansionRx datasets are cleared; the four OpenADMET CYP datasets are pending. No datasets are currently `excluded` in `ml/data/datasets.yaml`, so tests of the excluded gate use a temporary manifest with an `excluded` entry, and tests of the pending gate use `OADMET_CYP3A4`.
+FreeSolv was cleared (CC-BY-4.0, owner-verified 2026-11-05, commit 9c9de74), and the seven OpenADMET ExpansionRx datasets are cleared; the four OpenADMET CYP datasets are pending. No datasets are currently `excluded` in `admet/data/datasets.yaml`, so tests of the excluded gate use a temporary manifest with an `excluded` entry, and tests of the pending gate use `OADMET_CYP3A4`.

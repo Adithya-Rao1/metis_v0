@@ -612,20 +612,20 @@ def test_ci_installs_everything_it_collects():
     runs = " ".join(s.get("run", "") for s in CI["jobs"]["test"]["steps"])
     collects_web = "tests/web" not in runs or "--ignore=tests/web" not in runs
     needs = [] if not collects_web else ["playwright"]
-    needs += [] if "ml/requirements.txt" in dev or "ml/requirements.txt" in runs else ["rdkit"]
+    needs += [] if "admet/requirements.txt" in dev or "admet/requirements.txt" in runs else ["rdkit"]
     assert not needs, f"CI collects tests needing: {needs}"
 
 
-def test_ci_scans_ml_code_and_dependencies():
-    assert "ml/requirements.txt" in CI_TEXT
-    assert re.search(r"bandit .*-r backend ml|bandit .*ml", CI_TEXT)
+def test_ci_scans_admet_code_and_dependencies():
+    assert "admet/requirements.txt" in CI_TEXT
+    assert re.search(r"bandit .*-r backend admet|bandit .*admet", CI_TEXT)
 
 
 # =====================================================================================================
 # B. Data: license gate
 # =====================================================================================================
 def _manifest_with(tmp_path, mutate):
-    from ml.data import manifest
+    from admet.data import manifest
 
     d = yaml.safe_load(manifest.MANIFEST_PATH.read_text())
     mutate(d)
@@ -643,7 +643,7 @@ def _freesolv(d):
     ["freesolv", "FREESOLV", "FreeSolv ", "Free​Solv", "FreeSolv.csv", "../FreeSolv", "free_solv", "SAMPL"],
 )
 def test_freesolv_name_variants_are_unknown_ids_and_refused(name):
-    from ml.data import manifest
+    from admet.data import manifest
 
     for fn in (manifest.assert_trainable, manifest.assert_loadable):
         with pytest.raises((manifest.LicenseError, KeyError)):
@@ -652,7 +652,7 @@ def test_freesolv_name_variants_are_unknown_ids_and_refused(name):
 
 def test_freesolv_exact_id_is_cleared_cc_by_4_in_shipped_manifest():
     # cleared CC-BY-4.0, owner-verified 2026-11-05 (commit 9c9de74)
-    from ml.data import manifest
+    from admet.data import manifest
 
     assert manifest.assert_trainable("FreeSolv").license_status == "cleared"
     assert manifest.assert_loadable("FreeSolv").id == "FreeSolv"
@@ -672,7 +672,7 @@ def _excluded_nc_manifest(tmp_path):
 
 
 def test_excluded_dataset_refused_by_every_entry_point(tmp_path, monkeypatch):
-    from ml.data import loader, manifest
+    from admet.data import loader, manifest
 
     p = _excluded_nc_manifest(tmp_path)
     real = manifest.assert_loadable
@@ -688,7 +688,7 @@ def test_excluded_dataset_refused_by_every_entry_point(tmp_path, monkeypatch):
 
 
 def test_cli_download_flag_cannot_fetch_excluded_dataset(tmp_path, monkeypatch):
-    from ml.data import loader, manifest
+    from admet.data import loader, manifest
 
     p = _excluded_nc_manifest(tmp_path)
     real = manifest.assert_loadable
@@ -698,7 +698,7 @@ def test_cli_download_flag_cannot_fetch_excluded_dataset(tmp_path, monkeypatch):
 
 
 def test_pending_and_unknown_datasets_are_not_trainable():
-    from ml.data import manifest
+    from admet.data import manifest
 
     for d in manifest.load_manifest():
         if manifest.get(d).license_status != "cleared":
@@ -711,7 +711,7 @@ def test_pending_and_unknown_datasets_are_not_trainable():
 
 
 def test_manifest_yaml_loader_is_safe(tmp_path):
-    from ml.data import manifest
+    from admet.data import manifest
 
     p = tmp_path / "evil.yaml"
     p.write_text(f"datasets: !!python/object/apply:os.system ['echo pwned > {tmp_path}/pwned']")
@@ -720,12 +720,12 @@ def test_manifest_yaml_loader_is_safe(tmp_path):
     assert not (tmp_path / "pwned").exists()
     assert not re.search(
         r"pickle|yaml\.load\(|eval\(|exec\(|os\.system|subprocess",
-        "".join(p.read_text() for p in (ROOT / "ml").rglob("*.py")),
+        "".join(p.read_text() for p in (ROOT / "admet").rglob("*.py")),
     )
 
 
 def test_cleared_requires_provenance_fields(tmp_path):
-    from ml.data import manifest
+    from admet.data import manifest
 
     p = _manifest_with(tmp_path, lambda d: d["datasets"][0].update(license_status="cleared"))
     with pytest.raises(ValueError):
@@ -733,7 +733,7 @@ def test_cleared_requires_provenance_fields(tmp_path):
 
 
 def test_nc_licensed_alias_cannot_be_cleared(tmp_path):
-    from ml.data import manifest
+    from admet.data import manifest
 
     def alias(d):
         r = dict(_freesolv(d))
@@ -759,7 +759,7 @@ def test_nc_licensed_alias_cannot_be_cleared(tmp_path):
     ],
 )
 def test_cleared_validates_provenance_and_licence_text(tmp_path, upd):
-    from ml.data import manifest
+    from admet.data import manifest
 
     p = _manifest_with(tmp_path, lambda d: d["datasets"][0].update(license_status="cleared", **upd))
     with pytest.raises((ValueError, manifest.LicenseError)):
@@ -767,7 +767,7 @@ def test_cleared_validates_provenance_and_licence_text(tmp_path, upd):
 
 
 def test_cache_path_confined_to_cache_dir(tmp_path):
-    from ml.data import loader
+    from admet.data import loader
 
     with pytest.raises(ValueError):  # ids must match ^[A-Za-z0-9_]+$; traversal is refused outright
         loader.cache_path("../../evil", tmp_path / "data")
@@ -775,7 +775,7 @@ def test_cache_path_confined_to_cache_dir(tmp_path):
 
 @pytest.mark.parametrize("m", ["Random", "RANDOM", "random ", "stratified_random", "kfold"])
 def test_card_rejects_non_allowed_splits(m):
-    from ml.data.cards import render_card
+    from admet.data.cards import render_card
 
     with pytest.raises(ValueError):
         render_card("hERG", 10, m)
@@ -785,7 +785,7 @@ def test_card_rejects_non_allowed_splits(m):
 # B. Data: cleaning
 # =====================================================================================================
 def test_cleaning_salts_charges_stereo_and_duplicates():
-    from ml.data.clean import clean_dataset, standardize
+    from admet.data.clean import clean_dataset, standardize
 
     assert standardize("CC(=O)[O-].[Na+]")[0] == "CC(=O)O"
     assert standardize("[NH3+]CC(=O)[O-]")[0] == "NCC(=O)O"
@@ -812,7 +812,7 @@ def test_cleaning_salts_charges_stereo_and_duplicates():
 def test_non_finite_labels_never_reach_output(bad):
     import math
 
-    from ml.data.clean import clean_dataset
+    from admet.data.clean import clean_dataset
 
     try:
         out, _ = clean_dataset([("CCO", bad), ("OCC", bad), ("CCN", 2.0)], "regression")
@@ -824,7 +824,7 @@ def test_non_finite_labels_never_reach_output(bad):
 def test_load_local_rejects_non_finite(tmp_path, monkeypatch):
     import math
 
-    from ml.data import loader
+    from admet.data import loader
 
     (tmp_path / "hERG.csv").write_text("Drug,Y\nCCO,nan\nCCN,inf\n")
     try:
@@ -835,7 +835,7 @@ def test_load_local_rejects_non_finite(tmp_path, monkeypatch):
 
 
 def test_cleaning_report_accounts_for_every_input_record():
-    from ml.data.clean import clean_dataset
+    from admet.data.clean import clean_dataset
 
     recs = [("CCO", 0), ("OCC", 1), ("CCN", 1), ("bad", 1)]
     out, r = clean_dataset(recs, "classification")
@@ -855,7 +855,7 @@ def test_cleaning_report_accounts_for_every_input_record():
 def test_info_equal_size_mixtures_silently_pick_one_component():
     """INFO (documented): LargestFragmentChooser breaks ties arbitrarily, so a 1:1 mixture of two distinct
     drugs is attributed to one of them with the mixture's label."""
-    from ml.data.clean import standardize
+    from admet.data.clean import standardize
 
     assert standardize("CCO.CCN")[0] == "CCN" == standardize("CCN.CCO")[0]
 
@@ -864,7 +864,7 @@ def test_info_equal_size_mixtures_silently_pick_one_component():
 # B. Data: splits
 # =====================================================================================================
 def test_splits_are_group_disjoint_deterministic_and_never_random():
-    from ml.data import splits
+    from admet.data import splits
 
     smi = (
         ["c1ccccc1C" * 1 + "C" * i for i in range(30)]
@@ -887,7 +887,7 @@ def test_splits_are_group_disjoint_deterministic_and_never_random():
 
 
 def test_scaffold_split_keeps_enantiomers_together():
-    from ml.data import splits
+    from admet.data import splits
 
     smi = ["N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O"] * 5 + ["c1ccccc1C", "C1CCCCC1C"] * 5
     tr, ca, te = splits.scaffold_split(smi)
@@ -904,7 +904,7 @@ def test_scaffold_split_keeps_enantiomers_together():
 
 
 def test_dominant_scaffold_group_does_not_empty_train():
-    from ml.data import splits
+    from admet.data import splits
 
     tr, ca, te = splits.scaffold_split(
         ["C" * n for n in range(2, 12)]
@@ -914,7 +914,7 @@ def test_dominant_scaffold_group_does_not_empty_train():
 
 @pytest.mark.parametrize("smi", [["c1ccccc1", "C1CCCCC1", "c1ccncc1", "C1CCNCC1", "c1ccoc1"], ["c1ccccc1"]])
 def test_small_inputs_raise_or_fill_every_partition(smi):
-    from ml.data import splits
+    from admet.data import splits
 
     try:
         parts = splits.scaffold_split(smi)
@@ -924,7 +924,7 @@ def test_small_inputs_raise_or_fill_every_partition(smi):
 
 
 def test_splits_reject_unparseable_smiles_cleanly():
-    from ml.data import splits
+    from admet.data import splits
 
     for fn in (splits.scaffold_split, splits.butina_split):
         with pytest.raises(ValueError):
@@ -933,7 +933,7 @@ def test_splits_reject_unparseable_smiles_cleanly():
 
 @pytest.mark.parametrize("frac", [(0.9, 0.9, 0.9), (-1, 0, 2), (0, 0, 0)])
 def test_split_fractions_validated(frac):
-    from ml.data import splits
+    from admet.data import splits
 
     with pytest.raises(ValueError):
         splits.scaffold_split(["c1ccccc1", "C1CCCCC1", "c1ccncc1", "C1CCNCC1"] * 5, frac=frac)
@@ -943,7 +943,7 @@ def test_time_split_does_not_leak_duplicates_across_partitions():
     from rdkit import Chem
     from rdkit.Chem import inchi
 
-    from ml.data import splits
+    from admet.data import splits
 
     smi = [
         "CCO",
@@ -965,7 +965,7 @@ def test_time_split_does_not_leak_duplicates_across_partitions():
 def test_baseline_single_class_training_is_handled():
     import numpy as np
 
-    from ml.data import baselines
+    from admet.data import baselines
 
     m = baselines.rf_baseline(["CCO", "CCN", "CCC"], np.array([0, 0, 0]), "classification", n_estimators=5)
     p = baselines.rf_predict(m, ["CCO"], "classification")
@@ -973,7 +973,7 @@ def test_baseline_single_class_training_is_handled():
 
 
 def test_gse_and_crippen_baselines_are_consistent():
-    from ml.data import baselines
+    from admet.data import baselines
 
     logp = baselines.crippen_logp("CCCCCC")
     assert baselines.gse_logs("CCCCCC")[0] == pytest.approx(0.5 - logp) and baselines.gse_logs(
@@ -982,7 +982,7 @@ def test_gse_and_crippen_baselines_are_consistent():
 
 
 def test_data_card_flags_pending_and_excluded_status():
-    from ml.data.cards import render_card
+    from admet.data.cards import render_card
 
     assert "NOT cleared" in render_card("hERG", None, None)
     assert "EXCLUDED" not in render_card("FreeSolv", None, None)  # FreeSolv is cleared now
@@ -998,7 +998,7 @@ def test_info_manifest_units_agree_with_web_fixture_units(synth_registry):
     server: the unit string a user sees is the model card's, and it must be the manifest's string, with no second copy in web/."""
     import yaml
 
-    from ml.data import manifest
+    from admet.data import manifest
 
     assert manifest.get("LD50_Zhu").units, "real manifest entry for LD50 must carry units"
     reg, root = synth_registry

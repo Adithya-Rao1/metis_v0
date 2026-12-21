@@ -62,6 +62,8 @@ def main() -> int:
     from sqlalchemy.engine import make_url
     from synth_registry import build_registry
 
+    from admet.registry import sync_db
+    from admet.registry.registry import FileModelRegistry
     from backend.accounts import security
     from backend.accounts.config import AccountsConfig
     from backend.accounts.mailer import ConsoleMailer
@@ -71,8 +73,6 @@ def main() -> int:
     from backend.jobs import deps
     from backend.jobs.queue import InProcessJobQueue
     from backend.main import create_app
-    from ml.registry import sync_db
-    from ml.registry.registry import FileModelRegistry
 
     print("Starting Postgres ...", flush=True)
     srv = pgserver.get_server(work / "pg", cleanup_mode="stop")

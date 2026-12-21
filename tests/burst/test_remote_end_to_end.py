@@ -164,7 +164,7 @@ def test_inference_goes_through_the_registry_adapter(worker):
 
 
 def test_an_untrained_endpoint_maps_to_the_registrys_own_error(worker):
-    from ml.registry.registry import NotTrained
+    from admet.registry.registry import NotTrained
 
     reg = RemoteModelRegistry(FakeRegistry(), _client(worker), FakeLauncher(worker.url))
     with pytest.raises(NotTrained):

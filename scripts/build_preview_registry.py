@@ -9,7 +9,7 @@ artifacts/<endpoint>/<version>/); `--dst` receives manifest.json and artifacts/ 
 endpoints only (default LogD, KSOL, MPPB). The source is never changed. Each copied bundle's weights are
 re-hashed and compared with the manifest before the result replaces `--dst`; any mismatch, a missing
 endpoint or an unpublished one stops the build and leaves `--dst` as it was. The output drops into
-ml/registry/ (the registry root the app reads) or is mounted there.
+admet/registry/ (the registry root the app reads) or is mounted there.
 
 Exit codes: 0 built, 1 refused (reason on stderr), 2 usage error.
 """
@@ -43,7 +43,7 @@ def build(src: Path, dst: Path, endpoints: tuple[str, ...] = SHIPPED, verify=Non
     if missing:
         raise BuildRefused("not published in the source manifest: " + ", ".join(missing))
     if verify is None:
-        from ml.train.bundle import weights_sha256
+        from admet.train.bundle import weights_sha256
 
         def verify(bundle: Path) -> str:
             return weights_sha256(bundle / "members")

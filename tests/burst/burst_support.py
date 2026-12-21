@@ -30,7 +30,7 @@ def write_manifest(folder) -> None:
 
 
 def version_id(endpoint: str) -> str:
-    from ml.registry.registry import model_version_id
+    from admet.registry.registry import model_version_id
 
     return str(model_version_id(endpoint, VERSION, WEIGHTS))
 
@@ -67,7 +67,7 @@ class FakeRegistry:
     def predict(self, endpoint, smiles, n):
         self.calls.append((endpoint, smiles, n))
         if endpoint == "missing_oadmet":
-            from ml.registry.registry import NotTrained
+            from admet.registry.registry import NotTrained
 
             raise NotTrained(endpoint)
         if smiles == "boom":

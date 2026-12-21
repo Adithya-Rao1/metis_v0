@@ -185,10 +185,10 @@ def tls_name() -> str | None:
 
 def registry_manifest() -> Path:
     """The model manifest this host publishes (cards, hashes, timings; no weights). METIS_REGISTRY_DIR points at the folder
-    holding it, which is how a container with a read-only image gets it; the default is the code's own ml/registry folder
-    (the same place ml.registry.registry.REGISTRY_ROOT names)."""
+    holding it, which is how a container with a read-only image gets it; the default is the code's own admet/registry folder
+    (the same place admet.registry.registry.REGISTRY_ROOT names)."""
     d = os.environ.get("METIS_REGISTRY_DIR", "").strip()
-    return (Path(d) if d else Path(__file__).resolve().parents[2] / "ml" / "registry") / "manifest.json"
+    return (Path(d) if d else Path(__file__).resolve().parents[2] / "admet" / "registry") / "manifest.json"
 
 
 def _check_manifest() -> None:

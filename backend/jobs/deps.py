@@ -45,9 +45,9 @@ def get_queue() -> JobQueue:
 
 
 def get_registry() -> ModelRegistry:
-    """Concrete registry comes from ml/registry (Agent 5). Absent -> 503; tests override this dependency."""
+    """Concrete registry comes from admet/registry (Agent 5). Absent -> 503; tests override this dependency."""
     try:
-        from ml.registry import get_registry as _get  # type: ignore[import-not-found]
+        from admet.registry import get_registry as _get  # type: ignore[import-not-found]
     except ImportError:
         raise HTTPException(status_code=503, detail="model registry unavailable") from None
     local = _get()

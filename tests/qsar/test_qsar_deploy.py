@@ -76,7 +76,7 @@ def test_requirements_carry_the_dependencies_and_never_the_broken_rdkit():
     req = (ROOT / "requirements.txt").read_text()
     for pkg in ("pandas", "scikit-learn", "scipy", "matplotlib", "joblib", "numpy", "rdkit"):
         assert re.search(rf"^{pkg}==\d", req, re.M), pkg
-    for f in ("requirements.txt", "ml/requirements.txt", "requirements-md.txt"):
+    for f in ("requirements.txt", "admet/requirements.txt", "requirements-md.txt"):
         for line in (ROOT / f).read_text().splitlines():
             if line.strip().startswith("rdkit"):
                 assert "2026.9.3" not in line.split("#")[0], f

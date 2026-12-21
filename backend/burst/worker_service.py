@@ -70,7 +70,7 @@ def create_worker_app(
     dock_run: Callable[[str, dict], dict] | None = None,
     cancel_run: Callable[[Path], None] | None = None,
 ) -> FastAPI:
-    """`registry` has `predict(endpoint, smiles, n)` (default: the registry in ml/registry); `md_run(op, folder)` runs one
+    """`registry` has `predict(endpoint, smiles, n)` (default: the registry in admet/registry); `md_run(op, folder)` runs one
     MD op in place (default: backend.mdprep.runner._run_local, the same code the API host runs when burst is off)."""
     root = Path(
         work_root or os.environ.get("METIS_BURST_WORK_ROOT") or Path(tempfile.gettempdir()) / "metis_burst"
@@ -90,7 +90,7 @@ def create_worker_app(
 
     def _registry():
         if state["registry"] is None:
-            from ml.registry import get_registry
+            from admet.registry import get_registry
 
             state["registry"] = get_registry()
         return state["registry"]

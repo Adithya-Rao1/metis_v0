@@ -3,7 +3,7 @@
 - Accounts (Agent 4) provides `backend.accounts.deps.current_user` -> UserCtx (FastAPI dependency) and
   `backend.accounts.router` (APIRouter).
 - Domain API (Agent 6) provides `backend.projects.router` and consumes a ModelRegistry.
-- Models (Agent 5) provides a concrete ModelRegistry in `ml/registry/` (file-based, reads manifest.json).
+- Models (Agent 5) provides a concrete ModelRegistry in `admet/registry/` (file-based, reads manifest.json).
 - Docking prep (Agent 7) provides `backend.dockprep.router`.
 `backend.main.create_app` mounts whichever of these routers import successfully.
 """

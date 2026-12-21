@@ -61,9 +61,9 @@ anything else is a defect, stop and fix it.
    deliberately invalid string). Expect the valid ones accepted, the invalid one refused with a message, no server error.
 5. **Prediction.** Run a prediction for the shipped ADMET endpoints and wait for the job to finish. Expect results with
    uncertainty and the "prediction, not a measurement" notice, and `GET https://<METIS_DOMAIN>/api/models` to list the shipped
-   models. **[unverified]** The weights are not in git (`ml/registry/artifacts` is git-ignored). Before building the image, copy the
+   models. **[unverified]** The weights are not in git (`admet/registry/artifacts` is git-ignored). Before building the image, copy the
    preview registry (exactly LogD, KSOL and MPPB; built by `scripts/build_preview_registry.py`, see `MODEL_SHIP_DECISION.md`)
-   into `ml/registry/`, then confirm `/api/models` lists only those three and that CPU inference works in the image (chemprop and
+   into `admet/registry/`, then confirm `/api/models` lists only those three and that CPU inference works in the image (chemprop and
    torch pins are not known to match the training environment, `IMAGE_AND_CI.md` section 7). On the Lambda box the same registry
    already loaded and predicted on CPU.
 6. **Docking prep.** On `docking.html` prepare a small ligand (SMILES), and a protein by **uploading a PDB file** (PDB-ID

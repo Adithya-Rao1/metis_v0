@@ -20,8 +20,8 @@ jobs:
         with: {python-version: "3.12", cache: pip}
       - run: pip install pip-audit==2.10.1
       # The runtime sets the image installs. torch is audited against the CPU index (the same index the Dockerfile uses).
-      - run: pip-audit -r requirements.txt -r ml/requirements.txt -r requirements-md.txt
-      - run: pip-audit --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple -r deploy/requirements-ml-cpu.txt
+      - run: pip-audit -r requirements.txt -r admet/requirements.txt -r requirements-md.txt
+      - run: pip-audit --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple -r deploy/requirements-admet-cpu.txt
   build-scan-smoke:
     runs-on: ubuntu-24.04
     permissions:

@@ -1042,24 +1042,24 @@ class TestDockprep:
 # ============================================================================================= D. ML
 @pytest.fixture(scope="module")
 def reg(tmp_path_factory):
-    import w2ml
+    import w2admet
 
     root = tmp_path_factory.mktemp("w2reg")
-    (root / "m.yaml").write_text(w2ml.MANIFEST)
-    out = w2ml.build_registry(root, root / "m.yaml")
-    return root, out, w2ml
+    (root / "m.yaml").write_text(w2admet.MANIFEST)
+    out = w2admet.build_registry(root, root / "m.yaml")
+    return root, out, w2admet
 
 
 def _clone(reg, tmp_path):
-    root, out, w2ml = reg
+    root, out, w2admet = reg
     d = tmp_path / "r"
     shutil.copytree(root, d)
-    return d, root / "m.yaml", w2ml
+    return d, root / "m.yaml", w2admet
 
 
 class TestML:
     def test_registry_roundtrip_is_consistent(self, reg):
-        from ml.registry.registry import FileModelRegistry
+        from admet.registry.registry import FileModelRegistry
 
         r = FileModelRegistry(reg[0])
         d1, d2 = r.predict("synreg", "CCOc1ccccc1", 5), r.predict("synreg", "CCOc1ccccc1", 5)
@@ -1075,7 +1075,7 @@ class TestML:
         assert 0 <= c.probability <= 1 and c.kind == "classification"
 
     def test_tampered_member_or_manifest_hash_refused(self, reg, tmp_path):
-        from ml.registry.registry import FileModelRegistry
+        from admet.registry.registry import FileModelRegistry
 
         d, _, _ = _clone(reg, tmp_path)
         m = d / "artifacts" / "synreg" / "v1" / "members" / "member_03.ckpt"
@@ -1084,8 +1084,8 @@ class TestML:
             FileModelRegistry(d).predict("synreg", "CCO", 5)
 
     def test_license_gate_direct_calls_and_aliases(self, tmp_path):
-        from ml.data.manifest import LicenseError, assert_trainable, load_manifest
-        from ml.train import train_endpoint as TE
+        from admet.data.manifest import LicenseError, assert_trainable, load_manifest
+        from admet.train import train_endpoint as TE
 
         with pytest.raises(LicenseError):
             assert_trainable("OADMET_CYP3A4")  # pending
@@ -1126,7 +1126,7 @@ class TestML:
         "lic", ["CC BY 4.0 NoCommercial", "CC BY 4.0 (not for commercial use)", "CC BY-ＮＣ 4.0"]
     )
     def test_licence_heuristics(self, tmp_path, lic):
-        from ml.data.manifest import LicenseError, load_manifest
+        from admet.data.manifest import LicenseError, load_manifest
 
         p = tmp_path / "m.yaml"
         p.write_text(
@@ -1137,16 +1137,16 @@ class TestML:
             load_manifest(p)
 
     def test_publish_rejects_mismatched_benchmark(self, reg, tmp_path):
-        from ml.registry.publish import PublishRefused, publish
+        from admet.registry.publish import PublishRefused, publish
 
-        d, man, w2ml = _clone(reg, tmp_path)
+        d, man, w2admet = _clone(reg, tmp_path)
         mols, yreg = reg[1]["mols"], reg[1]["yreg"]
-        rep = w2ml.bench("regression", mols, yreg, "synreg", frac=(0.6, 0.2, 0.2))
+        rep = w2admet.bench("regression", mols, yreg, "synreg", frac=(0.6, 0.2, 0.2))
         with pytest.raises(PublishRefused):
             publish(d / "artifacts" / "synreg" / "v1", rep, registry_root=d, manifest_path=man)
 
     def test_calibration_tamper_detected(self, reg, tmp_path):
-        from ml.registry.registry import FileModelRegistry
+        from admet.registry.registry import FileModelRegistry
 
         d, _, _ = _clone(reg, tmp_path)
         f = d / "artifacts" / "synreg" / "v1" / "calibration.json"
@@ -1160,7 +1160,7 @@ class TestML:
     def test_load_bundle_requires_hash(self, reg, tmp_path):
         import joblib
 
-        from ml.train.bundle import load_bundle
+        from admet.train.bundle import load_bundle
 
         d, _, _ = _clone(reg, tmp_path)
         marker = tmp_path / "pwned"
@@ -1176,9 +1176,9 @@ class TestML:
         assert not marker.exists()
 
     def test_publish_dataset_provenance(self, reg, tmp_path):
-        from ml.registry.publish import PublishRefused, publish
+        from admet.registry.publish import PublishRefused, publish
 
-        d, man, w2ml = _clone(reg, tmp_path)
+        d, man, w2admet = _clone(reg, tmp_path)
         b = d / "artifacts" / "synreg" / "v1"
         meta = json.loads((b / "meta.json").read_text())
         meta["datasets"][0]["id"] = "SynthCls"
@@ -1188,8 +1188,8 @@ class TestML:
             publish(b, reg[1]["synreg"][1], registry_root=d, manifest_path=man)
 
     def test_published_card_feeds_ranking(self, reg):
+        from admet.registry.registry import FileModelRegistry
         from backend.ranking.service import median_width
-        from ml.registry.registry import FileModelRegistry
 
         card = FileModelRegistry(reg[0]).model_card("synreg")
         w = median_width(card, 5)
@@ -1200,7 +1200,7 @@ class TestML:
 
         import numpy as np
 
-        from ml.uncertainty.conformal import SplitConformal, _conformal_q
+        from admet.uncertainty.conformal import SplitConformal, _conformal_q
 
         for n in range(1, 2000):
             assert math.ceil((n + 1) * 0.9) == -((-(n + 1) * 9) // 10)
@@ -1219,7 +1219,7 @@ class TestML:
     def test_venn_abers_and_isotonic_edges(self):
         import numpy as np
 
-        from ml.uncertainty.conformal import IsotonicRecalibrator, VennAbers
+        from admet.uncertainty.conformal import IsotonicRecalibrator, VennAbers
 
         rng = np.random.default_rng(1)
         for labels in ([0] * 6, [1] * 6, [0, 1, 0, 1, 1, 1], list(rng.integers(0, 2, 6))):
@@ -1233,7 +1233,7 @@ class TestML:
     def test_decompose_shares_valid(self):
         import numpy as np
 
-        from ml.uncertainty.decompose import decompose
+        from admet.uncertainty.decompose import decompose
 
         rng = np.random.default_rng(0)
         for _ in range(50):
@@ -1256,8 +1256,8 @@ class TestML:
         import numpy as np
         from rdkit import Chem
 
+        from admet.uncertainty.attribution import attribute
         from backend.compounds.standardize import embed_3d
-        from ml.uncertainty.attribution import attribute
 
         def fn(ss):
             return (
@@ -1280,7 +1280,7 @@ class TestML:
         from rdkit import Chem
         from rdkit.Chem.Scaffolds import MurckoScaffold
 
-        from ml.data.splits import scaffold_split
+        from admet.data.splits import scaffold_split
 
         mols = reg[1]["mols"]
         parts = scaffold_split(mols, frac=(0.7, 0.15, 0.15), seed=1)
@@ -1295,18 +1295,18 @@ class TestML:
         assert not (sc[0] & sc[1]) and not (sc[0] & sc[2]) and not (sc[1] & sc[2])
         assert sorted(i for p in parts for i in p) == list(range(len(mols)))
 
-    def test_ml_has_no_network_code(self):
+    def test_admet_has_no_network_code(self):
         src = "\n".join(
             p.read_text()
             for d in ("train", "uncertainty", "benchmarks", "registry")
-            for p in (ROOT / "ml" / d).rglob("*.py")
+            for p in (ROOT / "admet" / d).rglob("*.py")
         )
         assert not re.search(
             r"^\s*(import|from)\s+(requests|urllib|httpx|socket|http\.client|boto3|tdc|ftplib)\b", src, re.M
         )
 
     def test_time_estimate_formula_is_linear_in_compounds(self, reg):
-        from ml.registry.registry import FileModelRegistry
+        from admet.registry.registry import FileModelRegistry
 
         r = FileModelRegistry(reg[0])
         t1, t2, t3 = (r.time_estimate_seconds("synreg", 5, n) for n in (1, 2, 3))
@@ -1320,7 +1320,7 @@ class TestML:
         "silently-wrong label: for classification the Prediction.coverage field carries 1 - ECE (not a coverage), and regression coverage is the NOMINAL 0.9, not the measured test coverage; exports print both as 'coverage'",
     )
     def test_classification_coverage_is_not_a_calibration_score(self, reg):
-        from ml.registry.registry import FileModelRegistry
+        from admet.registry.registry import FileModelRegistry
 
         r = FileModelRegistry(reg[0])
         card = r.model_card("syncls")
@@ -1331,7 +1331,7 @@ class TestML:
 # ============================================================================== E. DEPLOY / CI CONSISTENCY
 class TestDeploy:
     def test_runtime_requirements_pinned(self):
-        for f in ("requirements.txt", "ml/requirements.txt"):
+        for f in ("requirements.txt", "admet/requirements.txt"):
             for ln in (ROOT / f).read_text().splitlines():
                 ln = ln.strip()
                 if ln and not ln.startswith("#") and not ln.startswith("numpy>="):  # numpy range: F-111
@@ -1340,12 +1340,12 @@ class TestDeploy:
     def test_image_contains_disclaimer(self):
         assert "docs/legal" in (ROOT / "deploy" / "Dockerfile").read_text()
 
-    def test_image_contains_ml(self):
+    def test_image_contains_admet(self):
         d = (ROOT / "deploy" / "Dockerfile").read_text()
-        assert re.search(r"COPY[^\n]*\bml/", d) and "ml/requirements.txt" in d
+        assert re.search(r"COPY[^\n]*\badmet/", d) and "admet/requirements.txt" in d
 
     def test_model_version_rows_are_created_somewhere(self):
-        src = "".join(p.read_text() for d in ("backend", "ml", "scripts") for p in (ROOT / d).rglob("*.py"))
+        src = "".join(p.read_text() for d in ("backend", "admet", "scripts") for p in (ROOT / d).rglob("*.py"))
         assert re.search(r"INSERT\s+INTO\s+model_version", src, re.I)
 
     def test_ci_lint_scope_covers_new_packages(self):
@@ -1353,13 +1353,13 @@ class TestDeploy:
         line = next(ln for ln in ci.splitlines() if "ruff check" in ln)
         assert (
             "backend/accounts" in line
-            or "backend ml" in line
+            or "backend admet" in line
             or re.search(r"ruff check( |$)[^\n]*\bbackend\b(?!/core)", line)
         )
 
     def test_makefile_and_ci_sast_scope_match(self):
         mk = (ROOT / "Makefile").read_text()
-        assert "-r backend ml" in mk and not re.search(r"numpy>=", (ROOT / "requirements.txt").read_text())
+        assert "-r backend admet" in mk and not re.search(r"numpy>=", (ROOT / "requirements.txt").read_text())
 
     def test_main_mounts_all_new_routers(self):
         from backend.main import create_app

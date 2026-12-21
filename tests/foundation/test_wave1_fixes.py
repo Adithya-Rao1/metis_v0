@@ -110,7 +110,7 @@ def test_f02_app_gets_only_app_role_variables():
 
 def test_f03_ci_installs_what_it_collects():
     runs = " ".join(s.get("run", "") for s in CI["jobs"]["test"]["steps"])
-    assert "ml/requirements.txt" in runs and "--ignore=tests/web" in runs
+    assert "admet/requirements.txt" in runs and "--ignore=tests/web" in runs
     web = " ".join(s.get("run", "") for s in CI["jobs"]["web"]["steps"])
     assert "playwright" in web and "playwright install" in web and "chromium" in web and "tests/web" in web
 

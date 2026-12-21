@@ -23,7 +23,7 @@ class RemoteModelRegistry:
         return self._local.time_estimate_seconds(endpoint, ensemble_n, n_compounds)
 
     def predict(self, endpoint: str, canonical_smiles: str, ensemble_n: int) -> PredictionDetail:
-        from ml.registry.registry import NotTrained, model_version_id
+        from admet.registry.registry import NotTrained, model_version_id
 
         # The worker's models must be the ones this host publishes: stored predictions point at this host's model version.
         # Asked first, locally, so an endpoint this host does not publish never wakes the worker (NotTrained).
