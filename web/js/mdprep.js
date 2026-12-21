@@ -26,6 +26,10 @@ function boxes(list, id) {
     el("dl", {}, e.items.flatMap(([k, v]) => [el("dt", { text: String(k) }), el("dd", { text: String(v) })])))));
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const JOB_KEY = "metis.mdprep.job";
+const remember = (id) => { try { localStorage.setItem(JOB_KEY, id); } catch { /* storage unavailable */ } };
+const forget = () => { try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ } };
+const recall = () => { try { return localStorage.getItem(JOB_KEY); } catch { return null; } };
 const state = { prep: null, timer: null, frames: 0, playing: null };
 
 const src = () => document.querySelector('input[name="src"]:checked').value;
@@ -103,6 +107,7 @@ $("md-form").addEventListener("submit", async (ev) => {
     });
     const { id } = await authed(() => post("/mdprep/jobs", body));
     history.replaceState(null, "", `?job=${id}`);
+    remember(id);
     await followPrep(id);
   } catch (e) { say($("prep-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
   $("prep").disabled = false;
@@ -285,7 +290,7 @@ async function deletePrep() {
     return;
   }
   clearTimeout(state.timer); clearInterval(state.playing);
-  state.prep = null;
+  state.prep = null; forget();
   history.replaceState(null, "", location.pathname);
   $("prep-out").replaceChildren();
   $("run-panel").hidden = true; $("results-panel").hidden = true;
@@ -293,7 +298,12 @@ async function deletePrep() {
 }
 
 // ---- reopen a job from the address bar -------------------------------------------------------------------------
-const reopen = qs("job");
+// The job runs on the server, so leaving the page does not stop it; the id is kept so coming back picks it up again.
+const reopen = qs("job") || recall();
 if (reopen && JOB_RE.test(reopen)) {
-  followPrep(reopen).catch((e) => say($("prep-msg"), describeError(e).message, "error"));
+  history.replaceState(null, "", `?job=${reopen}`);
+  followPrep(reopen).catch((e) => {
+    if (e && e.status === 404) { forget(); history.replaceState(null, "", location.pathname); return; }
+    say($("prep-msg"), describeError(e).message, "error");
+  });
 }

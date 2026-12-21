@@ -634,11 +634,27 @@ def test_pdb_fetch_reports_found_missing_and_malformed(make_page):
     pg.click("#pdb-fetch")
     pg.wait_for_function("() => document.getElementById('pdb-msg').textContent.includes('Could not fetch 9ZZZ')")
     assert pg.get_attribute("#pdb-msg", "data-kind") == "error"
+    assert pg.is_hidden(".fetch-ok")
     pg.fill("#pdbid", "1m17")
     pg.click("#pdb-fetch")
     pg.wait_for_function("() => document.getElementById('pdb-fetch').disabled === false && document.getElementById('pdb-msg').textContent === ''")
+    assert pg.is_visible(".fetch-ok") and pg.get_attribute(".fetch-ok", "aria-label") == "Fetched"
+    pg.fill("#pdbid", "1m1")
+    assert pg.is_hidden(".fetch-ok")
     pg.check("#src-up")
     assert pg.is_disabled("#pdb-fetch")
+
+def test_mdprep_resumes_the_job_after_leaving_the_page(make_page):
+    jid = "ab" * 16
+    seen = []
+    pg = make_page(1440, 900)
+    pg.route(f"**/api/mdprep/jobs/{jid}", lambda r: (seen.append(r.request.url), r.fulfill(status=200, content_type="application/json", body='{"id": "%s", "state": "running"}' % jid))[1])
+    pg.goto(pg.base + "/mdprep.html")
+    pg.evaluate("(id) => localStorage.setItem('metis.mdprep.job', id)", jid)
+    pg.goto(pg.base + "/mdprep.html")
+    pg.wait_for_function("() => document.getElementById('prep-msg').textContent.includes('Preparing')")
+    assert seen and f"?job={jid}" in pg.url
+
 
 
 # ---------------- account ----------------

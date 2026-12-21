@@ -167,6 +167,8 @@ fieldset.bare{border:0;padding:0;margin:0}fieldset.bare.mt8{margin-top:8px}
 .kv.kv-lim{grid-template-columns:1fr auto}
 .molcell.nowrap-row{flex-wrap:nowrap}
 .stackcol{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.fetch-ok{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.fetch-ok[hidden]{display:none}
 .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tablewrap:focus-visible{outline-offset:-2px}
@@ -241,6 +243,7 @@ tr.ood td{background:var(--note-bg)}
 div.mcard-pick{cursor:default}
 .mcard-pick input{margin-top:3px;flex:none}
 .mcard-body{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.mcard-body .chip{white-space:normal;overflow-wrap:anywhere;max-width:100%;border-radius:10px;line-height:1.4}
 .mcard-title{font-size:15px;font-weight:600}
 .mcard-blurb{color:var(--fg)}
 .mcard-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 12px}
