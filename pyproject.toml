@@ -52,6 +52,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 # qsarkit/: the owner's toolkit, vendored (see qsarkit/UPSTREAM.md); upstream uses a 120 column limit.
 "qsarkit/*.py" = ["E501"]
 "backend/mdprep/{build,gromacs,inspect,ligand,membrane,protein,report,viewer}.py" = ["E741", "E702", "E731", "B905", "B023", "B007", "S603", "S607", "F841"]
+"backend/mdprep/adv_prep.py" = ["S311"]  # random.Random(seed): reproducible water orientation, not security
+"backend/mdprep/advinspect.py" = ["S603"]  # fixed argv, shell off
 "backend/exports/formats.py" = ["E501", "UP045"]
 "backend/exports/routes.py" = ["B008", "B905", "E501"]
 "backend/jobs/deps.py" = ["B008", "E501"]

@@ -263,7 +263,9 @@ def extras(st, ligand_sites, spec: adv.AdvancedSpec, chains: list[str] | None, o
     if spec.water.mode == "near_ligand" and not lig_atoms:
         raise AdvError("water: 'near_ligand' needs a simulated ligand")
     want_ions = set(spec.ions)
-    lines, nw, ni = [], 0, {}
+    lines: list[str] = []
+    nw = 0
+    ni: dict[str, int] = {}
     serial = 0
     for ch in st[0]:
         if chains and ch.name not in chains:

@@ -197,7 +197,9 @@ _SOLVENT_IONS = {"HOH", "WAT", "DOD"}
 
 
 def _entry_summary(raw: bytes, pid: str) -> dict:
-    title, chains, hets = [], [], {}
+    title: list[str] = []
+    chains: list[str] = []
+    hets: dict[str, int] = {}
     for ln in raw.decode("utf-8", "replace").splitlines():
         if ln.startswith("TITLE"):
             title.append(ln[10:].strip())
