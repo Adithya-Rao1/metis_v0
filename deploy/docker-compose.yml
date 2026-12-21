@@ -102,6 +102,7 @@ services:
       METIS_SIGNUP_MODE: ${METIS_SIGNUP_MODE:-allowlist}
       METIS_INVITE_ALLOWLIST: ${METIS_INVITE_ALLOWLIST:-}
       METIS_INVITE_ALLOWLIST_FILE: ${METIS_INVITE_ALLOWLIST_FILE:-}
+      METIS_ADMIN_EMAILS: ${METIS_ADMIN_EMAILS:-}
       # Lead Studio and molecular generation stay off in the preview; set 1 only where they are wanted.
       METIS_ENABLE_LEAD_STUDIO: ${METIS_ENABLE_LEAD_STUDIO:-0}
       # QSAR models (invite-only preview): off unless set to 1; ChEMBL download is a separate switch, also off.

@@ -14,6 +14,7 @@ from w2stack import Cl
 from w3util import HI
 
 from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, CSRF_HEADER, AccountsConfig
+from backend.schemas.contracts import MAX_COMPOUNDS
 
 NEW_PW = "another long passphrase 42"
 EMAIL = "alice@example.com"
@@ -303,7 +304,7 @@ class TestAccountSummary:
             and j["caps"]["allowed_ensemble_sizes"] == [3, 5, 10]
         )
         assert (
-            j["caps"]["max_compounds_per_project"] == 10
+            j["caps"]["max_compounds_per_project"] == MAX_COMPOUNDS
             and j["email_verified"] is True
             and j["is_edu"] is False
         )
@@ -655,6 +656,8 @@ PUBLIC = {
     ("GET", "/models"),
     ("GET", "/models/{name}"),
     ("GET", "/config"),
+    ("GET", "/admin/overview"),  # admin routes answer 404 to non-admins by design
+    ("GET", "/admin/users"),
 }
 
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin | Metis</title>
+<link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="wide">
+ <div id="page-state"></div>
+ <div id="ad-view" hidden>
+  <div class="screen-head"><h1>Admin</h1></div>
+  <dl class="ad-tiles" id="ad-tiles"></dl>
+  <div class="frame mt12">
+   <section class="ad-pane" aria-labelledby="ad-signups-h">
+    <h2 id="ad-signups-h" class="mt0">Signups, last 30 days</h2>
+    <div class="ad-bars" id="ad-bars" role="img" aria-label="Signups per day, last 30 days"></div>
+    <div class="ad-axis legend" id="ad-axis"></div>
+   </section>
+   <section class="ad-pane" aria-labelledby="ad-tier-h">
+    <h2 id="ad-tier-h" class="mt0">Accounts by tier</h2>
+    <div id="ad-tier"></div>
+   </section>
+   <section class="ad-pane" aria-labelledby="ad-models-h">
+    <h2 id="ad-models-h" class="mt0">Predictions by model</h2>
+    <div id="ad-models"></div>
+   </section>
+   <section class="ad-pane" aria-labelledby="ad-jobs-h">
+    <h2 id="ad-jobs-h" class="mt0">Jobs, last 30 days</h2>
+    <div id="ad-jobs"></div>
+   </section>
+   <section class="ad-pane" aria-labelledby="ad-users-h">
+    <h2 id="ad-users-h" class="mt0">Accounts</h2>
+    <div class="inline">
+     <label for="ad-filter">Filter by email</label><input id="ad-filter" type="search" autocomplete="off">
+     <button class="btn small" type="button" id="ad-csv">Download CSV</button>
+     <span class="legend" id="ad-count" role="status" aria-live="polite"></span></div>
+    <div id="ad-users"></div>
+   </section>
+  </div>
+ </div>
+</main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

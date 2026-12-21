@@ -502,7 +502,7 @@ class TestOperationsDocMatchesCode:
                 assert "METIS_ACCOUNTS_RL_<ROUTE>_<SCOPE>" in DOC
             elif f == "terms_version":
                 assert "METIS_TERMS_VERSION" in DOC
-            elif f in ("signup_mode", "invite_allowlist", "invite_allowlist_file"):
+            elif f in ("signup_mode", "invite_allowlist", "invite_allowlist_file", "admin_emails"):
                 assert AccountsConfig.model_fields[f].validation_alias in DOC, f
             else:
                 assert name in DOC or "METIS_ACCOUNTS_" + f.split("_")[0].upper() in DOC, name

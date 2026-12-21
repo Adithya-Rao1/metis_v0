@@ -78,6 +78,9 @@ class AccountsConfig(BaseSettings):
     # Re-parsed only when the file's mtime or size changes, so edits apply without a restart. An unreadable,
     # non-UTF-8 or oversized file yields nothing from it (fail closed).
     invite_allowlist_file: str = Field(default="", validation_alias="METIS_INVITE_ALLOWLIST_FILE")
+    # METIS_ADMIN_EMAILS: same format as the inline allowlist; these verified accounts may open /admin/*.
+    # Empty (the default) means nobody.
+    admin_emails: str = Field(default="", validation_alias="METIS_ADMIN_EMAILS")
 
     @model_validator(mode="after")
     def _windows_fit_the_purge_floor(self) -> AccountsConfig:
@@ -157,6 +160,10 @@ def signup_allowed(cfg: AccountsConfig, email: str) -> bool:
     if cfg.signup_mode == "open":
         return True
     return _norm_invite(email) in invite_entries(cfg)
+
+
+def is_admin_email(cfg: AccountsConfig, email: str) -> bool:
+    return _norm_invite(email) in _parse_invites(cfg.admin_emails)
 
 
 def _derive(label: bytes) -> bytes:
