@@ -14,6 +14,8 @@ import psycopg
 import pytest
 from psycopg import errors as E
 
+from backend.schemas.contracts import MAX_COMPOUNDS
+
 H = "a" * 64
 
 
@@ -300,7 +302,7 @@ def test_owner_cannot_be_changed_by_update(su, appc, world):
 def test_cap_cannot_be_bypassed_by_moving_compounds(su, appc, world):
     w = world
     full, spare = proj(su, w["m"], "full"), proj(su, w["m"], "spare")
-    for _ in range(10):
+    for _ in range(MAX_COMPOUNDS):
         comp(su, w["m"], full)
     c1 = comp(su, w["m"], spare)
     assert rejected(appc(w["m"]), "UPDATE compound SET project_id=%s WHERE id=%s", (full, c1))
@@ -309,6 +311,8 @@ def test_cap_cannot_be_bypassed_by_moving_compounds(su, appc, world):
 def test_cap_holds_under_concurrent_inserts(su, appc, world):
     w = world
     p = proj(su, w["m"])
+    for _ in range(MAX_COMPOUNDS - 3):
+        comp(su, w["m"], p)
     conns = [appc(w["m"]) for _ in range(14)]
     ok, errs = [], []
 
@@ -325,7 +329,7 @@ def test_cap_holds_under_concurrent_inserts(su, appc, world):
     ts = [threading.Thread(target=go, args=(c,)) for c in conns]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert su.execute("SELECT count(*) FROM compound WHERE project_id=%s", (p,)).fetchone()[0] == 10
+    assert su.execute("SELECT count(*) FROM compound WHERE project_id=%s", (p,)).fetchone()[0] == MAX_COMPOUNDS
 
 
 def test_cap_not_bypassable_by_temp_table_shadowing(su, appc, world):

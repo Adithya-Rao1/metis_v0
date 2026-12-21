@@ -1,6 +1,6 @@
 """Frozen API contracts (Wave 0). Only the integrator changes these; see docs/decisions/.
 
-Spec refs: 3 (10-compound cap), 5 (uncertainty fields), 6.6 (ensemble sizes), 7 (ranking).
+Spec refs: 3 (compound cap), 5 (uncertainty fields), 6.6 (ensemble sizes), 7 (ranking).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 ENSEMBLE_SIZES = (3, 5, 10, 20)
-MAX_COMPOUNDS = 10
+MAX_COMPOUNDS = 500
 TIER_MAX_N = {"free": 10, "edu": 20, "paid": 20}
 DEFAULT_N = 5
 DEFAULT_LAMBDA = 0.25

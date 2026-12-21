@@ -3,6 +3,8 @@ import uuid
 import psycopg
 import pytest
 
+from backend.schemas.contracts import MAX_COMPOUNDS
+
 H = "a" * 64
 
 
@@ -266,13 +268,13 @@ def test_consent_default_none_and_one_active_per_scope(su):
 
 
 # ---- constraints ----
-def test_compound_cap_10(su):
+def test_compound_cap(su):
     a = register(su)
     p = mkproj(su, a)
-    for i in range(10):
+    for i in range(MAX_COMPOUNDS):
         mkcomp(su, a, p, "C" * (i + 1))
     with pytest.raises(psycopg.errors.CheckViolation):
-        mkcomp(su, a, p, "CCCCCCCCCCCC")
+        mkcomp(su, a, p, "N" * (MAX_COMPOUNDS + 1))
 
 
 def test_smiles_length_cap(su):

@@ -3,6 +3,8 @@ import uuid
 import pytest
 from api_support import H
 
+from backend.schemas.contracts import MAX_COMPOUNDS
+
 
 def test_project_crud_and_isolation(client):
     r = client.post("/projects", json={"name": "  Alpha  "}, headers=H("a"))
@@ -40,6 +42,10 @@ def test_unauthenticated_rejected(client, project):
         assert getattr(client, method)(path).status_code == 401, (method, path)
 
 
+def _distinct_smiles(n):
+    return [f"{'C' * (1 + i // 20)}O{'N' * (1 + i % 20)}" for i in range(n)]
+
+
 def test_add_smiles_standardizes(client, project):
     r = client.post(
         f"/projects/{project}/compounds",
@@ -51,13 +57,13 @@ def test_add_smiles_standardizes(client, project):
 
 
 def test_cap_enforced_in_api_and_db(client, project, su, pg):
-    ten = [f"C{'C' * i}O" for i in range(10)]
+    full = _distinct_smiles(MAX_COMPOUNDS)
     assert (
-        client.post(f"/projects/{project}/compounds", json={"smiles": ten}, headers=H("a")).status_code == 201
+        client.post(f"/projects/{project}/compounds", json={"smiles": full}, headers=H("a")).status_code == 201
     )
     r = client.post(f"/projects/{project}/compounds", json={"smiles": ["CCN"]}, headers=H("a"))
-    assert r.status_code == 422 and "10" in r.json()["detail"]
-    r = client.post(f"/projects/{project}/compounds", json={"smiles": ten + ["CCN"]}, headers=H("a"))
+    assert r.status_code == 422 and str(MAX_COMPOUNDS) in r.json()["detail"]
+    r = client.post(f"/projects/{project}/compounds", json={"smiles": full + ["CCN"]}, headers=H("a"))
     assert r.status_code == 422
     # DB trigger is the second layer: an INSERT that bypasses the API still fails.
     import psycopg
@@ -72,9 +78,9 @@ def test_cap_enforced_in_api_and_db(client, project, su, pg):
 
 
 def test_cap_counts_existing(client, project):
-    nine = [f"C{'C' * i}O" for i in range(9)]
+    existing = _distinct_smiles(MAX_COMPOUNDS - 1)
     assert (
-        client.post(f"/projects/{project}/compounds", json={"smiles": nine}, headers=H("a")).status_code
+        client.post(f"/projects/{project}/compounds", json={"smiles": existing}, headers=H("a")).status_code
         == 201
     )
     assert (
@@ -142,7 +148,7 @@ def test_csv_needs_header_and_cap(client, project):
         ).status_code
         == 422
     )
-    rows = "smiles\n" + "\n".join("C" * (i + 1) + "O" for i in range(11))
+    rows = "smiles\n" + "\n".join("C" * (i + 1) + "O" for i in range(MAX_COMPOUNDS + 1))
     r = client.post(f"/projects/{project}/compounds", json={"format": "csv", "content": rows}, headers=H("a"))
     assert r.status_code == 422
 

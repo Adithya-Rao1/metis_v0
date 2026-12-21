@@ -28,6 +28,7 @@ import w2stack as S  # noqa: E402
 from w2stack import Cl  # noqa: E402
 
 from backend.accounts.config import COOKIE_CSRF, COOKIE_SESSION, CSRF_HEADER, AccountsConfig  # noqa: E402
+from backend.schemas.contracts import MAX_COMPOUNDS  # noqa: E402
 
 
 def defect(fid, sev, msg):
@@ -395,7 +396,7 @@ class TestDomain:
         }
         n = 0
         for path, ops in app.openapi()["paths"].items():
-            if path in public:
+            if path in public or path.startswith("/admin/"):  # admin routes answer 404 to non-admins by design
                 continue
             url = path
             for k in ("project_id", "compound_id", "job_id", "prediction_id"):
@@ -455,6 +456,8 @@ class TestDomain:
     def test_compound_cap_race(self, mk, su2):
         app, a, _ = self._two(mk)
         pid = a.post("/projects", {"name": "x"}).json()["id"]
+        prefill = [f"{'C' * (1 + i // 20)}O{'N' * (1 + i % 20)}" for i in range(MAX_COMPOUNDS - 3)]
+        assert a.post(f"/projects/{pid}/compounds", {"smiles": prefill}).status_code == 201
         out = []
 
         def add(i):
@@ -463,14 +466,14 @@ class TestDomain:
             out.append(
                 c.post(
                     f"/projects/{pid}/compounds",
-                    {"smiles": [("C" * (i + 1)) + "O" + "N" * j for j in range(1, 7)]},
+                    {"smiles": [("C" * (i + 1)) + "S" + "N" * j for j in range(1, 7)]},
                 ).status_code
             )
 
         ts = [threading.Thread(target=add, args=(i,)) for i in range(1, 5)]
         [t.start() for t in ts]
         [t.join() for t in ts]
-        assert su2.execute("select count(*) from compound").fetchone()[0] <= 10
+        assert su2.execute("select count(*) from compound").fetchone()[0] <= MAX_COMPOUNDS
         assert set(out) <= {201, 422}
 
     def test_hostile_uploads_are_contained(self, mk):

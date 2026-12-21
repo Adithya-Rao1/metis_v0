@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.schemas.contracts import (
+    MAX_COMPOUNDS,
     CompoundSubmission,
     Prediction,
     PropertyWeight,
@@ -69,10 +70,10 @@ def test_breakdown_sums_to_one():
         UncertaintyBreakdown(ensemble_disagreement=0.5, similarity_to_training=0.5, assay_noise=0.5)
 
 
-def test_ten_compound_cap():
-    CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(10)], endpoints=["solubility"])
+def test_compound_cap():
+    CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(MAX_COMPOUNDS)], endpoints=["solubility"])
     with pytest.raises(ValidationError):
-        CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(11)], endpoints=["solubility"])
+        CompoundSubmission(smiles=[f"C{'C' * i}" for i in range(MAX_COMPOUNDS + 1)], endpoints=["solubility"])
     with pytest.raises(ValidationError):
         CompoundSubmission(smiles=[], endpoints=["solubility"])
     with pytest.raises(ValidationError):

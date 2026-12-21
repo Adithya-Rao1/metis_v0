@@ -3,6 +3,7 @@
 import pytest
 
 from backend.accounts.config import COOKIE_SESSION, AccountsConfig
+from backend.schemas.contracts import MAX_COMPOUNDS
 
 PW = "correct horse battery"
 TERMS = "2026-01"
@@ -175,7 +176,7 @@ def test_account_summary_free_user(client):
     assert body["id"] == str(uid) and body["tier"] == "free"
     assert body["email_verified"] is True and body["is_edu"] is False
     assert body["caps"]["max_ensemble_n"] == 10 and body["caps"]["allowed_ensemble_sizes"] == [3, 5, 10]
-    assert body["caps"]["max_compounds_per_project"] == 10
+    assert body["caps"]["max_compounds_per_project"] == MAX_COMPOUNDS
     assert body["consents"] == {
         "train_models": False,
         "share_dataset": False,
