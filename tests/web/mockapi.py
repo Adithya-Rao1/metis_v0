@@ -487,3 +487,62 @@ def install_qsar(page, qsar: QsarMockApi):
     """Route /api/qsar/** to `qsar`. Call after `install` so these routes take precedence over `**/api/**`."""
     page.route(QSAR_PATH, qsar.handler)
     page.qsar = qsar
+
+
+# ======================================================================================================================
+# MD structure audit: stand-in for POST/GET /mdprep/jobs/{id}/audit and POST .../audit/decisions (backend/mdprep/audit/schema.py).
+# LAYOUT DATA FOR TESTS: never shipped.
+# ======================================================================================================================
+def _fault(code, severity, scope, chain, residues, metrics, options, atoms=()):
+    fid = f"{code}:{chain}:{residues[0] if residues else atoms[0]}"
+    return {"id": fid, "code": code, "severity": severity, "scope": scope, "chain": chain, "residues": list(residues), "atoms": list(atoms),
+            "metrics": metrics, "options": [*options, "acknowledge"], "decision": None}
+
+
+def audit_faults():
+    return [
+        _fault("chain_gap", "blocker", "protein", "A", range(120, 128), {"gap_length": 8, "dist_to_ligand_a": 6.4}, ["cap", "model_loop"]),
+        _fault("metal_site", "blocker", "system", "A", [201], {"n_metals": 1, "min_coord_distance_a": 2.31}, ["remove", "keep_bonded"]),
+        _fault("ligand_missing_params", "blocker", "ligand", None, [], {"n_missing_terms": 4, "term_kind": "angle"}, ["reparametrize"], atoms=["C1", "N3"]),
+        _fault("missing_atoms", "warning", "protein", "A", [45, 46, 47, 50], {"atoms_missing": 5}, ["rebuild", "remove_residue"]),
+        _fault("altloc", "warning", "protein", "A", [210, 211], {"n_locations": 2, "max_occupancy": 0.6}, ["keep_highest", "choose_location"]),
+        _fault("steric_clash", "warning", "protein", "A", [150, 151], {"min_distance_a": 1.9, "n_pairs": 3}, ["keep", "minimize_first"]),
+        _fault("terminus_truncated", "warning", "protein", "B", [1, 2], {"missing_residues": 2, "dist_to_ligand_a": 4.8}, ["cap", "keep_native"]),
+        _fault("unclassified", "info", "system", "B", [20], {"count": 1}, []),
+    ]
+
+
+def audit_strips(faults):
+    states = {("A", n): "missing" for n in range(120, 128)} | {("B", 1): "missing", ("B", 2): "missing", ("A", 88): "nonstandard"}
+    states |= {("A", 210): "altloc", ("A", 211): "altloc", ("A", 150): "clash", ("A", 151): "clash", ("A", 33): "partial_occupancy"}
+    names = ["ALA", "GLY", "LEU", "SER", "VAL"]
+    return [{"chain": c, "first": 1, "last": n, "cells": [{"number": i, "name": names[i % 5], "state": states.get((c, i), "ok")} for i in range(1, n + 1)]}
+            for c, n in (("A", 300), ("B", 40))]
+
+
+class AuditMock:
+    """Keeps decisions per fault and recomputes counts and the gate on every call. `calls`: (method, path, body)."""
+
+    def __init__(self, faults=None, checks_run=21):
+        self.faults = audit_faults() if faults is None else faults
+        self.checks_run, self.calls, self.fail, self.stale = checks_run, [], False, False
+
+    def report(self):
+        need = [f for f in self.faults if f["severity"] != "info"]
+        undecided = sum(1 for f in need if not f["decision"])
+        count = {s: sum(1 for f in self.faults if f["severity"] == s) for s in ("blocker", "warning", "info")}
+        return {"structure_id": "mock", "checks_run": self.checks_run, "checks_total": 21, "counts": {**count, "undecided": undecided},
+                "gate": "open" if undecided == 0 and self.checks_run == 21 else "closed", "faults": self.faults, "strips": audit_strips(self.faults) if self.faults else []}
+
+    def respond(self, route):
+        req = route.request
+        path = re.sub(r"^.*?/api", "", req.url.split("?")[0])
+        body = json.loads(req.post_data or "{}")
+        self.calls.append((req.method, path, body))
+        if self.fail and path.endswith("/decisions"):
+            return route.fulfill(status=503, body=json.dumps({"detail": {"message": "Audit service busy."}}), headers={"content-type": "application/json"})
+        for fid, option in body.get("decisions", {}).items():
+            for f in self.faults:
+                if f["id"] == fid:
+                    f["decision"] = option
+        return route.fulfill(status=200, body=json.dumps({"report": self.report(), "stale": self.stale}), headers={"content-type": "application/json"})

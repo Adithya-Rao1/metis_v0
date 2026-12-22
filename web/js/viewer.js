@@ -53,4 +53,13 @@ export class SharedViewer {
     v.zoomTo(); v.render();
     this.container.dataset.shown = "1";
   }
+  // Residues of one chain drawn as sticks and centered; the whole chain when none of them has atoms (missing residues).
+  focusResidues(chain, resis) {
+    if (!this.ok) return;
+    const v = this.v, sel = { model: 0, chain, resi: resis };
+    v.setStyle({ model: 0 }, { cartoon: { color: "#98a3ae", opacity: 0.8 } });
+    v.setStyle(sel, { stick: { radius: 0.2, color: "#d6b658" } });
+    v.zoomTo(v.selectedAtoms(sel).length ? sel : { model: 0, chain });
+    v.render();
+  }
 }

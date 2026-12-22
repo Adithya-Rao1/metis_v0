@@ -20,7 +20,9 @@
           <p class="legend" id="pdb-msg" role="status" aria-live="polite"></p>
           <div class="inline"><label for="src-up"><input id="src-up" type="radio" name="src" value="upload" checked> Upload file</label> <label class="sr" for="up">Structure file (.cif or .pdb)</label><input id="up" type="file" accept=".cif,.pdb,.ent"></div>
           <p class="mt8"><button class="btn" type="button" id="inspect">Inspect structure</button></p>
-          <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p></fieldset>
+          <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p>
+          <p><button class="btn" type="button" id="audit-run" disabled>Audit</button></p></fieldset>
+        <div id="audit" class="au-panel" hidden></div>
         <fieldset class="bare mt8" id="options" disabled><legend><b>2. System</b></legend>
           <div class="inline"><label for="ligand">Ligand to simulate</label> <select id="ligand"><option value="">None</option></select></div>
           <div class="inline"><label for="smiles">Ligand SMILES</label> <input id="smiles" class="mono" size="26" autocomplete="off"></div>
