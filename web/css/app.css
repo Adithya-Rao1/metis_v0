@@ -404,7 +404,7 @@ th.ad-num,td.ad-num{text-align:right;font-variant-numeric:tabular-nums}
 .au-card[data-severity="blocker"]{border-left-color:var(--err)}
 .au-card[data-severity="warning"]{border-left-color:var(--note-line)}
 .au-card[data-decided="false"]:not([data-severity="info"]){border-top-style:dashed;border-right-style:dashed;border-bottom-style:dashed}
-.au-card[data-selected="true"]{box-shadow:0 0 0 2px var(--accent)}
+.au-card[data-selected="true"]{outline:2px solid var(--accent);outline-offset:-2px}
 .au-card-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .au-card-head h4{margin:0;font-size:14px;flex:1 1 auto}
 .au-card-head .tag{margin:0}
