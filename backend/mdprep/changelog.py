@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 Items = Sequence[tuple[str, object]]  # values are shown with str(); numbers are accepted
@@ -15,6 +15,7 @@ class Entry:
     title: str
     items: list[tuple[str, str]]
     level: str = "info"  # info | warning
+    data: dict = field(default_factory=dict)  # structured payload for replay; empty for ordinary steps
 
 
 @dataclass
@@ -26,6 +27,22 @@ class ChangeLog:
 
     def warn(self, step: str, title: str, items: Items) -> None:
         self.add(step, title, items, "warning")
+
+    def decision(
+        self, code: str, option: str, metrics: Mapping[str, object], fault_id: str | None = None
+    ) -> None:
+        """A user decision, or the default the builder applied (option "default_cap") with no decision on record."""
+        data: dict = {"code": code, "option": option, "metrics": dict(metrics)}
+        if fault_id is not None:
+            data["fault_id"] = fault_id
+        items = [(k, data[k]) for k in ("fault_id", "code", "option") if k in data]
+        self.add("Decision", code, [*items, *((f"metric.{k}", v) for k, v in metrics.items())])
+        self.entries[-1].data = data
+
+    def audit(self, status: str, counts: Mapping[str, int]) -> None:
+        """status: not_run | stale | reviewed | overridden."""
+        self.add("Audit", status, list(counts.items()))
+        self.entries[-1].data = {"audit": status, **counts}
 
     @property
     def warnings(self) -> list[Entry]:

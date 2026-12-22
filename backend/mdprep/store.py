@@ -68,17 +68,21 @@ def read_meta(d: Path) -> dict:
     return json.loads((d / "meta.json").read_text())
 
 
-def write_meta(d: Path, meta: dict) -> None:
-    """Atomic: a unique temp file in the folder (concurrent writers never share one), then rename over meta.json."""
-    fd, name = tempfile.mkstemp(dir=d, prefix="meta.", suffix=".tmp")
+def write_json(d: Path, name: str, data: object) -> None:
+    """Atomic: a unique temp file in the folder (concurrent writers never share one), then rename over `name`."""
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=f"{name.split('.')[0]}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
-            f.write(json.dumps(meta))
-        os.replace(name, d / "meta.json")
+            f.write(json.dumps(data))
+        os.replace(tmp, d / name)
     except BaseException:
         with contextlib.suppress(OSError):
-            os.unlink(name)
+            os.unlink(tmp)
         raise
+
+
+def write_meta(d: Path, meta: dict) -> None:
+    write_json(d, "meta.json", meta)
 
 
 @contextlib.contextmanager
