@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -29,12 +30,18 @@ def convert(workdir: Path, log: ChangeLog) -> None:
 
     p = pmd.load_file(str(workdir / "sys.prmtop"), str(workdir / "sys.inpcrd"))
     p.save(str(workdir / "system.top"), format="gromacs", overwrite=True)
+    four_site = _rigidify_four_site_water(workdir / "system.top")
     p.save(str(workdir / "system.gro"), overwrite=True)
     q = _net_charge(workdir / "system.top")
     log.add(
         "GROMACS",
         "Topology conversion",
-        [("Atoms", len(p.atoms)), ("Net charge", f"{q:+.6f}"), ("Converter", "ParmEd (Amber to GROMACS)")],
+        [
+            ("Atoms", len(p.atoms)),
+            ("Net charge", f"{q:+.6f}"),
+            ("Converter", "ParmEd (Amber to GROMACS)"),
+            *([("Water", "rigid 4-site: SETTLE plus a virtual site on the HOH bisector")] if four_site else []),
+        ],
     )
     if abs(q) > 1e-4:
         log.warn(
@@ -48,6 +55,36 @@ def convert(workdir: Path, log: ChangeLog) -> None:
                 ("Other warnings", "stop the run"),
             ],
         )
+
+
+_FOUR_SITE_WATER = re.compile(
+    r"(\[ *moleculetype *\]\s*;[^\n]*\n\s*WAT\s+\d+\s*\n.*?\[ *atoms *\][^\n]*\n(?:[^\n]*\n)*?)"
+    r"(\s*4\s+EP\s+1\s+WAT\s+EPW[^\n]*\n)\s*\[ *bonds *\][^\n]*\n;[^\n]*\n((?:\s*\d+\s+\d+\s+1\s+[\d.]+\s+[\d.]+\s*\n){4})",
+    re.S,
+)
+
+
+def _rigidify_four_site_water(top_path: Path) -> bool:
+    """ParmEd writes a 4-site water as a harmonic molecule with a massless atom; GROMACS needs SETTLE for O,H,H and a
+    virtual site for the charge. The geometry comes from the written bond lengths. True when a 4-site water was rewritten."""
+    top = top_path.read_text()
+    m = _FOUR_SITE_WATER.search(top)
+    if not m:
+        return False
+    d = {}
+    for ln in filter(str.strip, m.group(3).splitlines()):
+        i, j, _, r0, _ = ln.split()
+        d[(int(i), int(j))] = float(r0)
+    doh, dhh, dom = d[(1, 2)], d[(2, 3)], d[(1, 4)]
+    ab = dom / (2 * doh * math.sqrt(1 - (dhh / 2 / doh) ** 2))
+    block = (
+        m.group(1)
+        + m.group(2)
+        + f"\n[ settles ]\n1 1 {doh:.6f} {dhh:.6f}\n\n[ virtual_sites3 ]\n4 1 2 3 1 {ab:.9f} {ab:.9f}\n\n"
+        + "[ exclusions ]\n1 2 3 4\n2 1 3 4\n3 1 2 4\n4 1 2 3\n\n"
+    )
+    top_path.write_text(top[: m.start()] + block + top[m.end() :])
+    return True
 
 
 def _net_charge(top_path: Path) -> float:
