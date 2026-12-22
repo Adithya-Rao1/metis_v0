@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from .changelog import ChangeLog
+from .forcefields import Choice, resolve
 
 HEADER = """source leaprc.protein.ff14SB
 source leaprc.water.tip3p
@@ -35,10 +36,16 @@ def unit_charge(out: str) -> float:
 
 
 def build_soluble(
-    workdir: Path, has_ligand: bool, buffer: float, salt: float, log: ChangeLog, bonds: list[str] | None = None
+    workdir: Path,
+    has_ligand: bool,
+    buffer: float,
+    salt: float,
+    log: ChangeLog,
+    bonds: list[str] | None = None,
+    ff: Choice | None = None,
 ) -> None:
-    lig = "lig"
-    head = HEADER.format(lig=lig) if has_ligand else HEADER.split("loadamberparams")[0]
+    lig, ff = "lig", ff or resolve()
+    head = ff.header() + (f"loadamberparams {lig}/LIG.frcmod\nloadoff {lig}/LIG.lib\n" if has_ligand else "")
     load = "SYS = loadpdb complex.pdb\n"
     complex_pdb = (workdir / "protein_capped.pdb").read_text().replace("END\n", "")
     if has_ligand:
@@ -47,7 +54,7 @@ def build_soluble(
         complex_pdb += (workdir / "extras.pdb").read_text().replace("END\n", "")
     (workdir / "complex.pdb").write_text(complex_pdb)
     load += "".join(b + "\n" for b in bonds or [])
-    out = tleap(head + load + f"solvatebox SYS TIP3PBOX {buffer}\ncharge SYS\nquit\n", workdir, "leap_probe")
+    out = tleap(head + load + f"solvatebox SYS {ff.water.box} {buffer}\ncharge SYS\nquit\n", workdir, "leap_probe")
     q = unit_charge(out)
     n_wat = (
         int(re.search(r"Added (\d+) residues", out).group(1))
@@ -65,7 +72,7 @@ def build_soluble(
     final = (
         head
         + load
-        + f"solvatebox SYS TIP3PBOX {buffer}\n"
+        + f"solvatebox SYS {ff.water.box} {buffer}\n"
         + "\n".join(ion_cmds)
         + "\ncharge SYS\nsaveamberparm SYS sys.prmtop sys.inpcrd\nsavepdb SYS sys.pdb\nquit\n"
     )
@@ -76,7 +83,7 @@ def build_soluble(
         [
             ("Net charge before ions", f"{q:+.4f}"),
             ("Waters", n_wat),
-            ("Water model", "TIP3P"),
+            ("Water model", ff.water.label),
             ("Buffer", f"{buffer:.0f} \u00c5"),
             ("Neutralizing ions", f"{abs(round(q))} {'K+' if q < 0 else 'Cl-'}"),
             ("Salt", f"{salt} M KCl ({n_salt} pairs)"),

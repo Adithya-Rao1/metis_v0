@@ -1,5 +1,5 @@
 """Ligand side of preparation: template SMILES, bond orders and hydrogens from the structure's own coordinates, then
-AM1-BCC charges and GAFF2 parameters with antechamber (AmberTools)."""
+AM1-BCC charges and GAFF or GAFF2 parameters with antechamber (AmberTools)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from rdkit.Chem import AllChem
 from . import fetch
 from .changelog import ChangeLog
 from .errors import MdprepError
+from .forcefields import LigandFF, resolve
 from .inspect import LigandSite
 from .limits import MAX_LIGAND_HEAVY_ATOMS
 
@@ -61,9 +62,15 @@ def _heavy_pdb(st: gemmi.Structure, site: LigandSite, out: Path) -> None:
 
 
 def prepare_ligands(
-    st: gemmi.Structure, sites: list[LigandSite], smiles: str, workdir: Path, changes: ChangeLog
+    st: gemmi.Structure,
+    sites: list[LigandSite],
+    smiles: str,
+    workdir: Path,
+    changes: ChangeLog,
+    ff: LigandFF | None = None,
 ) -> None:
     """Writes lig/LIG.{mol2,frcmod,lib} and ligands.pdb (every copy, resname LIG, shared atom names)."""
+    ff = ff or resolve().ligand
     lig = workdir / "lig"
     lig.mkdir(exist_ok=True)
     template = Chem.MolFromSmiles(smiles)
@@ -109,13 +116,13 @@ def prepare_ligands(
             "-nc",
             str(charge),
             "-at",
-            "gaff2",
+            ff.atom_type,
             "-rn",
             "LIG",
             "-pf",
             "y",
         ],
-        ["parmchk2", "-i", "LIG.mol2", "-f", "mol2", "-o", "LIG.frcmod", "-s", "gaff2"],
+        ["parmchk2", "-i", "LIG.mol2", "-f", "mol2", "-o", "LIG.frcmod", "-s", ff.atom_type],
     ]
     for c in cmds:
         r = subprocess.run(c, cwd=lig, capture_output=True, text=True)
@@ -163,7 +170,7 @@ def prepare_ligands(
             ],
         )
     (lig / "mklib.in").write_text(
-        "source leaprc.gaff2\nLIG = loadmol2 LIG.mol2\nloadamberparams LIG.frcmod\nsaveoff LIG LIG.lib\nquit\n"
+        f"source {ff.leaprc}\nLIG = loadmol2 LIG.mol2\nloadamberparams LIG.frcmod\nsaveoff LIG LIG.lib\nquit\n"
     )
     subprocess.run(["tleap", "-f", "mklib.in"], cwd=lig, capture_output=True, text=True)
     out_pdb, serial = [], 1
@@ -188,7 +195,7 @@ def prepare_ligands(
             ("Net charge", f"{charge:+d}"),
             ("Template SMILES", smiles),
             ("Charges", "AM1-BCC"),
-            ("Atom types", "GAFF2"),
+            ("Atom types", ff.label),
             ("Missing parameters (parmchk2)", "flagged" if "ATTN" in frc else "none"),
         ],
     )

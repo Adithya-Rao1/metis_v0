@@ -60,6 +60,7 @@ def _inspect(d: Path, p: dict) -> dict:
 
 
 def _prepare(d: Path, p: dict) -> dict:
+    from backend.mdprep.forcefields import DEFAULT_LIGAND, DEFAULT_PROTEIN, DEFAULT_WATER
     from backend.mdprep.prepare import Options, Refused, prepare
 
     out = d / "run"
@@ -80,6 +81,9 @@ def _prepare(d: Path, p: dict) -> dict:
         temperature=float(p.get("temperature", 303.15)),
         prod_ns=float(p.get("prod_ns", 100.0)),
         strip_glycans=bool(p.get("strip_glycans", False)),
+        protein_ff=p.get("protein_ff") or DEFAULT_PROTEIN,
+        water_model=p.get("water_model") or DEFAULT_WATER,
+        ligand_ff=p.get("ligand_ff") or DEFAULT_LIGAND,
         cache_dir=d.parent / "_bilayer_cache",
     )
     from backend.mdprep import adv_prep

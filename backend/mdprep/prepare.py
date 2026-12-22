@@ -9,6 +9,7 @@ from . import adv_prep, build, fetch, gromacs, ligand, membrane, protein
 from .advanced import AdvancedSpec
 from .audit.schema import AuditReport
 from .changelog import ChangeLog
+from .forcefields import DEFAULT_LIGAND, DEFAULT_PROTEIN, DEFAULT_WATER, resolve
 from .inspect import inspect, load
 
 
@@ -28,6 +29,9 @@ class Options:
     temperature: float = 303.15
     prod_ns: float = 100.0
     strip_glycans: bool = False
+    protein_ff: str = DEFAULT_PROTEIN
+    water_model: str = DEFAULT_WATER
+    ligand_ff: str = DEFAULT_LIGAND
     cache_dir: Path | None = None  # bilayer cache (membrane mode)
     advanced: AdvancedSpec | None = None  # None: the standard flow, unchanged
     audit: AuditReport | None = None  # the stored audit of this input, when one was run
@@ -50,8 +54,24 @@ def _record_audit(log: ChangeLog, o: Options) -> None:
     log.audit("overridden" if counts.undecided else "reviewed", counts.model_dump())
 
 
+def _record_forcefield(log: ChangeLog, ff) -> None:
+    rows = [
+        ("Protein", ff.protein.label),
+        ("Water", f"{ff.water.label} ({ff.water.sites}-site)"),
+        ("Ligand", ff.ligand.label),
+        ("Protein set developed with water", "yes" if ff.paired else "no"),
+    ]
+    (log.add if ff.paired else log.warn)("System", "Force field", rows)
+
+
 def prepare(o: Options) -> ChangeLog:
     log = ChangeLog()
+    try:
+        ff = resolve(o.protein_ff, o.water_model, o.ligand_ff)
+    except ValueError as e:
+        raise Refused(str(e)) from None
+    if o.membrane and (ff.protein.id, ff.water.id, ff.ligand.id) != (DEFAULT_PROTEIN, DEFAULT_WATER, DEFAULT_LIGAND):
+        raise Refused("Membrane systems use ff14SB, TIP3P and GAFF2 (Lipid21) for now.")
     work = o.out
     work.mkdir(parents=True, exist_ok=True)
     src = Path(o.source) if o.source.endswith((".cif", ".pdb")) else fetch.fetch_entry(o.source, work)
@@ -77,6 +97,7 @@ def prepare(o: Options) -> ChangeLog:
         ],
     )
     _record_audit(log, o)
+    _record_forcefield(log, ff)
     spec = o.advanced
     protein.extract_protein(st, o.chains, work / "protein_raw.pdb", log)
     truncated, bonds = protein.resolve_termini(rep, o.audit, o.chains, log), []
@@ -99,7 +120,7 @@ def prepare(o: Options) -> ChangeLog:
         adv_prep.extras(st, sites, spec, o.chains, work / "extras.pdb", log)
     if sites:
         smiles = o.ligand_smiles or ligand.chem_comp_smiles(chosen, work)
-        ligand.prepare_ligands(st, sites, smiles, work, log)
+        ligand.prepare_ligands(st, sites, smiles, work, log, ff.ligand)
     if o.membrane:
         info = membrane.orient(work, log)
         L, W = membrane.bilayer_spec(info)
@@ -107,7 +128,7 @@ def prepare(o: Options) -> ChangeLog:
         membrane.insert(work, bil, log)
         membrane.assemble(work, bool(sites), log)
     else:
-        build.build_soluble(work, bool(sites), o.buffer, o.salt, log, bonds)
+        build.build_soluble(work, bool(sites), o.buffer, o.salt, log, bonds, ff)
     build.relax_hydrogens(work, log)
     gromacs.convert(work, log)
     proto = spec.protocol if spec is not None else None

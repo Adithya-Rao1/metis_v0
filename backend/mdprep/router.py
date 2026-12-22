@@ -26,6 +26,7 @@ from backend.accounts.hooks import on_account_deleted
 from backend.dockprep.fetch import fetch_enabled
 
 from . import advanced as adv
+from . import forcefields as ff
 from . import limits, protocol_edit, runner, simulation, store, tools
 from .audit import api as audit_api
 from .audit.api import AuditReq, AuditResponse, DecisionsReq
@@ -63,6 +64,9 @@ class PrepareReq(StructReq):
     salt: float = Field(default=0.15, ge=0, le=1.0)
     temperature: float = Field(default=303.15, ge=250, le=400)
     prod_ns: float = Field(default=100.0, gt=0, le=2000)
+    protein_ff: Literal[tuple(ff.PROTEIN)] = ff.DEFAULT_PROTEIN
+    water_model: Literal[tuple(ff.WATER)] = ff.DEFAULT_WATER
+    ligand_ff: Literal[tuple(ff.LIGAND)] = ff.DEFAULT_LIGAND
     advanced: adv.AdvancedSpec | None = None  # needs METIS_ENABLE_MD_ADVANCED
     audit_job: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")  # job whose audit decisions apply
 
@@ -153,6 +157,11 @@ def _need(needs: tuple[str, ...], op: str | None = None) -> None:
         return
     if m := tools.missing(needs):
         raise MdprepError("tools_missing", "This server lacks: " + ", ".join(m) + ".", 503)
+
+
+@router.get("/forcefields")
+def get_forcefields(user=Depends(current_user)):
+    return ff.catalog()
 
 
 @router.get("/tools")
