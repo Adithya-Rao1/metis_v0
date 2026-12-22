@@ -421,3 +421,14 @@ th.ad-num,td.ad-num{text-align:right;font-variant-numeric:tabular-nums}
 .au-opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 .au-3d{position:relative;width:100%;height:20rem;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .au-msg{min-height:1.2em;font-size:12px}
+
+/* blog */
+.blog-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.blog-card{background:var(--panel);border:1px solid var(--line);border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.blog-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top;background:var(--soft)}
+.blog-body{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.blog-body h2{font-size:16px;margin:0}
+.blog-body p{margin:0}
+.au-side{position:sticky;top:8px;display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.au-side .au-3d{height:min(70vh,36rem)}
+@media (max-width:760px){.au-side{position:static}}

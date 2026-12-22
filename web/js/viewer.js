@@ -12,6 +12,7 @@ export class SharedViewer {
     this.container = container;
     this.ok = webglAvailable() && typeof window.$3Dmol !== "undefined";
     this.v = null;
+    this.marks = [];
     if (!this.ok) {
       container.replaceChildren();
       const n = document.createElement("div");
@@ -42,6 +43,7 @@ export class SharedViewer {
     if (!this.ok) return;
     const v = this.v;
     v.removeAllModels(); v.removeAllShapes();
+    this.marks = [];
     v.addModel(pdb, "pdb");
     v.setStyle({ model: 0 }, { cartoon: { color: "#98a3ae", opacity: 0.8 } });
     for (const r of siteResidues) v.setStyle({ model: 0, chain: r.chain, resi: r.resi }, { stick: { radius: 0.18, color: "#d6b658" } });
@@ -53,12 +55,25 @@ export class SharedViewer {
     v.zoomTo(); v.render();
     this.container.dataset.shown = "1";
   }
+  // Residues drawn as colored sticks over the cartoon and kept through later focus calls: [{ chain, resi, color }].
+  markResidues(marks) {
+    if (!this.ok) return;
+    this.marks = marks;
+    this._style();
+    this.v.render();
+  }
+  _style() {
+    const cartoon = { color: "#98a3ae", opacity: 0.8 };
+    this.v.setStyle({ model: 0 }, { cartoon });
+    this.v.setStyle({ model: 0, hetflag: true, not: { resn: ["HOH", "WAT"] } }, { stick: { radius: 0.18, colorscheme: "greenCarbon" } });
+    for (const m of this.marks) this.v.setStyle({ model: 0, chain: m.chain, resi: m.resi }, { cartoon, stick: { radius: 0.14, color: m.color } });
+  }
   // Residues of one chain drawn as sticks and centered; the whole chain when none of them has atoms (missing residues).
   focusResidues(chain, resis) {
     if (!this.ok) return;
     const v = this.v, sel = { model: 0, chain, resi: resis };
-    v.setStyle({ model: 0 }, { cartoon: { color: "#98a3ae", opacity: 0.8 } });
-    v.setStyle(sel, { stick: { radius: 0.2, color: "#d6b658" } });
+    this._style();
+    v.setStyle(sel, { cartoon: { color: "#98a3ae", opacity: 0.8 }, stick: { radius: 0.24, color: "#ffffff" } });
     v.zoomTo(v.selectedAtoms(sel).length ? sel : { model: 0, chain });
     v.render();
   }

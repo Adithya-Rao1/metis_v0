@@ -44,6 +44,7 @@ def _audited(make, mock=None, **kw):
     _inspected(pg)
     pg.click("#audit-run")
     pg.wait_for_selector("#audit .au-card")
+    pg.wait_for_function("(() => { const c = document.querySelector('#audit-view .au-3d'); return c && (c.dataset.shown === '1' || c.dataset.webgl === 'off'); })()")
     return pg
 
 
@@ -220,15 +221,23 @@ def test_the_panel_has_no_captions_and_no_sentences(make_page):
     assert longest <= 3
 
 
-def test_locate_opens_the_structure_view(make_page):
+def test_the_structure_view_sits_beside_the_audit_from_the_start(make_page):
     pg = _audited(make_page)
-    assert pg.is_hidden("#audit .au-view")
-    _card(pg, GAP).get_by_role("button", name="Locate Chain gap").click()
-    pg.wait_for_selector("#audit .au-view:not([hidden])")
-    pg.wait_for_selector("#audit .au-3d[data-webgl]")
-    if pg.get_attribute("#audit .au-3d", "data-webgl") == "on":
-        pg.wait_for_selector("#audit .au-3d[data-shown='1']")
+    pg.wait_for_selector("#audit-view .au-view:not([hidden])")
+    pg.wait_for_selector("#audit-view .au-3d[data-webgl]")
+    audit, view = pg.locator("#audit").bounding_box(), pg.locator("#audit-view .au-3d").bounding_box()
+    assert view["x"] >= audit["x"] + audit["width"] - 1 and view["height"] > 300
+    assert [t.strip() for t in pg.locator("#audit-view .au-key li").all_inner_texts()] == ["Blockers", "Warnings", "Info"]
+    assert pg.locator("#audit .au-view").count() == 0
+    if pg.get_attribute("#audit-view .au-3d", "data-webgl") == "on":
+        pg.wait_for_selector("#audit-view .au-3d[data-shown='1']")
         assert any(c.endswith("/structure") for _, c in pg.md.calls)
+
+
+def test_locate_focuses_the_structure_view_and_only_locatable_faults_have_it(make_page):
+    pg = _audited(make_page)
+    _card(pg, GAP).get_by_role("button", name="Locate Chain gap").click()
+    pg.wait_for_selector("#audit-view .au-view:not([hidden])")
     assert _card(pg, "ligand_missing_params:None:C1").get_by_role("button", name="Locate").count() == 0
     assert not [e for e in pg.errors if "WebGL" not in e and "GL" not in e]
 

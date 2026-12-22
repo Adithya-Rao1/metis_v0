@@ -1,0 +1,57 @@
+[
+  {
+    "slug": "the-experimentalists-intro-to-qsar",
+    "title": "The Experimentalist's Intro to QSAR",
+    "url": "https://medium.com/@adithyarao.7580/the-experimentalists-intro-to-qsar-547f7e67c524",
+    "date": "2026-12-21",
+    "description": "Walkthrough of training a QSAR model to rank EGFR kinase binders.",
+    "points": [
+      "Curating bioactivity data and building a leakage-free benchmark split",
+      "Evaluating how well the model ranks held-out compounds against simple baselines",
+      "Using the trained model to score a compound library",
+      "General QSAR workflow and troubleshooting tips"
+    ],
+    "image": "blog/img/the-experimentalists-intro-to-qsar.png"
+  },
+  {
+    "slug": "the-experimentalists-intro-to-admet-pareto-analysis-and-uncertainty",
+    "title": "The Experimentalist's Intro to ADMET, Pareto Analysis and Uncertainty",
+    "url": "https://medium.com/@adithyarao.7580/the-experimentalists-intro-to-admet-pareto-analysis-and-uncertainty-97ae20769831",
+    "date": "2026-12-21",
+    "description": "Walkthrough of filtering a docked and QSAR-scored EGFR shortlist with ADMET predictions and uncertainty.",
+    "points": [
+      "Benchmarking 19 ADMET models against a random-forest baseline on scaffold splits",
+      "Interval calibration and applicability-domain checks for each prediction",
+      "Building point-estimate and interval-aware Pareto fronts, and investigating how uncertainty changes the ranking",
+      "Rediscovering known EGFR compounds from the Drug Repurposing Hub, and general ADMET workflow and troubleshooting tips"
+    ],
+    "image": "blog/img/the-experimentalists-intro-to-admet-pareto-analysis-and-uncertainty.png"
+  },
+  {
+    "slug": "the-experimentalists-intro-to-molecular-dynamics",
+    "title": "The Experimentalist's Intro to Molecular Dynamics",
+    "url": "https://medium.com/@adithyarao.7580/the-experimentalists-intro-to-molecular-dynamics-9a183f4a5679",
+    "date": "2026-11-30",
+    "description": "Walkthrough of molecular dynamics simulations of erlotinib binding to the EGFR kinase.",
+    "points": [
+      "GROMACS file preparation using Metis",
+      "Analyzing RMSDs and hydrogen-bonding to hinge region contacts of kinases",
+      "General molecular dynamics workflow and troubleshooting tips"
+    ],
+    "image": "blog/img/the-experimentalists-intro-to-molecular-dynamics.png"
+  },
+  {
+    "slug": "the-experimentalists-intro-to-molecular-docking",
+    "title": "The Experimentalist's Intro to Molecular Docking",
+    "url": "https://medium.com/@adithyarao.7580/the-experimentalists-intro-to-molecular-docking-b6caf1b1babc",
+    "date": "2026-11-11",
+    "description": "Walkthrough of docking erlotinib to the EGFR kinase.",
+    "points": [
+      "Redocking and receptor-ligand complex preparation",
+      "Analyzing discrepancies between docking scores and generated poses",
+      "Rescoring via MM-GBSA and MM-PBSA methods",
+      "General docking workflow and troubleshooting tips"
+    ],
+    "image": "blog/img/the-experimentalists-intro-to-molecular-docking.png"
+  }
+]

@@ -1,11 +1,12 @@
 // Structure audit panel: counts, residue strips and fault cards with an optional decision per fault. Never blocks preparation.
-import { el, say, stateBox } from "./chrome.js";
+import { el, say, stateBox, svg } from "./chrome.js";
 import { authed, describeError, get, post } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 import { sequenceStrip, stateKey } from "./mdauditcharts.js";
 import { SEVERITIES, faultGroups } from "./mdauditcards.js";
 
 const DEBOUNCE_MS = 250;
+const FOCUS_MS = 350;  // after the decision batch is sent, so a click burst is not slowed by WebGL redraws
 const RANK = Object.fromEntries(SEVERITIES.map(([s], i) => [s, i]));
 
 function tile(label, value, kind) {
@@ -22,11 +23,21 @@ function header(r, stale, onAckAll, canAck) {
     el("button", { class: "btn small au-ack-all", type: "button", text: "Acknowledge all warnings", disabled: !canAck, onclick: onAckAll }));
 }
 
-export function initAudit(host, { locate = true } = {}) {
+const MARK = { blocker: "#ee8470", warning: "#d6b658", info: "#6aa5e6" };
+
+function legend() {
+  return el("ul", { class: "au-key", "aria-label": "Structure colors" }, SEVERITIES.map(([s, label]) =>
+    el("li", { "data-severity": s }, svg("svg", { class: "au-sw", width: 12, height: 12, "aria-hidden": "true" },
+      svg("rect", { x: 1, y: 1, width: 10, height: 10, rx: 1.5, fill: MARK[s] })), label)));
+}
+
+// `view`: a column element that holds the 3D structure beside the audit, shown for the whole audit and following the selected fault.
+export function initAudit(host, { locate = true, view: side = null } = {}) {
   const S = { id: null, report: null, stale: false, selected: null, sent: {}, pending: {}, timer: null, strips: null, stripKey: "", viewer: null, loaded: null };
   const msg = el("div", { class: "au-msg", role: "status", "aria-live": "polite" });
   const canvas = el("div", { class: "au-3d", role: "img", "aria-label": "3D view of the audited residues" });
-  const view = el("div", { class: "au-view", hidden: true }, canvas);
+  const view = el("div", { class: side ? "au-view au-side" : "au-view", hidden: true }, canvas, side ? legend() : null);
+  side?.replaceChildren(view);
   const decisionOf = (f) => S.pending[f.id] ?? S.sent[f.id] ?? f.decision;
 
   function ligandResidues(chain) {
@@ -49,16 +60,31 @@ export function initAudit(host, { locate = true } = {}) {
     for (const s of S.strips) s.setSelected(new Set(fault && fault.chain === s.chain ? fault.residues : []));
     for (const c of host.querySelectorAll(".au-card")) c.dataset.selected = String(c.dataset.fault === id);
     if (scroll) host.querySelector(`.au-card[data-selected="true"]`)?.scrollIntoView({ block: "nearest" });
+    if (side && id !== S.focused && fault?.chain && fault.residues.length && S.viewer?.ok && S.loaded === S.id) {
+      S.focused = id;
+      clearTimeout(S.focusTimer);
+      S.focusTimer = setTimeout(() => S.viewer.focusResidues(fault.chain, fault.residues), FOCUS_MS);
+    }
+  }
+
+  function marks() {
+    const rank = (s) => RANK[s];
+    return [...S.report.faults].filter((f) => f.chain && f.residues.length).sort((a, b) => rank(b.severity) - rank(a.severity))
+      .map((f) => ({ chain: f.chain, resi: f.residues, color: MARK[f.severity] }));
+  }
+  async function ensureView() {
+    view.hidden = false;
+    S.viewer ??= new SharedViewer(canvas);
+    if (!S.viewer.ok || S.loaded === S.id) return;
+    S.viewer.showDocking({ pdb: (await authed(() => get(`/mdprep/jobs/${S.id}/structure`))).text });
+    S.viewer.markResidues(marks());
+    S.loaded = S.id;
+    S.focused = null;
   }
 
   async function showLocation(fault) {
-    view.hidden = false;
-    S.viewer ??= new SharedViewer(canvas);
     try {
-      if (S.viewer.ok && S.loaded !== S.id) {
-        S.viewer.showDocking({ pdb: (await authed(() => get(`/mdprep/jobs/${S.id}/structure`))).text });
-        S.loaded = S.id;
-      }
+      await ensureView();
       S.viewer.focusResidues(fault.chain, fault.residues);
     } catch (e) { say(msg, describeError(e).message, "error"); }
   }
@@ -92,14 +118,14 @@ export function initAudit(host, { locate = true } = {}) {
     const handlers = { onDecide: decide, onSelect: (id) => id !== S.selected && select(id), onLocate: locate ? showLocation : null };
     const picked = host.contains(document.activeElement) ? document.activeElement.closest("[data-fault]")?.dataset.fault : null;
     host.replaceChildren(header(r, S.stale, () => open.forEach((f) => decide(f.id, "acknowledge")), open.length > 0),
-      el("div", { class: "au-strips" }, S.strips.map((s) => s.node)), stateKey(r.strips), view, ...faultGroups(r.faults, decisionOf, handlers), msg);
+      el("div", { class: "au-strips" }, S.strips.map((s) => s.node)), stateKey(r.strips), ...(side ? [] : [view]), ...faultGroups(r.faults, decisionOf, handlers), msg);
     select(S.selected);
     const card = picked && host.querySelector(`[data-fault="${CSS.escape(picked)}"]`);
     if (card) (card.querySelector("input:checked") ?? card.querySelector("input"))?.focus();
   }
 
   return {
-    reset() { clearTimeout(S.timer); Object.assign(S, { id: null, report: null, stale: false, selected: null, sent: {}, pending: {}, stripKey: "", loaded: null }); host.hidden = true; host.replaceChildren(); },
+    reset() { clearTimeout(S.timer); Object.assign(S, { id: null, report: null, stale: false, selected: null, sent: {}, pending: {}, stripKey: "", loaded: null }); clearTimeout(S.focusTimer); host.hidden = true; host.replaceChildren(); view.hidden = true; },
     jobId: () => (S.report ? S.id : null),
     async run(id, ph) {
       Object.assign(S, { id, selected: null, sent: {}, pending: {}, loaded: null });
@@ -109,6 +135,7 @@ export function initAudit(host, { locate = true } = {}) {
       try {
         take(await authed(() => post(`/mdprep/jobs/${id}/audit`, { ph })));
         render();
+        if (side) await ensureView().catch((e) => say(msg, describeError(e).message, "error"));
       } catch (e) { host.replaceChildren(stateBox("error", describeError(e).message, { retry: () => this.run(id, ph) })); }
     },
   };

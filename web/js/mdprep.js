@@ -32,7 +32,7 @@ const JOB_KEY = "metis.mdprep.job";
 const remember = (id) => { try { localStorage.setItem(JOB_KEY, id); } catch { /* storage unavailable */ } };
 const forget = () => { try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ } };
 const recall = () => { try { return localStorage.getItem(JOB_KEY); } catch { return null; } };
-const audit = initAudit($("audit"));
+const audit = initAudit($("audit"), { view: $("audit-view") });
 const ff = await initForcefields($("ff"));
 const state = { inspected: null, prep: null, timer: null, frames: 0, playing: null };
 
