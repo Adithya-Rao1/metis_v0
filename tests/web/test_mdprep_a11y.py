@@ -47,6 +47,10 @@ class MdPrepMock:
                 status=status, body=json.dumps(body), headers={"content-type": "application/json"}
             )
 
+        if path == "/mdprep/forcefields":
+            from backend.mdprep.forcefields import catalog
+
+            return js(catalog())
         if path == "/mdprep/inspect":
             return js(
                 {

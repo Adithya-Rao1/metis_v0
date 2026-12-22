@@ -5,6 +5,7 @@ import { api, authed, bytesToB64, del, describeError, get, post, requireSession,
 import { SharedViewer } from "./viewer.js";
 import { initAdvanced } from "./mdadv.js";
 import { initAudit } from "./mdaudit.js";
+import { initForcefields } from "./mdff.js";
 import { wirePdbLookup } from "./pdblookup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +33,7 @@ const remember = (id) => { try { localStorage.setItem(JOB_KEY, id); } catch { /*
 const forget = () => { try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ } };
 const recall = () => { try { return localStorage.getItem(JOB_KEY); } catch { return null; } };
 const audit = initAudit($("audit"));
+const ff = await initForcefields($("ff"));
 const state = { inspected: null, prep: null, timer: null, frames: 0, playing: null };
 
 const src = () => document.querySelector('input[name="src"]:checked').value;
@@ -109,7 +111,7 @@ $("md-form").addEventListener("submit", async (ev) => {
     const body = await withStructure({
       ligand: $("ligand").value || null, ligand_smiles: $("smiles").value.trim() || null, chains: chains.length ? chains : null,
       ph: Number($("ph").value), buffer: Number($("buffer").value), salt: Number($("salt").value),
-      temperature: Number($("temp").value), prod_ns: Number($("prodns").value),
+      temperature: Number($("temp").value), prod_ns: Number($("prodns").value), ...ff.values(),
       ...(audit.jobId() ? { audit_job: audit.jobId() } : {}),
       ...(adv && adv.getSpec() ? { advanced: adv.getSpec() } : {}),
     });
