@@ -69,3 +69,6 @@ LICENSE_NAME = "CC BY-SA 3.0"
 LICENSE_URL = "https://creativecommons.org/licenses/by-sa/3.0/"
 CHEMBL_URL = "https://www.ebi.ac.uk/chembl/"
 FIGURES = ("fig_parity", "fig_models")
+MAX_RUN_FILE_BYTES = 4 * 1024**2  # result files read back for the data route
+MAX_DATA_POINTS = 5000
+MAX_DATA_MODELS = 20

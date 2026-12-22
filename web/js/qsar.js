@@ -1,14 +1,13 @@
 // QSAR: /qsar. Jobs live on the server (owner-scoped). The CSV is read in this browser only to fill the column lists; it is sent
 // once, on submit. Server text is only ever shown through textContent. No alert/confirm dialogs.
 import { el, fmtDate, getConfig, qs, renderChrome, say, showFieldErrors, confirmDialog, stateBox } from "./chrome.js";
-import { API_BASE, ApiError, authed, bytesToB64, del, describeError, get, post, requireSession } from "./api.js";
+import { ApiError, authed, bytesToB64, del, describeError, get, post, requireSession } from "./api.js";
+import { renderPredictions, showJob } from "./qsarresult.js";
 
 const $ = (id) => document.getElementById(id);
 // Client-side limits. They mirror the API's (backend QSAR limits); the server enforces its own and answers too_large / bad_csv.
 export const LIMITS = { csvBytes: 1_200_000, csvRows: 10000, minRows: 50, smiles: 50, smilesChars: 400 }; // the server's own limits (backend/qsar/limits.py)
 const JOB_RE = /^[0-9A-Za-z_-]{6,64}$/;
-// Figure names served by GET /qsar/jobs/{id}/figure/{name}.png. A figure the server does not have is left out.
-const FIGURES = [["fig_parity", "Predicted against measured values on the test set"], ["fig_models", "Error of each candidate model: grouped cross-validation on the training part (bars) and on the test set (dots)"]];
 const POLL = { start: 1000, factor: 1.5, max: 15000, maxErrors: 5 };
 
 const user = await requireSession();
@@ -182,7 +181,7 @@ async function openJob(id, { focus = false } = {}) {
       const line = jobLine(j);
       if (line !== last) { say($("job-status"), line); last = line; } // announced politely, only when it changes
       state.job = { id, state: j.state };
-      if (j.state === "done" || j.state === "failed") { renderJob(j); refreshJobs(); return; }
+      if (j.state === "done" || j.state === "failed") { showJob(j); refreshJobs(); return; }
     } catch (e) {
       if (token !== state.token) return;
       if (e instanceof ApiError && e.status === 404) { say($("job-status"), "This job was not found. It may have been deleted."); $("detail-panel").hidden = true; return; }
@@ -195,58 +194,6 @@ async function openJob(id, { focus = false } = {}) {
     state.timer = setTimeout(tick, delay);
   };
   state.timer = setTimeout(tick, 0);
-}
-
-const pct = (v) => `${Math.round(Number(v) * (Number(v) <= 1 ? 100 : 1))}%`;
-const f3 = (v) => (v == null || !Number.isFinite(Number(v)) ? "n/a" : Number(v).toFixed(3));
-const f2 = (v) => (v == null || !Number.isFinite(Number(v)) ? "n/a" : Number(v).toFixed(2));
-const table = (label, head, rows, id) => el("div", { class: "tablewrap", role: "region", "aria-label": label, tabindex: "0" },
-  el("table", { id }, el("caption", { text: label }), el("thead", {}, el("tr", {}, head.map((h) => el("th", { scope: "col", text: h })))),
-    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: i ? "mono" : "", text: String(c) })))))));
-
-function renderJob(j) {
-  const host = $("job-result");
-  if (j.state === "failed") {
-    say($("job-status"), "State: failed.");
-    host.replaceChildren(el("div", { class: "state state-error", id: "job-failed", "data-state": "error", role: "alert" },
-      el("b", { text: "This job failed." }), " ", el("span", { text: j.error || "No further detail was given." }),
-      j.error_code ? el("span", { class: "mono", text: ` (${j.error_code})` }) : null));
-    $("predict-panel").hidden = true;
-    return;
-  }
-  const r = j.result || {}, m = r.metrics || {};
-  const beats = r.beats_baseline === true;
-  const kids = [];
-  if (r.attribution) kids.push(el("p", { class: "attribution note-box", "data-testid": "attribution", text: r.attribution }));
-  kids.push(el("div", { class: "verdict note-box", "data-testid": "verdict", "data-beats": String(beats), role: "note" },
-    el("h3", { text: beats ? "Compared with the baseline" : "This model does NOT beat the baseline" }),
-    el("p", { text: beats
-      ? `On the held-out test set the model's RMSE (${f3(m.rmse)}) is lower than the baseline's (${f3(m.baseline_rmse)}). This is one split of your data. It says nothing about compounds unlike the training set, and a lower RMSE than a baseline is not a measure of how well it predicts new work.`
-      : `On the held-out test set the model's RMSE (${f3(m.rmse)}) is not lower than the baseline's (${f3(m.baseline_rmse)}). It does not predict better than the baseline, so it should not be used. Predictions are switched off for this job.` })));
-  const rows = [["Test RMSE", f3(m.rmse)], ["Baseline RMSE", f3(m.baseline_rmse)], ["Test R2", f3(m.r2)]];
-  if (m.y_random_r2 != null) rows.push(["Y-randomised R2 (labels shuffled)", f3(m.y_random_r2)]);
-  rows.push(["Training compounds", String(r.n_train)], ["Test compounds", String(r.n_test)]);
-  kids.push(el("h3", { text: "Test-set results" }), table("Metrics on the held-out test set", ["Measure", "Value"], rows, "metrics-table"));
-  kids.push(el("p", { class: "mt8", id: "coverage", text: `Coverage: ${pct(r.coverage)} of test compounds are inside the model's applicability domain (similarity to the training set of at least ${f2(r.domain_threshold)}). Predictions outside it are marked unreliable.` }));
-  kids.push(el("h3", { text: "Curation" }), r.curation && r.curation.length
-    ? table("Rows removed at each curation step", ["Step", "Rows removed"], r.curation.map((c) => [c.step, c.removed]), "curation-table")
-    : el("p", { class: "legend", text: "No curation steps were reported." }));
-  if (r.warnings && r.warnings.length) kids.push(el("h3", { text: "Warnings" }), el("ul", { id: "warnings", class: "loglist" }, r.warnings.map((w) => el("li", { text: w }))));
-  const base = `${API_BASE}/qsar/jobs/${encodeURIComponent(j.id)}`;
-  const figs = el("div", { class: "figs", id: "figures" });
-  for (const [name, alt] of FIGURES) {
-    const img = el("img", { src: `${base}/figure/${name}.png`, alt, loading: "lazy" });
-    const fig = el("figure", { class: "fig" }, img, el("figcaption", { class: "legend", text: alt }));
-    img.addEventListener("error", () => fig.remove());
-    figs.append(fig);
-  }
-  kids.push(el("h3", { text: "Figures" }), figs);
-  kids.push(el("p", { class: "mt8" }, el("a", { id: "report-link", href: `${base}/report.md`, text: "Download report.md", download: "report.md" })));
-  host.replaceChildren(...kids);
-  const panel = $("predict-panel");
-  panel.hidden = false;
-  $("smiles-in").disabled = !beats; $("predict-btn").disabled = !beats;
-  say($("predict-msg"), beats ? "" : "Predictions are off: this model does not beat the baseline.");
 }
 
 // ---- predict ----
@@ -272,29 +219,6 @@ $("predict-form").addEventListener("submit", async (ev) => {
   }
   $("predict-btn").disabled = false;
 });
-
-function renderPredictions(preds) {
-  const out = preds.filter((p) => p.in_domain === false).length;
-  say($("predict-msg"), `${preds.length} predicted, ${out} outside the model's domain.`);
-  const rows = preds.map((p) => {
-    const inD = p.in_domain === true;
-    const badge = el("span", { class: `dom ${inD ? "dom-in" : "dom-out"}`, "data-domain": inD ? "in" : "out", text: inD ? "In domain" : "Outside domain: unreliable" });
-    const note = [`Nearest training similarity ${f2(p.nearest_similarity)}`, p.note].filter(Boolean).join(". ");
-    return el("tr", { class: inD ? "" : "ood", "data-domain": inD ? "in" : "out" },
-      el("td", { class: "mono smi", text: p.canonical || p.smiles }),
-      el("td", { class: "mono nowrap", text: p.prediction == null ? "n/a" : f2(p.prediction) }),
-      el("td", { class: "mono nowrap", text: p.lower == null ? "n/a" : `${f2(p.lower)} to ${f2(p.upper)}` }),
-      el("td", {}, badge), el("td", { class: "mono nowrap", text: f2(p.nearest_similarity) }), el("td", { text: p.note || (inD ? "" : "Not similar enough to the training set; treat this value as unreliable.") }));
-  });
-  $("predict-out").replaceChildren(
-    el("h3", { id: "predict-res-h", tabindex: "-1", text: "Predictions" }),
-    out ? el("p", { class: "note-box", id: "ood-summary", text: `${out} of ${preds.length} compounds are outside the model's domain. Their values are shown but are unreliable.` }) : null,
-    el("div", { class: "tablewrap", role: "region", "aria-label": "Predictions", tabindex: "0" },
-      el("table", { id: "pred-table" }, el("caption", { text: "Predictions with interval and domain check" }),
-        el("thead", {}, el("tr", {}, ["Compound", "Prediction", "Interval", "Domain", "Similarity", "Note"].map((h) => el("th", { scope: "col", text: h })))),
-        el("tbody", {}, rows))));
-  $("predict-res-h").focus();
-}
 
 // ---- delete ----
 $("delete-job").addEventListener("click", async () => {

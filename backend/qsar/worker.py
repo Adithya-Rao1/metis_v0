@@ -126,36 +126,27 @@ def _curation_steps(rep: dict) -> list[dict]:
     return [{"step": s, "removed": int(n)} for s, n in steps]
 
 
-def _warnings(m: dict, rep: dict, beats: bool, fetch: dict | None) -> list[str]:
-    w = []
-    if not beats:
-        w.append(
-            "The model did not beat the mean-value baseline on the test set; this data does not support a useful model."
-        )
-    if m["sizes"]["test"] < 30:
-        w.append(f"The test set has only {m['sizes']['test']} structures; the metrics are uncertain.")
-    if m["y_randomization"]["r2_max"] > 0.2:
-        w.append("Some shuffled-label fits scored well; treat the apparent skill with caution.")
-    cf = m["conformal"]
-    if cf["test_coverage"] < cf["nominal_coverage"] - 0.05:
-        w.append(
-            "Interval coverage on the test set is below nominal; the intervals are optimistic for this split."
-        )
-    if m["domain"]["test_outside"] > m["domain"]["test_inside"]:
-        w.append(
-            "Most test structures are outside the applicability domain: the split asks the model to extrapolate."
-        )
-    if rep.get("structures_flagged_noisy"):
-        w.append(
-            f"{rep['structures_flagged_noisy']} structures have replicate measurements spanning more than 1 log unit."
-        )
-    if rep["y_min"] < -2 or rep["y_max"] > 14:
-        w.append("The converted values span an unusual range; check the unit and log-transform settings.")
-    if fetch and fetch.get("truncated"):
-        w.append(
-            "The ChEMBL target has more records than the download limit; only the first records were used."
-        )
-    return w
+def _warnings(m: dict, rep: dict, fetch: dict | None) -> list[dict]:
+    """Checks that fired, as {"code", "value"}; the page turns each into a labeled number."""
+    cf, dom = m["conformal"], m["domain"]
+    checks = [
+        ("small_test", m["sizes"]["test"], m["sizes"]["test"] < 30),
+        ("y_random_high", m["y_randomization"]["r2_max"], m["y_randomization"]["r2_max"] > 0.2),
+        (
+            "coverage_low",
+            [cf["test_coverage"], cf["nominal_coverage"]],
+            cf["test_coverage"] < cf["nominal_coverage"] - 0.05,
+        ),
+        (
+            "mostly_outside",
+            [dom["test_outside"], dom["test_inside"]],
+            dom["test_outside"] > dom["test_inside"],
+        ),
+        ("noisy_replicates", rep.get("structures_flagged_noisy"), bool(rep.get("structures_flagged_noisy"))),
+        ("odd_range", [rep["y_min"], rep["y_max"]], rep["y_min"] < -2 or rep["y_max"] > 14),
+        ("fetch_truncated", fetch and fetch.get("rows"), bool(fetch and fetch.get("truncated"))),
+    ]
+    return [{"code": code, "value": value} for code, value, fired in checks if fired]
 
 
 def _train(d: Path) -> None:
@@ -207,7 +198,7 @@ def _train(d: Path) -> None:
         "domain_threshold": m["domain"]["threshold"],
         "curation": _curation_steps(rep),
         "attribution": attribution,
-        "warnings": _warnings(m, rep, beats, fetch),
+        "warnings": _warnings(m, rep, fetch),
     }
     store.update_meta(d, state="done", stage="done", result=_clean(result), model_sha256=sha, n_rows=len(df))
 

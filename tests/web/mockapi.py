@@ -378,17 +378,33 @@ def install_lead(page, lead: LeadMockApi):
 # ---------------------------------------------------------------------------------------------------------------------
 # QSAR (web/qsar.html): a stand-in for the /qsar routes the backend implements (contract in the task for W10). LAYOUT DATA,
 # never a model result. Install AFTER the Metis MockApi: `install_qsar(page, QsarMockApi(...))`.
-PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0000003010100c9fe92ef0000000049454e44ae426082")
 QSAR_PATH = "**/api/qsar/**"
 QSAR_ID = "q0000000000000000000000000000001"
 
 
+def qsar_data(n=24, intervals=True, domain=True):
+    """Deterministic GET /qsar/jobs/{id}/data body: n test points around y = x, every fourth one outside the domain."""
+    test = []
+    for i in range(n):
+        y = 4.5 + 3.0 * ((i * 7) % n) / n
+        pred = y + 0.4 * (((i * 5) % 7) - 3) / 3
+        p = {"smiles": "C" * (i % 9 + 1) + "O", "y": round(y, 3), "pred": round(pred, 3), "similarity": round(0.2 + 0.03 * i, 3)}
+        if intervals:
+            p.update(lo=round(pred - 0.8, 3), hi=round(pred + 0.8, 3))
+        if domain:
+            p["in_domain"] = i % 4 != 3
+        test.append(p)
+    return {"test": test, "models": [{"name": "mean", "cv_rmse": 0.95, "test_rmse": 0.97, "selected": False},
+                                     {"name": "ridge", "cv_rmse": 0.74, "test_rmse": 0.7, "selected": False},
+                                     {"name": "rf", "cv_rmse": 0.68, "test_rmse": 0.61, "selected": True}]}
+
+
 class QsarMockApi:
     """`script`: the state each successive GET of a new job answers (the last one repeats). `fail`: the job ends failed.
-    `beats`: result.beats_baseline. `attribution`: result.attribution. Predictions are outside the domain when the SMILES is longer than 20 characters."""
+    `beats`: result.beats_baseline. `attribution`: result.attribution. `data`: the GET /data body (None answers 404). Predictions are outside the domain when the SMILES is longer than 20 characters."""
 
-    def __init__(self, script=("queued", "running", "done"), fail=False, beats=True, attribution=None, create_error=None, seed=(), warnings=("Duplicate structures were merged.",), figures=("fig_parity", "fig_models")):
-        self.figures = list(figures)
+    def __init__(self, script=("queued", "running", "done"), fail=False, beats=True, attribution=None, create_error=None, seed=(), warnings=({"code": "small_test", "value": 24},), data=...):
+        self.data = qsar_data() if data is ... else data
         self.script, self.fail, self.beats, self.attribution, self.create_error = list(script), fail, beats, attribution, create_error
         self.warnings = list(warnings)
         self.jobs: dict[str, dict] = {}
@@ -455,8 +471,8 @@ class QsarMockApi:
             return 200, out, {}
         if rest == "/report.md":
             return 200, "# QSAR report\n", {"content-type": "text/markdown"}
-        if rest and rest.startswith("/figure/"):
-            return (200, PNG_1PX, {"content-type": "image/png"}) if rest[len("/figure/"):-len(".png")] in self.figures else (404, {"detail": "not found"}, {})
+        if rest == "/data":
+            return (200, self.data, {}) if self.data is not None else (404, {"detail": {"code": "not_found", "message": "Data not found."}}, {})
         if rest == "/predict" and method == "POST":
             preds = []
             for s in body["smiles"]:

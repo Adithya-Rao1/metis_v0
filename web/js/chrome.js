@@ -36,6 +36,19 @@ export function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+export function svg(tag, attrs = {}, ...kids) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids.flat()) if (kid) e.append(kid);
+  return e;
+}
+
 // GET /config, once per page. Fails closed: any error gives {} (no optional feature is shown).
 let configPromise = null;
 export function getConfig() {

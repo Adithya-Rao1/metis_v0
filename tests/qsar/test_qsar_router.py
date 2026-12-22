@@ -74,6 +74,21 @@ class C:
         return self.c.delete("/qsar" + p, headers=self.h)
 
 
+TEST_CSV = (
+    "smiles,y,pred,lo,hi,similarity,in_domain\n"
+    "CCO,5.1,5.3,4.6,6.0,0.8,True\n"
+    "CCN,6.2,5.9,5.2,6.6,0.2,False\n"
+    "CCC,nan,5.0,4.0,6.0,0.5,True\n"
+)
+METRICS = {
+    "best_model": "rf",
+    "models": [
+        {"model": "mean", "cv_rmse": 1.1, "test_rmse": 1.2},
+        {"model": "rf", "cv_rmse": 0.7, "test_rmse": 0.8},
+    ],
+}
+
+
 def _detail(r):
     d = r.json()["detail"]
     assert set(d) == {"code", "message"}
@@ -87,6 +102,8 @@ def _finished(uid=A, attribution=None, **meta):
     (d / "run" / "fig_parity.png").write_bytes(b"\x89PNG parity")
     (d / "run" / "fig_models.png").write_bytes(b"\x89PNG models")
     (d / "run" / "model.joblib").write_bytes(b"not used here")
+    (d / "run" / "test_predictions.csv").write_text(TEST_CSV)
+    (d / "run" / "metrics.json").write_text(json.dumps(METRICS))
     result = {"n_train": 100, "n_test": 20, "metrics": {}, "attribution": attribution}
     store.update_meta(d, state="done", result=result, attribution=attribution, n_rows=120, **meta)
     return jid, d
@@ -167,7 +184,11 @@ def test_done_job_returns_the_result_object():
         (csv_body(csv_b64=b64("SMILES,IC50\nCCO,5\n")), 422, "bad_csv"),
         (csv_body(value_col="missing"), 422, "bad_csv"),
         (csv_body(csv_b64=b64("SMILES,IC50\n" + "CCO,5\n" * (limits.MAX_ROWS + 1))), 413, "too_large"),
-        (csv_body(csv_b64=b64(b"x" * (limits.MAX_CSV_BYTES + 100_000))), 413, "too_large"),  # just over the byte cap
+        (
+            csv_body(csv_b64=b64(b"x" * (limits.MAX_CSV_BYTES + 100_000))),
+            413,
+            "too_large",
+        ),  # just over the byte cap
     ],
 )
 def test_rejections_use_the_documented_error_shape_and_leave_no_folder(body, status, code):
@@ -286,6 +307,7 @@ def test_other_users_and_unknown_ids_get_the_same_404():
         ("get", f"/jobs/{jid}"),
         ("get", f"/jobs/{jid}/report.md"),
         ("get", f"/jobs/{jid}/figure/fig_parity.png"),
+        ("get", f"/jobs/{jid}/data"),
         ("delete", f"/jobs/{jid}"),
     ]
     unknown = uuid4().hex
@@ -335,6 +357,61 @@ def test_report_and_figures_have_the_right_types_and_headers():
         assert f.headers["x-content-type-options"] == "nosniff" and f.content.startswith(b"\x89PNG")
     for bad in ("model", "..%2f..%2fmeta", "fig_parity.png", "report"):
         assert c.get(f"/jobs/{jid}/figure/{bad}.png").status_code in (404, 422)
+
+
+def test_data_route_returns_the_test_points_and_model_scores_for_the_owner():
+    jid, d = _finished()
+    r = C().get(f"/jobs/{jid}/data")
+    assert r.status_code == 200 and r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert set(body) == {"test", "models"}
+    assert body["test"] == [
+        {"smiles": "CCO", "y": 5.1, "pred": 5.3, "lo": 4.6, "hi": 6.0, "similarity": 0.8, "in_domain": True},
+        {"smiles": "CCN", "y": 6.2, "pred": 5.9, "lo": 5.2, "hi": 6.6, "similarity": 0.2, "in_domain": False},
+    ]
+    assert body["models"] == [
+        {"name": "mean", "cv_rmse": 1.1, "test_rmse": 1.2, "selected": False},
+        {"name": "rf", "cv_rmse": 0.7, "test_rmse": 0.8, "selected": True},
+    ]
+    assert str(d) not in r.text
+
+
+def test_data_route_omits_missing_columns_and_caps_the_list(monkeypatch):
+    jid, d = _finished()
+    (d / "run" / "test_predictions.csv").write_text("smiles,y,pred\n" + "CCO,5.0,5.1\n" * 10)
+    monkeypatch.setattr(limits, "MAX_DATA_POINTS", 4)
+    rows = C().get(f"/jobs/{jid}/data").json()["test"]
+    assert len(rows) == 4 and rows[0] == {
+        "smiles": "CCO",
+        "y": 5.0,
+        "pred": 5.1,
+        "lo": None,
+        "hi": None,
+        "similarity": None,
+        "in_domain": None,
+    }
+
+
+def test_data_route_is_404_for_another_user_and_for_a_missing_job():
+    jid, _ = _finished(A)
+    for r in (C(B).get(f"/jobs/{jid}/data"), C(A).get(f"/jobs/{uuid4().hex}/data")):
+        assert r.status_code == 404 and _detail(r)["code"] == "not_found"
+
+
+def test_data_route_is_404_when_a_result_file_is_missing_or_malformed():
+    jid, d = _finished()
+    (d / "run" / "metrics.json").write_text("{not json")
+    assert C().get(f"/jobs/{jid}/data").status_code == 404
+    (d / "run" / "metrics.json").unlink()
+    assert C().get(f"/jobs/{jid}/data").status_code == 404
+
+
+def test_data_route_before_the_job_is_done_is_409():
+    c = C()
+    jid = c.post("/jobs", csv_body()).json()["id"]
+    r = c.get(f"/jobs/{jid}/data")
+    assert r.status_code == 409 and _detail(r)["code"] == "not_ready"
 
 
 def test_downloads_before_the_job_is_done_are_409():
@@ -443,6 +520,7 @@ def test_every_route_requires_current_user_and_fails_closed_without_a_session():
         ("delete", f"/qsar/jobs/{jid}"),
         ("get", f"/qsar/jobs/{jid}/report.md"),
         ("get", f"/qsar/jobs/{jid}/figure/fig_parity.png"),
+        ("get", f"/qsar/jobs/{jid}/data"),
         ("post", f"/qsar/jobs/{jid}/predict"),
     ):
         r = getattr(c, verb)(path)

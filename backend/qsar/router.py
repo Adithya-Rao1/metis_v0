@@ -8,7 +8,10 @@ user, and any unknown id, gets the same 404. Messages are fixed text: they never
 
 from __future__ import annotations
 
+import csv
+import json
 import logging
+import math
 import shutil
 from pathlib import Path
 from typing import Literal
@@ -46,6 +49,28 @@ class JobReq(_Base):
     activity_type: Literal["IC50", "Ki", "Kd", "EC50"] = "IC50"
     preset: Literal["fast", "standard"] = "fast"
     split: Literal["scaffold", "cluster"] = "scaffold"
+
+
+class TestPoint(BaseModel):
+    smiles: str
+    y: float
+    pred: float
+    lo: float | None = None
+    hi: float | None = None
+    similarity: float | None = None
+    in_domain: bool | None = None
+
+
+class ModelScore(BaseModel):
+    name: str
+    cv_rmse: float | None = None
+    test_rmse: float | None = None
+    selected: bool
+
+
+class JobData(BaseModel):
+    test: list[TestPoint]
+    models: list[ModelScore]
 
 
 class PredictReq(_Base):
@@ -215,6 +240,73 @@ def get_figure(jid: str, name: Literal["fig_parity", "fig_models"], user=Depends
         return Response(
             f.read_bytes(),
             media_type="image/png",
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+        )
+    except QsarError as e:
+        raise _err(e) from None
+
+
+def _num(v) -> float | None:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _read_run_file(f: Path) -> str:
+    if not f.is_file() or f.is_symlink() or f.stat().st_size > limits.MAX_RUN_FILE_BYTES:
+        raise QsarError("not_found", "Data not found.", 404)
+    return f.read_text()
+
+
+def _test_points(run: Path) -> list[TestPoint]:
+    out = []
+    for row in csv.DictReader(_read_run_file(run / "test_predictions.csv").splitlines()):
+        y, pred = _num(row.get("y")), _num(row.get("pred"))
+        if y is None or pred is None:
+            continue
+        flag = (row.get("in_domain") or "").strip().lower()
+        out.append(
+            TestPoint(
+                smiles=(row.get("smiles") or "")[: limits.MAX_SMILES_LEN],
+                y=y,
+                pred=pred,
+                lo=_num(row.get("lo")),
+                hi=_num(row.get("hi")),
+                similarity=_num(row.get("similarity")),
+                in_domain=flag == "true" if flag in ("true", "false") else None,
+            )
+        )
+        if len(out) >= limits.MAX_DATA_POINTS:
+            break
+    return out
+
+
+def _model_scores(run: Path) -> list[ModelScore]:
+    try:
+        m = json.loads(_read_run_file(run / "metrics.json"))
+        return [
+            ModelScore(
+                name=str(r["model"])[:40],
+                cv_rmse=_num(r.get("cv_rmse")),
+                test_rmse=_num(r.get("test_rmse")),
+                selected=r["model"] == m.get("best_model"),
+            )
+            for r in m["models"][: limits.MAX_DATA_MODELS]
+        ]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise QsarError("not_found", "Data not found.", 404) from None
+
+
+@router.get("/jobs/{jid}/data")
+def get_data(jid: str, user=Depends(current_user)):
+    try:
+        d, _ = _done(user, jid)
+        data = JobData(test=_test_points(d / "run"), models=_model_scores(d / "run"))
+        return Response(
+            data.model_dump_json(),
+            media_type="application/json",
             headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
         )
     except QsarError as e:

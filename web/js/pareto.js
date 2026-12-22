@@ -1,5 +1,5 @@
 // Pareto explorer for one project: choose objectives, POST /projects/{id}/pareto, explore fronts in a scatter and a table.
-import { el, qsId, renderChrome, say, showError, showLoading, stateBox } from "./chrome.js";
+import { el, qsId, svg as sv, renderChrome, say, showError, showLoading, stateBox } from "./chrome.js";
 import { describeEndpoint } from "./endpoints.js";
 import { authed, depictionUrl, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import {
@@ -13,19 +13,6 @@ const pid = qsId("p");
 renderChrome({ current: "app.html", crumb: "Projects / Pareto analysis", user });
 const page = $("page-state");
 const W = 640, H = 420, M = { l: 52, r: 16, t: 14, b: 40 };
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function sv(tag, attrs = {}, ...kids) {
-  const e = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v == null) continue;
-    if (k === "text") e.textContent = v;
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v === true ? "" : String(v));
-  }
-  for (const kid of kids.flat()) if (kid) e.append(kid);
-  return e;
-}
 
 if (!pid) {
   page.replaceChildren(stateBox("empty", "No project selected."));
