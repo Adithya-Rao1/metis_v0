@@ -51,6 +51,7 @@ class MdPrepMock:
             return js(
                 {
                     "state": "done",
+                    "id": JOB,
                     "result": {
                         "ok": not self.blockers,
                         "blockers": self.blockers,

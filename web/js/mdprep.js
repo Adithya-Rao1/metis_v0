@@ -4,6 +4,7 @@ import { confirmDialog, el, getConfig, qs, renderChrome, say } from "./chrome.js
 import { api, authed, bytesToB64, del, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import { SharedViewer } from "./viewer.js";
 import { initAdvanced } from "./mdadv.js";
+import { initAudit } from "./mdaudit.js";
 import { wirePdbLookup } from "./pdblookup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +31,8 @@ const JOB_KEY = "metis.mdprep.job";
 const remember = (id) => { try { localStorage.setItem(JOB_KEY, id); } catch { /* storage unavailable */ } };
 const forget = () => { try { localStorage.removeItem(JOB_KEY); } catch { /* storage unavailable */ } };
 const recall = () => { try { return localStorage.getItem(JOB_KEY); } catch { return null; } };
-const state = { prep: null, timer: null, frames: 0, playing: null };
+const audit = initAudit($("audit"));
+const state = { inspected: null, prep: null, timer: null, frames: 0, playing: null };
 
 const src = () => document.querySelector('input[name="src"]:checked').value;
 document.querySelectorAll('input[name="src"]').forEach((r) => r.addEventListener("change", () => {
@@ -62,6 +64,9 @@ $("inspect").addEventListener("click", async () => {
     const job = await authed(async () => post("/mdprep/inspect", await withStructure({})));
     if (job.state !== "done") { say($("inspect-msg"), job.error || "The structure could not be read.", "error"); return; }
     const r = job.result;
+    state.inspected = job.id;
+    audit.reset();
+    $("audit-run").disabled = false;
     $("inspection").replaceChildren(el("h2", { text: "Structure" }), boxes(r.sections, "inspection-boxes"));
     $("ligand").replaceChildren(el("option", { value: "", text: "None" }), ...r.ligands.map((l) => el("option", { value: l, text: l })));
     if (r.ligands.length === 1) $("ligand").value = r.ligands[0];
@@ -71,6 +76,8 @@ $("inspect").addEventListener("click", async () => {
     say($("inspect-msg"), r.ok ? "" : `Blocked: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
   } catch (e) { say($("inspect-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
 });
+
+$("audit-run").addEventListener("click", () => audit.run(state.inspected, Number($("ph").value)));
 
 // The 3D editor draws the structure that was just inspected: a .pdb upload is read locally, anything else comes from the server.
 async function showStructure(job) {
@@ -103,6 +110,7 @@ $("md-form").addEventListener("submit", async (ev) => {
       ligand: $("ligand").value || null, ligand_smiles: $("smiles").value.trim() || null, chains: chains.length ? chains : null,
       ph: Number($("ph").value), buffer: Number($("buffer").value), salt: Number($("salt").value),
       temperature: Number($("temp").value), prod_ns: Number($("prodns").value),
+      ...(audit.jobId() ? { audit_job: audit.jobId() } : {}),
       ...(adv && adv.getSpec() ? { advanced: adv.getSpec() } : {}),
     });
     const { id } = await authed(() => post("/mdprep/jobs", body));
