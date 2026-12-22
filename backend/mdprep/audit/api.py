@@ -16,6 +16,7 @@ from backend.mdprep.errors import MdprepError
 
 AUDIT_FILE = "audit.json"
 INPUT_NAMES = ("input.cif", "input.pdb")
+TOPOLOGY_NAMES = ("run/lig/LIG.mol2", "lig/LIG.mol2")  # a prepare job builds inside run/
 
 
 class _Base(BaseModel):
@@ -38,9 +39,10 @@ class StoredAudit(BaseModel):
     report: AuditReport
 
 
-def input_hash(data: bytes, ph: float) -> str:
+def input_hash(data: bytes, ph: float, topology: bytes = b"") -> str:
     h = hashlib.sha256(f"{ph!r}\0".encode())
     h.update(data)
+    h.update(b"\0" + topology)
     return h.hexdigest()
 
 
@@ -51,11 +53,20 @@ def structure_path(d: Path) -> Path:
     raise MdprepError("no_input", "The job has no staged structure.", 409)
 
 
-def structure_bytes(d: Path) -> bytes | None:
-    try:
-        return structure_path(d).read_bytes()
-    except MdprepError:
-        return None
+def topology_path(d: Path) -> Path | None:
+    return next((d / name for name in TOPOLOGY_NAMES if (d / name).is_file()), None)
+
+
+def topology_bytes(d: Path) -> bytes:
+    mol2 = topology_path(d)
+    if mol2 is None:
+        return b""
+    frcmod = mol2.with_suffix(".frcmod")
+    return mol2.read_bytes() + (frcmod.read_bytes() if frcmod.is_file() else b"")
+
+
+def current_hash(d: Path, ph: float) -> str:
+    return input_hash(structure_path(d).read_bytes(), ph, topology_bytes(d))
 
 
 def load(d: Path) -> StoredAudit | None:
@@ -75,13 +86,13 @@ def decisions_of(report: AuditReport) -> dict[str, str]:
 
 
 def _audit(d: Path, key: str, ph: float, decisions: dict[str, str]) -> AuditReport:
-    report = engine.run_audit(engine.AuditInput(structure_path(d), None, ph), decisions)
+    report = engine.run_audit(engine.AuditInput(structure_path(d), topology_path(d), ph), decisions)
     return _save(d, StoredAudit(input_hash=key, ph=ph, report=report))
 
 
 def run(d: Path, ph: float) -> AuditResponse:
     """Audit the job's staged structure; decisions already taken on the same input and pH carry over."""
-    key = input_hash(structure_path(d).read_bytes(), ph)
+    key = current_hash(d, ph)
     prior = load(d)
     carried = decisions_of(prior.report) if prior and prior.input_hash == key else {}
     _audit(d, key, ph, carried)
@@ -94,8 +105,10 @@ class AuditResponse(BaseModel):
 
 
 def _stale(stored: StoredAudit, d: Path, ph: float) -> bool:
-    data = structure_bytes(d)
-    return data is None or stored.input_hash != input_hash(data, ph)
+    try:
+        return stored.input_hash != current_hash(d, ph)
+    except MdprepError:
+        return True
 
 
 def _require(d: Path) -> StoredAudit:

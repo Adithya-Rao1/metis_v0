@@ -20,6 +20,7 @@ class Fault(BaseModel):
     chain: str | None = None
     residues: list[int] = Field(default_factory=list)  # author residue numbers
     atoms: list[str] = Field(default_factory=list)  # atom names, for ligand faults
+    names: list[str] = Field(default_factory=list)  # residue or hetero names
     metrics: dict[str, Metric] = Field(default_factory=dict)  # keys come from the catalog entry
     options: list[str] = Field(
         default_factory=list

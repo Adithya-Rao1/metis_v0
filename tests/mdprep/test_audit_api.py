@@ -134,6 +134,47 @@ def test_a_changed_input_or_ph_marks_the_audit_stale_without_blocking():
     assert audit_api.fresh_report(d, 7.0) == (None, True)
 
 
+def _build(d, folder="lig", mol2=b"mol2", frcmod=b"frcmod"):
+    (d / folder).mkdir(parents=True, exist_ok=True)
+    (d / folder / "LIG.mol2").write_bytes(mol2)
+    (d / folder / "LIG.frcmod").write_bytes(frcmod)
+
+
+@pytest.mark.parametrize("folder", ["lig", "run/lig"])
+def test_the_built_topology_reaches_the_engine(monkeypatch, folder):
+    seen = []
+    monkeypatch.setattr(engine, "run_audit", lambda inp, decisions=None: seen.append(inp) or _report())
+    jid, d = _job()
+    c = _client()
+    c.post(f"/mdprep/jobs/{jid}/audit", json={})
+    _build(d, folder)
+    c.post(f"/mdprep/jobs/{jid}/audit", json={})
+    assert [i.ligand_topology for i in seen] == [None, d / folder / "LIG.mol2"]
+
+
+def test_a_new_build_marks_an_earlier_audit_stale_and_a_rerun_clears_it():
+    jid, d = _job()
+    c = _client()
+    c.post(f"/mdprep/jobs/{jid}/audit", json={})
+    _build(d)
+    assert c.get(f"/mdprep/jobs/{jid}/audit").json()["stale"] is True
+    c.post(f"/mdprep/jobs/{jid}/audit", json={})
+    assert c.get(f"/mdprep/jobs/{jid}/audit").json()["stale"] is False
+    _build(d, frcmod=b"new parameters")
+    assert c.get(f"/mdprep/jobs/{jid}/audit").json()["stale"] is True
+
+
+def test_decisions_carry_over_only_while_the_build_is_unchanged():
+    jid, d = _job()
+    c = _client()
+    _build(d)
+    c.post(f"/mdprep/jobs/{jid}/audit", json={})
+    c.post(f"/mdprep/jobs/{jid}/audit/decisions", json={"decisions": {"chain_gap:A:5": "cap"}})
+    assert c.post(f"/mdprep/jobs/{jid}/audit", json={}).json()["report"]["faults"][0]["decision"] == "cap"
+    _build(d, mol2=b"rebuilt")
+    assert c.post(f"/mdprep/jobs/{jid}/audit", json={}).json()["report"]["faults"][0]["decision"] is None
+
+
 def test_no_audit_means_nothing_stored_and_not_stale():
     _, d = _job()
     assert audit_api.fresh_report(d, 7.0) == (None, False)

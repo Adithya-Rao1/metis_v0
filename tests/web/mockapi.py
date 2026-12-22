@@ -493,18 +493,18 @@ def install_qsar(page, qsar: QsarMockApi):
 # MD structure audit: stand-in for POST/GET /mdprep/jobs/{id}/audit and POST .../audit/decisions (backend/mdprep/audit/schema.py).
 # LAYOUT DATA FOR TESTS: never shipped.
 # ======================================================================================================================
-def _fault(code, severity, scope, chain, residues, metrics, options, atoms=()):
+def _fault(code, severity, scope, chain, residues, metrics, options, atoms=(), names=()):
     fid = f"{code}:{chain}:{residues[0] if residues else atoms[0]}"
-    return {"id": fid, "code": code, "severity": severity, "scope": scope, "chain": chain, "residues": list(residues), "atoms": list(atoms),
+    return {"id": fid, "code": code, "severity": severity, "scope": scope, "chain": chain, "residues": list(residues), "atoms": list(atoms), "names": list(names),
             "metrics": metrics, "options": [*options, "acknowledge"], "decision": None}
 
 
 def audit_faults():
     return [
         _fault("chain_gap", "blocker", "protein", "A", range(120, 128), {"gap_length": 8, "dist_to_ligand_a": 6.4}, ["cap", "model_loop"]),
-        _fault("metal_site", "blocker", "system", "A", [201], {"n_metals": 1, "min_coord_distance_a": 2.31}, ["remove", "keep_bonded"]),
+        _fault("metal_site", "blocker", "system", "A", [201], {"n_metals": 1, "min_coord_distance_a": 2.31}, ["remove", "keep_bonded"], names=["ZN"]),
         _fault("ligand_missing_params", "blocker", "ligand", None, [], {"n_missing_terms": 4, "term_kind": "angle"}, ["reparametrize"], atoms=["C1", "N3"]),
-        _fault("missing_atoms", "warning", "protein", "A", [45, 46, 47, 50], {"atoms_missing": 5}, ["rebuild", "remove_residue"]),
+        _fault("missing_atoms", "warning", "protein", "A", [45, 46, 47, 50], {"atoms_missing": 5}, ["rebuild", "remove_residue"], names=["LYS"]),
         _fault("altloc", "warning", "protein", "A", [210, 211], {"n_locations": 2, "max_occupancy": 0.6}, ["keep_highest", "choose_location"]),
         _fault("steric_clash", "warning", "protein", "A", [150, 151], {"min_distance_a": 1.9, "n_pairs": 3}, ["keep", "minimize_first"]),
         _fault("terminus_truncated", "warning", "protein", "B", [1, 2], {"missing_residues": 2, "dist_to_ligand_a": 4.8}, ["cap", "keep_native"]),

@@ -69,12 +69,14 @@ def test_missing_atoms_counts_removed_atom(clean_structure, audit_injected, clea
     (fault,) = injected(clean_structure, audit_injected, clean_report, "missing_atoms")
     assert fault.metrics == {"atoms_missing": 1}
     assert fault.atoms == ["NZ"]
+    assert fault.names == ["LYS"]
 
 
 def test_altloc_metrics(clean_structure, audit_injected, clean_report):
     (fault,) = injected(clean_structure, audit_injected, clean_report, "altloc")
     assert fault.metrics == {"n_locations": 2, "max_occupancy": 0.6}
     assert fault.residues == [740]
+    assert fault.names == ["TYR"]
 
 
 def test_partial_occupancy_metric(clean_structure, audit_injected, clean_report):
@@ -92,17 +94,20 @@ def test_unknown_residue_name_surfaces_as_nonstandard(clean_structure, audit_inj
     (fault,) = injected(clean_structure, audit_injected, clean_report, "nonstandard_residue")
     assert fault.metrics == {"count": 1}
     assert fault.residues == [745]
+    assert fault.names == ["ZZZ"]
 
 
 def test_unknown_hetero_group(clean_structure, audit_injected, clean_report):
     (fault,) = injected(clean_structure, audit_injected, clean_report, "unmodeled_hetero")
     assert fault.metrics == {"count": 1}
     assert fault.residues == [2001]
+    assert fault.names == ["QQQ"]
 
 
 def test_zinc_site_reports_coordination_distance(clean_structure, audit_injected, clean_report):
     (fault,) = injected(clean_structure, audit_injected, clean_report, "metal_site")
     assert fault.metrics["n_metals"] == 1
+    assert fault.names == ["ZN"]
     assert 2.0 <= fault.metrics["min_coord_distance_a"] <= 2.2
 
 
@@ -116,6 +121,7 @@ def test_clash_reports_minimum_distance(clean_structure, audit_injected, clean_r
 def test_close_cysteines_report_distance(clean_structure, audit_injected, clean_report):
     (fault,) = injected(clean_structure, audit_injected, clean_report, "disulfide_geometry")
     assert fault.metrics == {"ss_distance_a": 2.05}
+    assert fault.names == ["CYS"]
     assert len(fault.residues) == 2
 
 
@@ -141,6 +147,7 @@ def test_histidines_are_ambiguous_at_neutral_ph(clean_report):
     faults = [f for f in clean_report.faults if f.code == "ambiguous_protonation"]
     assert faults
     assert all(f.metrics == {"pka": 6.5, "ph": 7.0, "delta_to_default": -0.5} for f in faults)
+    assert all(f.names == ["HIS"] for f in faults)
 
 
 def test_named_histidine_state_is_not_ambiguous(clean_structure, audit_injected, clean_report):

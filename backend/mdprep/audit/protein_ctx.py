@@ -126,7 +126,12 @@ def parent_name(name: str) -> str:
 
 
 def make_fault(
-    code: str, chain: str, residues_: list[int], metrics: dict[str, Metric], atoms: Iterable[str] = ()
+    code: str,
+    chain: str,
+    residues_: list[int],
+    metrics: dict[str, Metric],
+    atoms: Iterable[str] = (),
+    names: Iterable[str] = (),
 ) -> Fault:
     entry = CATALOG[code]
     if not set(metrics) <= set(entry.metrics):
@@ -139,6 +144,7 @@ def make_fault(
         chain=chain,
         residues=residues_,
         atoms=list(atoms),
+        names=sorted(set(names)),
         metrics=metrics,
         options=list(entry.options),
     )

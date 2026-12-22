@@ -35,6 +35,10 @@ def _sulfurs(ctx: Ctx) -> dict[Key, gemmi.Position]:
     }
 
 
+def _cysteine_names(ctx: Ctx) -> dict[Key, str]:
+    return {(chain, number(res)): res.name for chain, res in residues(ctx.st) if res.name in ("CYS", "CYX")}
+
+
 def _declared(ctx: Ctx) -> set[frozenset[Key]]:
     return {
         frozenset(
@@ -56,15 +60,18 @@ def _ss_distances(ctx: Ctx) -> tuple[dict[frozenset[Key], float], set[frozenset[
 
 
 def disulfide_geometry(inp: AuditInput) -> list[Fault]:
-    distances, declared = _ss_distances(context(inp))
+    ctx = context(inp)
+    distances, declared = _ss_distances(ctx)
+    cysteines = _cysteine_names(ctx)
     out = []
     for pair, dist in sorted(distances.items(), key=lambda kv: sorted(kv[0])):
         if pair in declared and SS_MIN_A <= dist <= SS_MAX_A:
             continue
-        (chain, first), (_, second) = sorted(pair)
-        out.append(
-            make_fault("disulfide_geometry", chain, [first, second], {"ss_distance_a": round(dist, 2)})
-        )
+        keys = sorted(pair)
+        (chain, first), (_, second) = keys
+        metrics: dict[str, Metric] = {"ss_distance_a": round(dist, 2)}
+        names = [cysteines[k] for k in keys]
+        out.append(make_fault("disulfide_geometry", chain, [first, second], metrics, names=names))
     return out
 
 
@@ -82,5 +89,5 @@ def ambiguous_protonation(inp: AuditInput) -> list[Fault]:
         if pka is None or (chain, number(res)) in bonded or abs(pka - ctx.ph) > PKA_WINDOW:
             continue
         metrics: dict[str, Metric] = {"pka": pka, "ph": ctx.ph, "delta_to_default": round(pka - ctx.ph, 2)}
-        out.append(make_fault("ambiguous_protonation", chain, [number(res)], metrics))
+        out.append(make_fault("ambiguous_protonation", chain, [number(res)], metrics, names=[res.name]))
     return out

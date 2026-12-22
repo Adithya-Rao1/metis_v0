@@ -36,7 +36,8 @@ def _grouped(ctx: Ctx, keep) -> dict[tuple[str, str], list[int]]:
 
 def _group_faults(code: str, groups: dict[tuple[str, str], list[int]]) -> list[Fault]:
     return [
-        make_fault(code, chain, nums, {"count": len(nums)}) for (chain, _), nums in sorted(groups.items())
+        make_fault(code, chain, nums, {"count": len(nums)}, names=[name])
+        for (chain, name), nums in sorted(groups.items())
     ]
 
 
@@ -76,9 +77,11 @@ def _coordination_distance(ctx: Ctx, atom: gemmi.Atom) -> float | None:
 def metal_site(inp: AuditInput) -> list[Fault]:
     ctx = context(inp)
     sites: dict[str, list[tuple[int, float | None]]] = {}
+    names: dict[str, set[str]] = {}
     for chain, res in residues(ctx.st):
         if is_chain_member(res) or is_water(res) or not has_metal(res):
             continue
+        names.setdefault(chain, set()).add(res.name)
         for a in res:
             if a.element.is_metal:
                 sites.setdefault(chain, []).append((number(res), _coordination_distance(ctx, a)))
@@ -88,5 +91,7 @@ def metal_site(inp: AuditInput) -> list[Fault]:
         metrics: dict[str, Metric] = {"n_metals": len(found)}
         if dists:
             metrics["min_coord_distance_a"] = round(min(dists), 2)
-        out.append(make_fault("metal_site", chain, sorted({n for n, _ in found}), metrics))
+        out.append(
+            make_fault("metal_site", chain, sorted({n for n, _ in found}), metrics, names=names[chain])
+        )
     return out

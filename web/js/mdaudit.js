@@ -19,10 +19,10 @@ function header(r, stale, onAckAll, canAck) {
     stale ? el("span", { class: "tag au-stale", "data-kind": "note", text: "Stale" }) : null,
     el("dl", { class: "au-tiles" }, tile("Blockers", r.counts.blocker), tile("Warnings", r.counts.warning), tile("Info", r.counts.info),
       tile("Unreviewed", r.counts.undecided), tile("Checks", `${r.checks_run}/${r.checks_total}`, r.checks_run < r.checks_total ? "error" : null)),
-    el("button", { class: "btn small", type: "button", id: "au-ack-all", text: "Acknowledge all warnings", disabled: !canAck, onclick: onAckAll }));
+    el("button", { class: "btn small au-ack-all", type: "button", text: "Acknowledge all warnings", disabled: !canAck, onclick: onAckAll }));
 }
 
-export function initAudit(host) {
+export function initAudit(host, { locate = true } = {}) {
   const S = { id: null, report: null, stale: false, selected: null, sent: {}, pending: {}, timer: null, strips: null, stripKey: "", viewer: null, loaded: null };
   const msg = el("div", { class: "au-msg", role: "status", "aria-live": "polite" });
   const canvas = el("div", { class: "au-3d", role: "img", "aria-label": "3D view of the audited residues" });
@@ -51,7 +51,7 @@ export function initAudit(host) {
     if (scroll) host.querySelector(`.au-card[data-selected="true"]`)?.scrollIntoView({ block: "nearest" });
   }
 
-  async function locate(fault) {
+  async function showLocation(fault) {
     view.hidden = false;
     S.viewer ??= new SharedViewer(canvas);
     try {
@@ -89,7 +89,7 @@ export function initAudit(host) {
     const r = S.report;
     buildStrips();
     const open = r.faults.filter((f) => f.severity === "warning" && !decisionOf(f));
-    const handlers = { onDecide: decide, onSelect: (id) => id !== S.selected && select(id), onLocate: locate };
+    const handlers = { onDecide: decide, onSelect: (id) => id !== S.selected && select(id), onLocate: locate ? showLocation : null };
     const picked = host.contains(document.activeElement) ? document.activeElement.closest("[data-fault]")?.dataset.fault : null;
     host.replaceChildren(header(r, S.stale, () => open.forEach((f) => decide(f.id, "acknowledge")), open.length > 0),
       el("div", { class: "au-strips" }, S.strips.map((s) => s.node)), stateKey(r.strips), view, ...faultGroups(r.faults, decisionOf, handlers), msg);

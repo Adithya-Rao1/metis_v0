@@ -36,7 +36,7 @@ def _per_residue(ctx: Ctx, code: str, probe: Probe) -> list[Fault]:
     for chain, res in residues(ctx.st):
         found = None if is_water(res) else probe(res)
         if found:
-            out.append(make_fault(code, chain, [number(res)], found[0], found[1]))
+            out.append(make_fault(code, chain, [number(res)], found[0], found[1], [res.name]))
     return out
 
 

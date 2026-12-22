@@ -1,4 +1,4 @@
-// Fault cards for the structure audit: code label, metric rows, residue chips and one decision control per fault.
+// Fault cards for the structure audit: code label, metric rows, residue and name chips and one decision control per fault.
 import { el } from "./chrome.js";
 
 export const SEVERITIES = [["blocker", "Blockers"], ["warning", "Warnings"], ["info", "Info"]];
@@ -42,14 +42,16 @@ function decisionControl(fault, chosen, label, onDecide) {
 
 function chips(fault) {
   const items = fault.residues.length ? runs(fault.residues).map((r) => `${fault.chain || ""} ${r}`.trim()) : fault.atoms;
-  return el("ul", { class: "au-chips", "aria-label": "Location" }, items.map((t) => el("li", { class: "chip mono", text: t })));
+  return el("ul", { class: "au-chips", "aria-label": "Location" },
+    items.map((t) => el("li", { class: "chip mono", text: t })),
+    (fault.names || []).map((t) => el("li", { class: "chip mono", "data-kind": "name", text: t })));
 }
 
-// `h`: { onDecide(id, option), onSelect(id), onLocate(fault) }
+// `h`: { onDecide(id, option), onSelect(id), onLocate(fault) or null }
 export function faultCard(fault, chosen, h) {
   const label = faultLabel(fault.code);
   const needs = fault.severity !== "info";
-  const locatable = fault.chain && fault.residues.length;
+  const locatable = h.onLocate && fault.chain && fault.residues.length;
   return el("article", {
     class: "au-card", "aria-label": label, "data-fault": fault.id, "data-severity": fault.severity, "data-decided": String(!!chosen),
     onclick: () => h.onSelect(fault.id), onfocusin: () => h.onSelect(fault.id),

@@ -83,12 +83,13 @@ def test_prepare_is_enabled_before_during_and_after_the_audit(make_page):
     pg.wait_for_selector("#audit .au-card")
     assert _tile(pg, "Unreviewed").inner_text() == "7" and _tile(pg, "Blockers").inner_text() == "3"
     assert pg.is_enabled("#prep")
-    pg.click("#au-ack-all")
+    pg.click("#audit .au-ack-all")
     pg.wait_for_function("document.querySelector('.au-tile:nth-child(4) dd').textContent === '3'")
     assert pg.is_enabled("#prep")
     pg.click("#prep")
     pg.wait_for_selector("#changelog")
-    assert pg.is_enabled("#prep") and pg.locator("#prep-why").count() == 0
+    pg.wait_for_selector("#prep:not([disabled])")
+    assert pg.locator("#prep-why").count() == 0
 
 
 def test_strips_have_one_cell_per_residue_slot_with_their_states(make_page):
@@ -150,7 +151,9 @@ def test_cards_are_grouped_by_severity_with_labels_metrics_and_chips(make_page):
     gap = _card(pg, GAP)
     assert gap.locator(".au-m").all_inner_texts() == ["Gap length\n8", "Ligand distance\n6.4 Å"]
     assert gap.locator(".au-chips li").all_inner_texts() == ["A 120-127"]
-    assert _card(pg, "missing_atoms:A:45").locator(".au-chips li").all_inner_texts() == ["A 45-47", "A 50"]
+    assert _card(pg, "missing_atoms:A:45").locator(".au-chips li").all_inner_texts() == ["A 45-47", "A 50", "LYS"]
+    assert _card(pg, "metal_site:A:201").locator('.au-chips li[data-kind="name"]').all_inner_texts() == ["ZN"]
+    assert gap.locator('.au-chips li[data-kind="name"]').count() == 0
     assert _card(pg, "ligand_missing_params:None:C1").locator(".au-chips li").all_inner_texts() == ["C1", "N3"]
     assert _card(pg, "metal_site:A:201").locator(".au-m").first.inner_text() == "Metals\n1"
     assert gap.locator(".au-opt").all_inner_texts() == ["Cap", "Model loop", "Acknowledge"]
@@ -185,11 +188,11 @@ def test_quick_changes_are_sent_together_and_the_last_choice_wins(make_page):
 
 def test_acknowledge_all_warnings_leaves_blockers_alone(make_page):
     pg = _audited(make_page)
-    pg.click("#au-ack-all")
+    pg.click("#audit .au-ack-all")
     pg.wait_for_function("document.querySelector('.au-decided').textContent === 'Decided 4/7'")
     sent = _posts(pg)[-1][2]["decisions"]
     assert len(sent) == 4 and set(sent.values()) == {"acknowledge"} and GAP not in sent
-    assert pg.is_disabled("#au-ack-all") and _card(pg, GAP).get_attribute("data-decided") == "false"
+    assert pg.is_disabled("#audit .au-ack-all") and _card(pg, GAP).get_attribute("data-decided") == "false"
 
 
 def test_a_failed_save_reverts_the_card_and_shows_the_error(make_page):
