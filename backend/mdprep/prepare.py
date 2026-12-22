@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import adv_prep, build, fetch, gromacs, ligand, membrane, protein
 from .advanced import AdvancedSpec
+from .audit.schema import AuditReport
 from .changelog import ChangeLog
 from .inspect import inspect, load
 
@@ -29,11 +30,24 @@ class Options:
     strip_glycans: bool = False
     cache_dir: Path | None = None  # bilayer cache (membrane mode)
     advanced: AdvancedSpec | None = None  # None: the standard flow, unchanged
+    audit: AuditReport | None = None  # the stored audit of this input, when one was run
+    audit_stale: bool = False  # an audit exists but was computed for another input or pH
     extra: dict = field(default_factory=dict)
 
 
 class Refused(Exception):
     """The entry contains something the tool will not guess at; the message says what and why."""
+
+
+def _record_audit(log: ChangeLog, o: Options) -> None:
+    if o.audit is None:
+        log.audit("stale" if o.audit_stale else "not_run", {})
+        return
+    for f in o.audit.faults:
+        if f.decision:
+            log.decision(f.code, f.decision, f.metrics, f.id)
+    counts = o.audit.counts
+    log.audit("overridden" if counts.undecided else "reviewed", counts.model_dump())
 
 
 def prepare(o: Options) -> ChangeLog:
@@ -62,19 +76,21 @@ def prepare(o: Options) -> ChangeLog:
             ("Ligand copies simulated", len(sites)),
         ],
     )
+    _record_audit(log, o)
     spec = o.advanced
     protein.extract_protein(st, o.chains, work / "protein_raw.pdb", log)
-    truncated, bonds = None, []
+    truncated, bonds = protein.resolve_termini(rep, o.audit, o.chains, log), []
     if spec is not None:
         if spec.mutations:
             adv_prep.apply_mutations(work / "protein_raw.pdb", work / "protein_raw.pdb", spec.mutations, log)
         protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
         adv_prep.apply_protonation(work / "protein_h.pdb", work / "protein_h.pdb", spec.protonation, log)
         pairs, far = adv_prep.plan_disulfides(work / "protein_h.pdb", work / "protein_h.pdb", spec.disulfides, log)
-        truncated = adv_prep.termini_overrides(spec, rep.truncated, log) if spec.termini else None
+        if spec.termini:
+            truncated = adv_prep.termini_overrides(spec, truncated, log)
     else:
         protein.protonate(work / "protein_raw.pdb", work / "protein_h.pdb", o.ph, log)
-    protein.cap_and_split(work / "protein_h.pdb", rep, work / "protein_capped.pdb", log, truncated)
+    protein.cap_and_split(work / "protein_h.pdb", work / "protein_capped.pdb", log, truncated, o.audit)
     if spec is not None and far:
         import json
 

@@ -84,8 +84,10 @@ def _prepare(d: Path, p: dict) -> dict:
     )
     from backend.mdprep import adv_prep
     from backend.mdprep.advanced import spec_from_json
+    from backend.mdprep.audit import api as audit_api
 
     opts.advanced = spec_from_json(p.get("advanced"))
+    opts.audit, opts.audit_stale = audit_api.fresh_report(d, opts.ph)
     try:
         log = prepare(opts)
     except (Refused, adv_prep.AdvError) as e:

@@ -309,12 +309,10 @@ def inspect(st: gemmi.Structure, pdb_id: str = "", strip_glycans: bool = False) 
         )
     if not rep.protein_chains:
         rep.blockers.append(("Protein", "no chain found"))
-    if any(g for g in rep.gaps.values()):
-        rep.notes.append(
-            ("Chain breaks", "capped with ACE/NME; both pieces stay uncharged; missing residues not modeled")
-        )
-    if any(t[0] or t[1] for t in rep.truncated.values()):
-        rep.notes.append(("Truncated termini", "capped with ACE/NME, not charged"))
+    if n_gaps := sum(len(g) for g in rep.gaps.values()):
+        rep.notes.append(("Chain breaks", str(n_gaps)))
+    if n_trunc := sum(t[0] + t[1] for t in rep.truncated.values()):
+        rep.notes.append(("Truncated termini", str(n_trunc)))
     if rep.disulfides:
         rep.notes.append(("Disulfide-bonded cysteines", "treated as cystine (CYX)"))
     if len(rep.ligands) > 1:

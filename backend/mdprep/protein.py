@@ -11,6 +11,8 @@ from pathlib import Path
 import gemmi
 import numpy as np
 
+from .audit.api import decision_at
+from .audit.schema import AuditReport
 from .changelog import ChangeLog
 from .inspect import SELENO, Report
 
@@ -119,11 +121,44 @@ def _fmt(serial, name, res, chain, resid, xyz, el):
     return f"ATOM  {serial:5d} {nm:<4} {res:>3} {chain}{resid:4d}    {xyz[0]:8.3f}{xyz[1]:8.3f}{xyz[2]:8.3f}  1.00  0.00          {el:>2}"
 
 
+def _cap_end(
+    audit: AuditReport | None, log: ChangeLog, chain: str, end: str, truncated: bool, lo: float, hi: float
+) -> bool:
+    if not truncated:
+        return False
+    option = decision_at(audit, "terminus_truncated", chain, lo, hi)
+    if option in ("cap", "keep_native"):
+        return option == "cap"
+    log.decision("terminus_truncated", "default_cap", {"chain": chain, "end": end})
+    return True
+
+
+def resolve_termini(
+    report: Report, audit: AuditReport | None, chains: list[str] | None, log: ChangeLog
+) -> dict[str, tuple[bool, bool]]:
+    """Per chain (cap N, cap C): a recorded decision wins, otherwise a truncated end is capped and logged as a default."""
+    out = {}
+    for ch, (n_trunc, c_trunc) in report.truncated.items():
+        if chains and ch not in chains:
+            continue
+        first, last, _ = report.protein_chains[ch]
+        out[ch] = (
+            _cap_end(audit, log, ch, "N", n_trunc, -math.inf, first),
+            _cap_end(audit, log, ch, "C", c_trunc, last, math.inf),
+        )
+    return out
+
+
 def cap_and_split(
-    prot_h: Path, report: Report, out: Path, log: ChangeLog, truncated: dict[str, tuple[bool, bool]] | None = None
+    prot_h: Path,
+    out: Path,
+    log: ChangeLog,
+    truncated: dict[str, tuple[bool, bool]],
+    audit: AuditReport | None,
 ) -> None:
     """Split chains at breaks (N(i+1)-C(i) > 2.0 A) and cap: truncated ends and every internal break get ACE/NME.
-    Native termini keep their charged ends. Each fragment is its own TER-terminated unit."""
+    Native termini keep their charged ends. Each fragment is its own TER-terminated unit. A break without a "cap"
+    decision is capped and logged as a default."""
     chains: dict[str, list[str]] = {}
     for ln in prot_h.read_text().splitlines():
         if ln.startswith("ATOM"):
@@ -144,12 +179,14 @@ def cap_and_split(
         frags, cur = [], [resids[0]]
         for a, b in zip(resids, resids[1:]):
             if np.linalg.norm(atom(b, "N") - atom(a, "C")) > 2.0:
+                if decision_at(audit, "chain_gap", ch, a, b) != "cap":
+                    log.decision("chain_gap", "default_cap", {"chain": ch, "gap_length": b - a - 1})
                 frags.append(cur)
                 cur = [b]
             else:
                 cur.append(b)
         frags.append(cur)
-        trunc_n, trunc_c = (report.truncated if truncated is None else truncated).get(ch, (False, False))
+        trunc_n, trunc_c = truncated.get(ch, (False, False))
         for i, fr in enumerate(frags):
             cap_n = trunc_n if i == 0 else True
             cap_c = trunc_c if i == len(frags) - 1 else True

@@ -27,6 +27,8 @@ from backend.dockprep.fetch import fetch_enabled
 
 from . import advanced as adv
 from . import limits, protocol_edit, runner, simulation, store, tools
+from .audit import api as audit_api
+from .audit.api import AuditReq, AuditResponse, DecisionsReq
 from .auth import current_user
 from .errors import MdprepError
 from .fetch import check_pdb_id, download_entry
@@ -62,6 +64,7 @@ class PrepareReq(StructReq):
     temperature: float = Field(default=303.15, ge=250, le=400)
     prod_ns: float = Field(default=100.0, gt=0, le=2000)
     advanced: adv.AdvancedSpec | None = None  # needs METIS_ENABLE_MD_ADVANCED
+    audit_job: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")  # job whose audit decisions apply
 
 
 class ProtocolReq(_Base):
@@ -202,11 +205,14 @@ async def post_prepare(req: PrepareReq, user=Depends(current_user)):
                 adv.check_output_volume(p.prod.ns if p.prod.ns is not None else req.prod_ns, p.output.xtc_every_ps)
             except ValueError as e:
                 raise MdprepError("bad_request", str(e), 422) from None
+        audit_src = _get_job(user, req.audit_job) if req.audit_job else None
         params = req.model_dump(exclude={"file_b64", "filename"})
         params["pdb_id"] = (req.pdb_id or "").upper()
         jid, d = store.new_job(owner, "prepare", params)
         try:
             _write_staged(d, staged, comps)
+            if audit_src:
+                audit_api.attach(audit_src, d)
             runner.submit("prepare", d)
         except BaseException:
             _discard(d)
@@ -263,6 +269,31 @@ async def post_advinspect(req: AdvInspectReq, user=Depends(current_user)):
             _discard(d)
             raise
         return {"id": jid, "state": "queued"}
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/audit")
+def post_audit(jid: str, req: AuditReq, user=Depends(current_user)) -> AuditResponse:
+    """Audit the job's staged structure; optional, a build never waits for it."""
+    try:
+        return audit_api.run(_get_job(user, jid), req.ph)
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.get("/jobs/{jid}/audit")
+def get_audit(jid: str, user=Depends(current_user)) -> AuditResponse:
+    try:
+        return audit_api.view(_get_job(user, jid))
+    except MdprepError as e:
+        raise _err(e) from None
+
+
+@router.post("/jobs/{jid}/audit/decisions")
+def post_audit_decisions(jid: str, req: DecisionsReq, user=Depends(current_user)) -> AuditResponse:
+    try:
+        return audit_api.decide(_get_job(user, jid), req.decisions)
     except MdprepError as e:
         raise _err(e) from None
 
