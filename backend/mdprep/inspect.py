@@ -117,14 +117,13 @@ class Report:
         chains = []
         for ch, (a, b, n) in self.protein_chains.items():
             t = self.truncated.get(ch, (False, False))
-            parts = [f"residues {a}-{b}", f"{n} modeled"]
+            chains += [(f"Chain {ch} residues", f"{a}-{b}"), (f"Chain {ch} modeled", n)]
             if t[0]:
-                parts.append("N-terminus truncated")
+                chains.append((f"Chain {ch} N-terminus", "truncated"))
             if t[1]:
-                parts.append("C-terminus truncated")
+                chains.append((f"Chain {ch} C-terminus", "truncated"))
             if self.gaps.get(ch):
-                parts.append(f"missing {runs(self.gaps[ch])}")
-            chains.append((f"Chain {ch}", "; ".join(parts)))
+                chains.append((f"Chain {ch} missing", runs(self.gaps[ch])))
         mols = [
             (
                 "Ligand",

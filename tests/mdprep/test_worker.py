@@ -30,9 +30,12 @@ def test_inspect_describes_the_structure_in_a_child_process():
     assert meta["state"] == "done", meta
     assert meta["result"]["ok"] is True
     md = meta["result"]["markdown"]
-    assert "Chain A: residues 672-995; 312 modeled" in md and "AQ4" in md and "missing 965-976" in md
+    assert "- Chain A residues: 672-995" in md and "- Chain A modeled: 312" in md and "AQ4" in md and "- Chain A missing: 965-976" in md
     titles = [sec["title"] for sec in meta["result"]["sections"]]
     assert titles[:3] == ["Structure", "Protein chains", "Small molecules"]
+    rows = dict(next(sec for sec in meta["result"]["sections"] if sec["title"] == "Protein chains")["items"])
+    assert rows["Chain A residues"] == "672-995" and rows["Chain A modeled"] == 312 and rows["Chain A missing"] == "965-976"
+    assert not any(";" in str(v) for v in rows.values())
     assert meta["result"]["ligands"] == ["AQ4"] and meta["result"]["chains"] == ["A"]
 
 
