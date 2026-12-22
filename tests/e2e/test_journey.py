@@ -94,8 +94,7 @@ def test_b_uncertainty_panel_and_model_page(journey):
     pg.wait_for_selector("[data-testid=panel-value]")
     assert re.search(r"-?\d+\.\d \[-?\d+\.\d, -?\d+\.\d\]", pg.inner_text("[data-testid=panel-value]"))
     meta = pg.inner_text("[data-testid=panel-meta]")
-    assert "90% interval" in meta and "N = 5" in meta and re.search(r"n = \d", meta)
-    assert pg.inner_text("#methodnote").startswith("Ensemble: ")
+    assert "90% interval" in meta and "N 5" in meta and re.search(r"n \d", meta)
     pcts = [
         int(x)
         for x in re.findall(
@@ -240,7 +239,6 @@ def test_f_docking_prep_on_1m17_fixture(journey, tmp_path):
     assert "1M17" in rep and "X-RAY DIFFRACTION" in rep and "2.6" in rep and "AQ4" in rep
     assert pg.locator("#sites tbody tr").count() >= 2
     assert re.match(r"-?\d", pg.inner_text("#bc"))
-    assert "Prepared protein" in pg.inner_text("#viewer-cap")
     log = pg.inner_text("#log")
     assert "chains" in log and "site defined" in log
     # engine switch re-targets the config; downloads are real files

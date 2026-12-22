@@ -27,8 +27,8 @@ const WATER = new Set(["HOH", "WAT", "DOD"]);
 const AMINO = new Set([...TARGETS, "CYS", "PRO"]);
 const C = { chain: "#98a3ae", prot: "#e08a3c", mut: "#5fb36b", ss: "#e6d34a", sel: "#6aa5e6", water: "#7fd4e8", ion: "#c47ad6" };
 
-function field(label, input, hint) {
-  return el("label", { class: "adv-field" }, el("span", { text: label }), input, hint ? el("span", { class: "legend", text: hint }) : null);
+function field(label, input) {
+  return el("label", { class: "adv-field" }, el("span", { text: label }), input);
 }
 function num(value, set, { min, max, step = "any", nullable = false, placeholder = "" } = {}) {
   const i = el("input", { type: "number", class: "num mono", min, max, step, placeholder, value: value ?? "" });
@@ -62,10 +62,9 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
   const gotoBtn = el("button", { class: "btn small", type: "button", id: "adv-goto-btn", text: "Select residue", onclick: () => {
     const m = goto.value.trim().match(/^([A-Za-z0-9]{1,4}?)(-?\d+)$/);
     const a = m && atoms.find((x) => x.chain === m[1] && x.resi === Number(m[2]) && !WATER.has(x.resn));
-    if (a) pickResidue({ ...a }); else card.prepend(el("p", { class: "legend", role: "alert", text: "That residue is not in the structure." }));
+    if (a) pickResidue({ ...a }); else card.prepend(el("p", { class: "legend", role: "alert", text: "Not in the structure" }));
   } });
-  const viewBox = el("div", { class: "adv-3d", id: "adv-3d", hidden: true }, view, el("div", { class: "inline" }, goto, gotoBtn), card, pkaList,
-    el("p", { class: "legend", id: "adv-legend", text: "Click a residue or ion to edit it." }));
+  const viewBox = el("div", { class: "adv-3d", id: "adv-3d", hidden: true }, view, el("div", { class: "inline" }, goto, gotoBtn), card, pkaList);
   let gl = null, atoms = [], sel = null, pending = null, has3d = false;
   let pka = new Map(), endFacts = new Map(), phValue = 7;  // from the server (PROPKA) once its check has finished
 
@@ -144,19 +143,19 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
   }
   function selectionCard() {
     card.replaceChildren();
-    if (!sel) { card.append(el("p", { class: "legend", text: "No residue selected." })); return; }
+    if (!sel) return;
     const a = sel, key = { chain: a.chain, resnum: a.resi }, name = `${a.chain}${a.resi} ${a.resn}`;
     card.append(el("b", { text: name }));
     const info = pka.get(`${a.chain}${a.resi}`);
-    if (info) card.append(el("p", { class: "legend", text: `PROPKA pKa ${info.pka.toFixed(2)} (usual ${info.model_pka.toFixed(2)}): at pH ${phValue} the tool uses ${info.state}.${info.shifted ? " This value is shifted from normal." : ""}` }));
+    if (info) card.append(el("p", { class: "legend", text: `pKa ${info.pka.toFixed(2)} | usual ${info.model_pka.toFixed(2)} | pH ${phValue}: ${info.state}${info.shifted ? " | shifted" : ""}` }));
     const rows = [];
     const act = (label, fn) => el("button", { class: "btn small", type: "button", text: label, onclick: () => { fn(); render(); } });
     if (a.hetflag && a.resn.length <= 2 && a.elem !== "C") {
       const ion = a.resn.trim().toUpperCase(), kept = model.ions.includes(ion);
       if (IONS.includes(ion)) rows.push(act(kept ? `Do not keep ${ion}` : `Keep ${ion} in the system`, () => { model.ions = kept ? model.ions.filter((x) => x !== ion) : [...model.ions, ion]; }));
-      else rows.push(el("span", { class: "legend", text: `${ion} cannot be kept (not on the supported list).` }));
+      else rows.push(el("span", { class: "legend", text: `${ion} not supported` }));
     } else if (WATER.has(a.resn)) {
-      rows.push(el("span", { class: "legend", text: "Waters are kept by rule (none, near the ligand, or all), set below." }));
+      return;
     } else if (!a.hetflag && AMINO.has(a.resn)) {
       const cur = model.protonation.find((x) => x.chain === a.chain && x.resnum === a.resi);
       if (LEGAL[a.resn]) {
@@ -182,7 +181,7 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
         const end = a.resi === ends[0] ? "n" : "c", t0 = model.termini.find((x) => x.chain === a.chain) || { chain: a.chain, n: "auto", c: "auto" };
         const s = pickList([["auto", "Auto"], ["charged", "Charged"], ["cap", end === "n" ? "Cap (ACE)" : "Cap (NME)"]], t0[end], "Chain end handling");
         const e = endFacts.get(a.chain), missing = e && (end === "n" ? e.n_truncated : e.c_truncated);
-        if (e) card.append(el("p", { class: "legend", text: `This end is ${missing ? "missing residues in the structure, so by default it is capped" : "a native end, so by default it stays charged"}.` }));
+        if (e) card.append(el("p", { class: "legend", text: `End: ${missing ? "truncated" : "native"} | default ${missing ? "cap" : "charged"}` }));
         rows.push(el("span", { text: ` ${end.toUpperCase()}-terminus of chain ${a.chain} ` }), s, act("Set", () => {
           const i = model.termini.findIndex((x) => x.chain === a.chain); const n = { ...t0, [end]: s.value };
           if (i >= 0) model.termini[i] = n; else model.termini.push(n);
@@ -190,15 +189,15 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
       }
     }
     card.append(el("div", { class: "inline" }, rows));
-    if (pending) card.append(el("p", { class: "legend", role: "status", text: "Now click the second cysteine." }));
+    if (pending) card.append(el("p", { class: "legend", role: "status", text: "Pick second cysteine" }));
   }
   const pickList = (opts, value, label) => { const s = el("select", { "aria-label": label }, opts.map((o) => el("option", { value: Array.isArray(o) ? o[0] : o, text: Array.isArray(o) ? o[1] : o }))); s.value = value; return s; };
 
   function pkaPanel() {
     pkaList.replaceChildren();
     const shifted = [...pka.values()].filter((r) => r.shifted);
-    if (!pka.size) return;
-    pkaList.append(el("p", { class: "legend", text: shifted.length ? `Residues whose pKa is shifted from normal (pH ${phValue}). Select one to see what the tool will do:` : "No titratable residue has a notably shifted pKa." }),
+    if (!shifted.length) return;
+    pkaList.append(el("p", { class: "legend", text: `Shifted pKa (pH ${phValue})` }),
       el("div", { class: "inline" }, shifted.slice(0, 40).map((r) => el("button", { class: "btn small", type: "button", text: `${r.chain}${r.resnum} ${r.resname} ${r.pka.toFixed(1)}`,
         onclick: () => { const a = atoms.find((x) => x.chain === r.chain && x.resi === r.resnum); if (a) pickResidue({ ...a }); } }))));
   }
@@ -240,10 +239,10 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
       list(m.protonation, (r) => [text(r.chain, (v) => (r.chain = v), 3, "A"), num(r.resnum, (v) => (r.resnum = v), { step: 1 }), select(STATES, r.state, (v) => (r.state = v), "Protonation state")],
         () => ({ chain: "A", resnum: 1, state: "HID" }), "Add residue"),
       el("h3", { text: "Disulfide bonds" }),
-      field("Bonds", select([["auto", "Detect from geometry"], ["none", "No disulfides"], ["explicit", "I will list them"]], m.disulfides.mode, (v) => { m.disulfides.mode = v; render(); })),
-      m.disulfides.mode === "explicit" ? field("Pairs, one per line", pairs, "Sulfur atoms must be within 3.2 A.") : null,
+      field("Bonds", select([["auto", "Auto"], ["none", "None"], ["explicit", "Listed"]], m.disulfides.mode, (v) => { m.disulfides.mode = v; render(); })),
+      m.disulfides.mode === "explicit" ? field("Pairs, one per line", pairs) : null,
       el("h3", { text: "Crystal waters and ions" }),
-      field("Waters to keep", select([["none", "None"], ["near_ligand", "Within a distance of the ligand"], ["all", "All in the chosen chains"]], m.water.mode, (v) => { m.water.mode = v; render(); })),
+      field("Waters to keep", select([["none", "None"], ["near_ligand", "Near ligand"], ["all", "All"]], m.water.mode, (v) => { m.water.mode = v; render(); })),
       m.water.mode === "near_ligand" ? field("Distance (A)", num(m.water.radius_A, (v) => (m.water.radius_A = v), { min: 2, max: 12, step: 0.5 })) : null,
       el("div", { class: "inline" }, el("span", { text: "Ions to keep" }), IONS.map((ion) => {
         const c = el("input", { type: "checkbox" }); c.checked = m.ions.includes(ion);
@@ -261,9 +260,9 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
   function protocol() {
     const custom = el("input", { type: "checkbox" }); custom.checked = !!model.protocol;
     custom.addEventListener("change", () => { model.protocol = custom.checked ? clone(DEFAULT_PROTOCOL) : null; render(); });
-    const top = el("label", { class: "adv-chk" }, custom, " Customise the protocol");
+    const top = el("label", { class: "adv-chk" }, custom, " Custom protocol");
     const p = model.protocol;
-    if (!p) return el("div", {}, top, el("p", { class: "legend", text: "Off: the standard five-stage equilibration and production run." }));
+    if (!p) return el("div", {}, top);
     const eqCustom = el("input", { type: "checkbox" }); eqCustom.checked = !!p.equil;
     eqCustom.addEventListener("change", () => { p.equil = eqCustom.checked ? clone(STANDARD_EQUIL) : null; render(); });
     const overrides = el("textarea", { class: "mono", rows: 3, cols: 26, placeholder: "nstcomm = 100", "aria-label": "MDP overrides" });
@@ -277,17 +276,17 @@ export function initAdvanced(host, { protocolOnly = false } = {}) {
       el("div", { class: "inline" }, field("Steps", num(p.em.steps, (v) => (p.em.steps = v), { min: 100, max: 50000, step: 100 })),
         field("Tolerance (kJ/mol/nm)", num(p.em.emtol, (v) => (p.em.emtol = v), { min: 10, max: 5000 })), field("Restraint", num(p.em.restraint_fc, (v) => (p.em.restraint_fc = v), { min: 0, max: 5000, step: 10 }))),
       el("h3", { text: "Equilibration" }),
-      el("label", { class: "adv-chk" }, eqCustom, " Define my own stages (otherwise the standard five)"),
+      el("label", { class: "adv-chk" }, eqCustom, " Custom equilibration stages"),
       p.equil ? list(p.equil, (s) => [field("ns", num(s.ns, (v) => (s.ns = v), { min: 0.001, max: 20, step: 0.01 })), select(["NVT", "NPT"], s.ensemble, (v) => (s.ensemble = v), "Ensemble"),
         field("Restraint", num(s.restraint_fc, (v) => (s.restraint_fc = v), { min: 0, max: 5000, step: 10 }))], () => ({ ns: 0.5, ensemble: "NPT", restraint_fc: 100 }), "Add stage") : null,
       el("h3", { text: "Production" }),
-      el("div", { class: "inline" }, field("Length (ns, blank: as above)", num(p.prod.ns, (v) => (p.prod.ns = v), { min: 0.001, max: 2000, nullable: true })),
+      el("div", { class: "inline" }, field("Length (ns)", num(p.prod.ns, (v) => (p.prod.ns = v), { min: 0.001, max: 2000, nullable: true })),
         field("Time step", select([["2", "2 fs"], ["1", "1 fs"]], String(p.prod.dt_fs), (v) => (p.prod.dt_fs = Number(v)))),
         field("Restraint", num(p.prod.restraint_fc, (v) => (p.prod.restraint_fc = v), { min: 0, max: 1000, step: 10 }))),
       el("h3", { text: "Thermostat and barostat" }),
       el("div", { class: "inline" }, field("Thermostat", select([["v-rescale", "V-rescale"], ["nose-hoover", "Nose-Hoover"]], p.thermostat.type, (v) => (p.thermostat.type = v))),
         field("tau_t (ps)", num(p.thermostat.tau_t_ps, (v) => (p.thermostat.tau_t_ps = v), { min: 0.1, max: 10, step: 0.1 })),
-        field("Temperature (K, blank: as above)", num(p.temperature, (v) => (p.temperature = v), { min: 250, max: 400, nullable: true }))),
+        field("Temperature (K)", num(p.temperature, (v) => (p.temperature = v), { min: 250, max: 400, nullable: true }))),
       el("div", { class: "inline" }, field("Barostat in production", select([["c-rescale", "C-rescale"], ["parrinello-rahman", "Parrinello-Rahman"]], p.barostat.type, (v) => (p.barostat.type = v))),
         field("tau_p (ps)", num(p.barostat.tau_p_ps, (v) => (p.barostat.tau_p_ps = v), { min: 1, max: 20, step: 0.5 })),
         field("Pressure (bar)", num(p.barostat.pressure_bar, (v) => (p.barostat.pressure_bar = v), { min: 0.5, max: 10, step: 0.1 }))),

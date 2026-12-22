@@ -21,7 +21,7 @@ if ((await getConfig()).md_advanced) {
 }
 // A list of {step, title, items: [[label, value]], level} drawn as boxes (inspection sections and change-log entries).
 function boxes(list, id) {
-  return el("div", { class: "steps", id }, list.map((e) => el("section", { class: "st", "data-level": e.level || "info" },
+  return el("div", { class: "md-boxes", id }, list.map((e) => el("section", { class: "st", "data-level": e.level || "info" },
     el("header", {}, el("span", { text: (e.step ? `${e.step} | ` : "") + e.title }), e.level === "warning" ? el("b", { text: "WARNING" }) : null),
     el("dl", {}, e.items.flatMap(([k, v]) => [el("dt", { text: String(k) }), el("dd", { text: String(v) })])))));
 }
@@ -57,18 +57,18 @@ async function withStructure(extra) {
 
 // ---- 1. inspect -------------------------------------------------------------------------------------------------
 $("inspect").addEventListener("click", async () => {
-  say($("inspect-msg"), "Reading the structure...", "ok");
+  say($("inspect-msg"), "Reading...", "ok");
   try {
     const job = await authed(async () => post("/mdprep/inspect", await withStructure({})));
     if (job.state !== "done") { say($("inspect-msg"), job.error || "The structure could not be read.", "error"); return; }
     const r = job.result;
-    $("inspection").replaceChildren(el("h2", { text: "What the structure contains" }), boxes(r.sections, "inspection-boxes"));
+    $("inspection").replaceChildren(el("h2", { text: "Structure" }), boxes(r.sections, "inspection-boxes"));
     $("ligand").replaceChildren(el("option", { value: "", text: "None" }), ...r.ligands.map((l) => el("option", { value: l, text: l })));
     if (r.ligands.length === 1) $("ligand").value = r.ligands[0];
     $("chains").placeholder = r.chains.join(", ") || "A";
     $("options").disabled = !r.ok;
     if (adv && r.ok) { await showStructure(job); loadPka(); }
-    say($("inspect-msg"), r.ok ? "Ready to prepare." : `Cannot be prepared: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
+    say($("inspect-msg"), r.ok ? "" : `Blocked: ${r.blockers.map((b) => b.join(": ")).join("; ")}`, r.ok ? "ok" : "error");
   } catch (e) { say($("inspect-msg"), e.message && !e.status ? e.message : describeError(e).message, "error"); }
 });
 
@@ -123,14 +123,14 @@ async function pollJob(id, onTick) {
 }
 
 async function followPrep(id) {
-  const j = await pollJob(id, (x) => say($("prep-msg"), x.state === "running" ? "Preparing: protonation, ligand parameters, solvation. This takes several minutes." : "Queued...", "ok"));
+  const j = await pollJob(id, (x) => say($("prep-msg"), x.state === "running" ? "Preparing..." : "Queued...", "ok"));
   if (j.state === "failed") {
     const refused = j.result && j.result.refused;
     say($("prep-msg"), refused || j.error || "Preparation failed on this input.", "error");
     return;
   }
   state.prep = id;
-  say($("prep-msg"), "System prepared.", "ok");
+  say($("prep-msg"), "", "ok");
   $("prep-out").replaceChildren(
     el("h2", { text: "Change log" }),
     boxes(j.result.entries, "changelog"),
@@ -156,7 +156,7 @@ async function editProtocol(id) {
     try {
       const s = form.getSpec();
       const r = await authed(() => post(`/mdprep/jobs/${id}/protocol`, { protocol: s && s.protocol ? s.protocol : {} }));
-      say(msg, `Protocol updated: ${r.stages.join(", ")}. Download the bundle again to get the new files.`, "ok");
+      say(msg, `Protocol updated: ${r.stages.join(", ")}`, "ok");
     } catch (e) { say(msg, describeError(e).message, "error"); }
     apply.disabled = false;
   } });
@@ -169,7 +169,6 @@ async function refreshRun() {
   if (!state.prep) return;
   const s = await authed(() => get(`/mdprep/jobs/${state.prep}/simulation`));
   const running = s.status === "running";
-  $("run-note").hidden = true;
   $("run-start").disabled = !s.enabled || running;
   $("run-stop").disabled = !running;
   const pct = s.total_ns ? Math.min(100, (100 * s.done_ns) / s.total_ns) : 0;
@@ -178,7 +177,7 @@ async function refreshRun() {
   if (s.stage) bits.push(`stage ${s.stage}`);
   if (s.total_ns) bits.push(`${s.done_ns} of ${s.total_ns} ns`);
   if (s.ns_per_day) bits.push(`${s.ns_per_day} ns/day`);
-  if (s.eta_h != null) bits.push(`about ${s.eta_h} h left`);
+  if (s.eta_h != null) bits.push(`ETA ${s.eta_h} h`);
   $("run-text").textContent = bits.join(" | ");
   $("run-log").hidden = !s.log_tail;
   $("run-log").textContent = s.log_tail || "";
@@ -202,14 +201,14 @@ $("upload").addEventListener("click", async () => {
       say($("upload-msg"), `Uploading ${i.dataset.name}...`, "ok");
       await authed(() => api("PUT", `/mdprep/jobs/${state.prep}/results/${i.dataset.name}`, { body: i.files[0] }));
     }
-    say($("upload-msg"), "Uploaded.", "ok");
+    say($("upload-msg"), "Uploaded", "ok");
     await refreshFiles();
   } catch (e) { say($("upload-msg"), describeError(e).message, "error"); }
 });
 async function refreshFiles() {
   const f = await authed(() => get(`/mdprep/jobs/${state.prep}/files`));
   const missing = f.needed.filter((n) => !f.present.includes(n));
-  $("files-have").textContent = missing.length ? `Present: ${f.present.join(", ") || "none"}. Still needed: ${missing.join(", ")}.` : "All three files are present.";
+  document.querySelectorAll("[data-have]").forEach((s) => { s.textContent = f.present.includes(s.dataset.have) ? "uploaded" : ""; });
   $("make-report").disabled = missing.length > 0;
   $("make-viewer").disabled = missing.length > 0;
 }
@@ -254,7 +253,7 @@ $("make-viewer").addEventListener("click", async () => {
 });
 
 function showTrajectory(info, pdb) {
-  if (!viewer.ok) { $("viewer-cap").textContent = "3D view unavailable in this browser (WebGL is off)."; return; }
+  if (!viewer.ok) { say($("viewer-msg"), "3D unavailable", "error"); return; }
   const v = viewer.v;
   v.removeAllModels();
   v.addModelsAsFrames(pdb, "pdb");
@@ -272,7 +271,6 @@ function showTrajectory(info, pdb) {
     state.playing = setInterval(() => { const n = (Number(slider.value) + 1) % info.frames; slider.value = String(n); go(n); }, 250);
   };
   go(0);
-  $("viewer-cap").textContent = `${info.frames} frames, ${info.atoms} atoms. Frame 0 is the starting pose; ligand drawn as sticks. Atoms are fitted on the protein backbone near the ligand.`;
 }
 
 // ---- delete the job (files, results and the analyses made from it) ---------------------------------------------

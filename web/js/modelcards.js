@@ -38,7 +38,7 @@ export function coverageRows(m) {
 function metricsPanel(m) {
   const rows = flatten(m.benchmark);
   return el("div", { class: "mcard-metrics-body" },
-    rows.length ? tbl(`Held-out ${m.split_type} split`, ["Metric", "Value"], rows) : el("p", { class: "legend", text: "No benchmark metrics were recorded." }),
+    rows.length ? tbl(`Held-out ${m.split_type} split`, ["Metric", "Value"], rows) : el("p", { class: "legend", text: "No benchmark metrics" }),
     tbl("Interval coverage and runtime", ["Ensemble size N", "Held-out coverage", "Median calibration width", "Runtime (s)"], coverageRows(m)),
     el("p", { class: "legend" }, el("a", { href: `model.html?e=${encodeURIComponent(m.endpoint)}`, text: "Datasets, licences and limitations" })));
 }

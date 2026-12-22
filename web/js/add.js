@@ -62,7 +62,7 @@ async function start() {
     });
     check.replaceChildren(el("b", { text: "Check (live)" }),
       ...items.map((x) => el("div", {}, el("span", { class: "tag", "data-kind": x.r.kind, text: x.r.kind }), `compound ${x.i}: ${x.r.msg}`)),
-      el("div", { class: "muted", "data-testid": "slots", text: `${Math.min(existing + used, MAX_COMPOUNDS)} of ${MAX_COMPOUNDS} slots used (${existing} already in this project)` }));
+      el("div", { class: "muted", "data-testid": "slots", text: `${Math.min(existing + used, MAX_COMPOUNDS)} of ${MAX_COMPOUNDS} compounds` }));
   }
   ta.addEventListener("input", parseLines);
   parseLines();
@@ -73,10 +73,10 @@ async function start() {
     const f = e.target.files[0];
     uploaded = null;
     if (!f) { $("file-note").textContent = ""; return; }
-    if (f.size > 900000) { $("file-note").textContent = `${f.name} is ${f.size} bytes; the limit is 900 KB.`; return; }
+    if (f.size > 900000) { $("file-note").textContent = `${f.name}: over 900 KB`; return; }
     const ext = f.name.toLowerCase().split(".").pop();
     uploaded = { format: ext === "csv" ? "csv" : "sdf", content: await f.text() };
-    $("file-note").textContent = `${f.name} (${f.size} bytes) will be sent to the server as ${uploaded.format.toUpperCase()}; it is parsed there in a sandbox.`;
+    $("file-note").textContent = `${f.name} | ${uploaded.format.toUpperCase()} | ${f.size} bytes`;
   });
 
   // ---- draw (Ketcher in a sandboxed iframe, talked to only through draw/client.js) ----
@@ -163,14 +163,13 @@ async function start() {
     const cur = Number(ens.value) || DEFAULT_N, opts = offered();
     const pick = opts.find((o) => o.ok && o.n === cur) || opts.find((o) => o.ok && o.n === DEFAULT_N) || opts.find((o) => o.ok);
     ens.replaceChildren(...opts.map((o) => el("option", { value: o.n, disabled: !o.ok, selected: pick && o.n === pick.n, text: o.ok ? String(o.n) : `${o.n} (${o.why})` })));
-    $("tier-note").textContent = `Up to N = ${cap} on your account.`;
   }
   ens.addEventListener("change", () => renderEta());
   function renderEta() {
     const sel = selectedCards(), n = Number(ens.value), nc = Math.max(existing, 1);
     if (!sel.length || !n) { $("eta").textContent = ""; $("predict-submit").disabled = true; return; }
     const secs = sel.reduce((a, m) => a + (m.runtime_by_n_seconds[String(n)] || 0), 0) * nc;
-    $("eta").textContent = `About ${secs < 10 ? secs.toFixed(1) : Math.round(secs)} s for ${nc} compound${nc === 1 ? "" : "s"}.`;
+    $("eta").textContent = `${secs < 10 ? secs.toFixed(1) : Math.round(secs)} s`;
     $("predict-submit").disabled = existing === 0;
   }
   if (cards.length) { fillEns(); renderEta(); }
@@ -193,7 +192,7 @@ async function start() {
     const bar = el("progress", { id: "job-bar", max: total || 1, value: 0, "aria-label": "Prediction progress" });
     const line = el("span", { id: "job-line", "data-testid": "job-line" });
     job.replaceChildren(el("div", { class: "inline" }, bar, line),
-      el("p", { class: "legend", "data-testid": "job-estimate", text: `Server estimate: about ${Math.round(estimate)} s.` }));
+      el("p", { class: "legend", "data-testid": "job-estimate", text: `Estimate: ${Math.round(estimate)} s` }));
     for (;;) {
       const st = await authed(() => get(`/jobs/${jobId}`));
       bar.max = st.total || 1; bar.value = st.done;

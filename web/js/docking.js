@@ -158,7 +158,6 @@ function render() {
   if (pdbFile && viewer.ok) {
     viewer.showDocking({ pdb: decode(pdbFile), sdf: sdfName ? decode(ligand.files[sdfName]) : null, box: site ? { center: site.center, size: site.size } : null,
       siteResidues: site ? site.residues.map(parseResidue).filter(Boolean) : [] });
-    $("viewer-cap").textContent = `Prepared protein${rpt.pdb_id ? " " + rpt.pdb_id : ""}, search box${sdfName ? " and ligand" : ""}`;
   }
   const log = [...protein.change_log, ...sites.change_log, ...(ligand ? ligand.change_log : [])];
   const out = [];

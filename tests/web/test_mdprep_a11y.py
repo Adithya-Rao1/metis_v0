@@ -128,7 +128,7 @@ def _prepared(pg):
     _inspected(pg)
     pg.click("#prep")
     pg.wait_for_selector("#changelog")
-    pg.wait_for_function("document.getElementById('files-have').textContent !== ''")
+    pg.wait_for_selector("[data-have]")
 
 
 def _reported(pg):
@@ -137,9 +137,7 @@ def _reported(pg):
     pg.wait_for_selector("#report-text")
     pg.wait_for_selector("#report-out img")
     pg.click("#make-viewer")
-    pg.wait_for_function(
-        "document.getElementById('viewer-cap').textContent.includes('frames') || document.getElementById('viewer-cap').textContent.includes('unavailable')"
-    )
+    pg.wait_for_function("document.getElementById('viewer-msg').textContent.includes('unavailable') || document.getElementById('frame-t').textContent !== ''")
     pg.wait_for_timeout(300)
 
 
@@ -171,7 +169,7 @@ def test_mdprep_running_simulation_and_blocked_structure_are_clean(make_page, sc
     pg2.check("#src-pdb")
     pg2.fill("#pdbid", "1M17")
     pg2.click("#inspect")
-    pg2.wait_for_function("document.getElementById('inspect-msg').textContent.includes('Cannot')")
+    pg2.wait_for_function("document.getElementById('inspect-msg').textContent.includes('Blocked')")
     _clean(pg2)
 
 
@@ -290,3 +288,17 @@ def test_mdprep_page_has_no_unexpected_console_errors(make_page):
     pg = _page(make_page)
     _reported(pg)
     assert [e for e in pg.errors if not any(n in e for n in NOISE)] == []
+
+
+@pytest.mark.parametrize("width", [1280, 375])
+def test_mdprep_change_log_cards_are_spaced_and_page_has_no_captions(make_page, width):
+    pg = _page(make_page, width)
+    _prepared(pg)
+    gap = pg.evaluate("parseFloat(getComputedStyle(document.getElementById('changelog')).rowGap)")
+    assert gap >= 12
+    pad = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('#changelog dl')).paddingTop)")
+    assert pad >= 8
+    tops = pg.eval_on_selector_all("#changelog section", "els => els.map(e => e.getBoundingClientRect())")
+    assert all(b["top"] - a["bottom"] >= 12 for a, b in zip(tops, tops[1:]) if b["left"] == a["left"])
+    assert pg.locator("figcaption, .caption, #viewer-cap, #files-have").count() == 0
+    assert pg.inner_text("#md-frame").lower().count("appears here") == 0

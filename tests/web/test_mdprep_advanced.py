@@ -73,8 +73,8 @@ def test_form_builds_the_spec(make_page):
     pg.select_option("#adv select >> nth=0", "HIP")  # the first select is the protonation state
     pg.click("text=Add mutation")
     pg.check("label:has-text('ZN') input")
-    pg.check("text=Customise the protocol")
-    pg.check("text=Define my own stages")
+    pg.check("text=Custom protocol")
+    pg.check("text=Custom equilibration stages")
     pg.click("text=Add stage")
     pg.click("#prep")
     pg.wait_for_selector("#changelog")
@@ -89,7 +89,7 @@ def test_edit_protocol_of_a_prepared_job(make_page):
     pg = _page(make_page, True)
     _prepared(pg)
     pg.click("#edit-protocol")
-    pg.check("#protocol-edit >> text=Customise the protocol")
+    pg.check("#protocol-edit >> text=Custom protocol")
     pg.click("#apply-protocol")
     pg.wait_for_selector("text=Protocol updated")
     path, body = pg.md.posted[-1]
@@ -171,7 +171,7 @@ def test_3d_editor_bonds_two_cysteines_and_keeps_an_ion(make_page):
     pg.click("#adv-sel button:has-text('Break disulfide')")
     _pick(pg, "A2")
     pg.click("#adv-sel button:has-text('Bond to another cysteine')")
-    assert "second cysteine" in pg.inner_text("#adv-sel")
+    assert "Pick second cysteine" in pg.inner_text("#adv-sel")
     _pick(pg, "A4")
     pg.fill("#adv-goto", "A101")
     pg.click("#adv-goto-btn")
@@ -187,7 +187,7 @@ def test_unknown_residue_is_reported(make_page):
     pg = _page(make_page, True)
     _with_3d(pg)
     _pick(pg, "A99")
-    assert "not in the structure" in pg.inner_text("#adv-sel")
+    assert "Not in the structure" in pg.inner_text("#adv-sel")
 
 
 def test_3d_editor_open_state_has_no_serious_accessibility_violations(make_page):
@@ -204,7 +204,7 @@ def test_3d_editor_open_state_has_no_serious_accessibility_violations(make_page)
         pg.wait_for_selector("#md-frame:not([hidden])")
         _with_3d(pg)
         _pick(pg, "A1")
-        pg.check("text=Customise the protocol")
+        pg.check("text=Custom protocol")
         assert axe_audit(pg) == [], scheme
         assert not audit(pg), scheme
 
@@ -216,6 +216,6 @@ def test_pka_values_and_end_facts_appear_in_the_editor(make_page):
     assert "A1 HIS 7.6" in pg.inner_text("#adv-pka")
     pg.click("#adv-pka button")  # selecting from the list opens the residue
     text = pg.inner_text("#adv-sel")
-    assert "PROPKA pKa 7.60" in text and "the tool uses HIP" in text and "shifted" in text
-    assert "missing residues in the structure, so by default it is capped" in text  # residue 1 is the chain's first
+    assert "pKa 7.60" in text and "pH 7: HIP" in text and "shifted" in text
+    assert "End: truncated | default cap" in text  # residue 1 is the chain's first
     assert not pg.errors

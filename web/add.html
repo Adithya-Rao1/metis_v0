@@ -10,7 +10,6 @@
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Add compounds and predict</h1>
-  <p class="muted" data-testid="cap-note">Up to 500 compounds per project.</p>
   <p class="legend"><a id="back" href="app.html">Back to the project</a></p></div>
  <div id="page-state"></div>
  <div class="frame" id="add-frame" hidden>
@@ -23,15 +22,15 @@
   <div class="panel">
     <div>
       <section id="p-paste" role="tabpanel" aria-labelledby="t-paste">
-        <label for="smi" class="muted">One SMILES per line, with an optional name after a space</label>
+        <label for="smi" class="muted">SMILES, one per line, optional name</label>
         <textarea id="smi" spellcheck="false" placeholder="CC(=O)Oc1ccccc1C(=O)O aspirin"></textarea>
       </section>
       <section id="p-mol" role="tabpanel" aria-labelledby="t-mol" hidden>
-        <label for="molblock" class="muted">A molfile (V2000 or V3000) or SDF records</label>
+        <label for="molblock" class="muted">Molfile or SDF records</label>
         <textarea id="molblock" spellcheck="false" placeholder="Paste a molfile or SDF here"></textarea>
       </section>
       <section id="p-upload" role="tabpanel" aria-labelledby="t-upload" hidden>
-        <label for="file" class="muted">CSV with a smiles column (and an optional name column), or an SDF file (maximum 900 KB).</label><br>
+        <label for="file" class="muted">CSV (smiles, optional name) or SDF, max 900 KB</label><br>
         <input id="file" type="file" accept=".csv,.sdf,.sd">
         <p class="legend" id="file-note" role="status"></p>
       </section>
@@ -57,7 +56,6 @@
     <div class="checks"><b>Choose properties</b><div id="props" class="mgrid"></div></div>
     <div class="checks mt12"><b>Ensemble size</b>
       <label for="ens">Members per estimate <select id="ens"></select></label>
-      <span class="legend" id="tier-note" data-testid="tier-note"></span>
       <span class="legend" id="eta" data-testid="eta"></span></div>
     <p class="mt12"><button class="btn primary" id="predict-submit" type="button">Run predictions</button></p>
    </div>

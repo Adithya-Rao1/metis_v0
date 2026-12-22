@@ -23,14 +23,14 @@
           <p class="legend" id="inspect-msg" role="status" aria-live="polite"></p></fieldset>
         <fieldset class="bare mt8" id="options" disabled><legend><b>2. System</b></legend>
           <div class="inline"><label for="ligand">Ligand to simulate</label> <select id="ligand"><option value="">None</option></select></div>
-          <div class="inline"><label for="smiles">Ligand SMILES (required when a ligand is selected)</label> <input id="smiles" class="mono" size="26" autocomplete="off"></div>
-          <div class="inline"><label for="chains">Chains to keep (blank: all)</label> <input id="chains" class="mono" size="6" placeholder="A"></div>
+          <div class="inline"><label for="smiles">Ligand SMILES</label> <input id="smiles" class="mono" size="26" autocomplete="off"></div>
+          <div class="inline"><label for="chains">Chains</label> <input id="chains" class="mono" size="6" placeholder="A"></div>
           <div class="inline"><label for="ph">pH</label> <input id="ph" class="num mono" type="number" step="0.1" min="0" max="14" value="7.0">
             <label for="buffer">Water buffer (A)</label> <input id="buffer" class="num mono" type="number" step="1" min="8" max="30" value="12"></div>
           <div class="inline"><label for="salt">KCl (M)</label> <input id="salt" class="num mono" type="number" step="0.05" min="0" max="1" value="0.15">
             <label for="temp">Temperature (K)</label> <input id="temp" class="num mono" type="number" step="0.5" min="250" max="400" value="303.15"></div>
           <div class="inline"><label for="prodns">Production run (ns)</label> <input id="prodns" class="num mono" type="number" step="1" min="1" max="2000" value="100"></div>
-          <details id="adv-wrap" hidden><summary><b>Advanced</b> structure edits and protocol</summary><div id="adv"></div></details>
+          <details id="adv-wrap" hidden><summary><b>Advanced</b></summary><div id="adv"></div></details>
           <p class="mt8"><button class="btn primary" type="submit" id="prep">Prepare system</button></p>
           <p class="legend" id="prep-msg" role="status" aria-live="polite"></p></fieldset>
       </form>
@@ -43,20 +43,18 @@
   <div class="panel" id="run-panel" hidden>
     <div>
       <h2>3. Simulation</h2>
-      <p class="legend" id="run-note" hidden></p>
       <div class="toolbar flush"><button class="btn primary" type="button" id="run-start" disabled>Run on this server</button>
         <button class="btn" type="button" id="run-stop" disabled>Stop</button></div>
       <p class="mt8"><progress id="run-bar" max="100" value="0" aria-label="Simulation progress"></progress> <span class="mono" id="run-text"></span></p>
       <pre class="mono" id="run-log" hidden></pre>
     </div>
     <div>
-      <h2>Or upload the outputs of your own run</h2>
-      <div class="inline"><label for="f-xtc" class="mono">prod.xtc</label> <input id="f-xtc" type="file" accept=".xtc" data-name="prod.xtc"></div>
-      <div class="inline"><label for="f-tpr" class="mono">prod.tpr</label> <input id="f-tpr" type="file" accept=".tpr" data-name="prod.tpr"></div>
-      <div class="inline"><label for="f-gro" class="mono">em.gro</label> <input id="f-gro" type="file" accept=".gro" data-name="em.gro"></div>
+      <h2>Upload outputs</h2>
+      <div class="inline"><label for="f-xtc" class="mono">prod.xtc</label> <input id="f-xtc" type="file" accept=".xtc" data-name="prod.xtc"><span class="mono" data-have="prod.xtc"></span></div>
+      <div class="inline"><label for="f-tpr" class="mono">prod.tpr</label> <input id="f-tpr" type="file" accept=".tpr" data-name="prod.tpr"><span class="mono" data-have="prod.tpr"></span></div>
+      <div class="inline"><label for="f-gro" class="mono">em.gro</label> <input id="f-gro" type="file" accept=".gro" data-name="em.gro"><span class="mono" data-have="em.gro"></span></div>
       <p class="mt8"><button class="btn" type="button" id="upload">Upload selected files</button></p>
       <p class="legend" id="upload-msg" role="status" aria-live="polite"></p>
-      <p class="legend" id="files-have"></p>
     </div>
   </div>
   <div class="panel" id="results-panel" hidden>
@@ -70,8 +68,7 @@
       <h2>5. 3D trajectory</h2>
       <p><button class="btn primary" type="button" id="make-viewer" disabled>Prepare 3D view</button></p>
       <p class="legend" id="viewer-msg" role="status" aria-live="polite"></p>
-      <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D view of the simulated protein and ligand"></div>
-        <p class="caption" id="viewer-cap">The trajectory appears here once the 3D view is prepared.</p></div>
+      <div class="viewer-wrap"><div class="viewer" id="viewer" role="img" aria-label="3D view of the simulated protein and ligand"></div></div>
       <div class="inline"><button class="btn small" type="button" id="play" disabled>Play</button>
         <label class="sr" for="frame">Frame</label><input id="frame" type="range" min="0" max="0" value="0" disabled> <span class="mono" id="frame-t"></span></div>
     </div>

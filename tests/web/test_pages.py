@@ -34,7 +34,7 @@ def test_home_layout_1440x900(make_page):
     assert word["x"] + word["width"] < mol["x"]                                         # no overlap
     # nothing else on the page
     visible = pg.evaluate("[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0 && !e.closest('#mol3d') && !['SCRIPT','STYLE'].includes(e.tagName)).map(e=>e.tagName)")
-    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "FOOTER", "SPAN", "SPAN", "A", "A", "A"])  # + the one-line legal footer (links wrapper and beta tag)
+    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "FOOTER", "SPAN", "A", "A", "A"])  # + the one-line legal footer (links wrapper)
     assert pg.locator("#cta").inner_text().strip() == "Sign up / Log in"
     assert pg.locator("h1").inner_text() == "Metis"
     assert "IBM Plex Sans" in pg.evaluate("getComputedStyle(document.querySelector('.word')).fontFamily")
@@ -119,7 +119,7 @@ def test_screens_have_a_quiet_legal_footer_and_no_fixture_banner(make_page, page
     pg.goto(pg.base + "/" + page_url)
     pg.wait_for_load_state("networkidle")
     assert pg.locator("[data-testid=disclaimer], [data-testid=prediction-notice]").count() == 0  # the full text lives in the legal pages
-    assert pg.inner_text("footer.site-foot").lower().split() == ["early", "beta", "·", "terms", "·", "privacy", "·", "disclaimer"]
+    assert pg.inner_text("footer.site-foot").lower().split() == ["terms", "·", "privacy", "·", "disclaimer"]
     assert pg.locator("[data-testid=fixture-banner]").count() == 0 and "FIXTURE" not in pg.inner_text("body")
 
 
@@ -452,13 +452,12 @@ def test_add_compounds_cap_ensemble_time_and_consent(make_page):
     pg = make_page(1280, 800)
     pg.goto(pg.base + f"/add.html?p={PID}")
     pg.wait_for_selector("#smi")
-    assert "Up to 500 compounds" in pg.inner_text("[data-testid=cap-note]")
+    assert pg.locator("[data-testid=cap-note], [data-testid=tier-note]").count() == 0
     opts = lambda: pg.eval_on_selector_all("#ens option", "els=>els.map(e=>[e.value,e.disabled,e.selected])")
     assert opts() == [["3", False, False], ["5", False, True], ["10", False, False], ["20", True, False]]
-    assert "N = 10" in pg.inner_text("[data-testid=tier-note]")
-    assert "About" in pg.inner_text("[data-testid=eta]")
+    assert re.fullmatch(r"[\d.]+ s", pg.inner_text("[data-testid=eta]").strip())
     pg.fill("#smi", "\n".join(f"{'C' * (i + 1)} m{i}" for i in range(12)))
-    assert "16 of 500 slots used (4 already" in pg.inner_text("[data-testid=slots]")
+    assert "16 of 500 compounds" in pg.inner_text("[data-testid=slots]")
     assert pg.locator("#check .tag[data-kind=error]").count() == 0
     pg.fill("#smi", "CC(=O\nC1CC\nCC(=O)O")
     assert pg.locator("#check .tag[data-kind=error]").count() == 2
@@ -509,7 +508,7 @@ def test_predict_progress_and_busy_messages(make_page):
     del api.overrides[("POST", "/predict$")]
     pg.click("#predict-submit")
     pg.wait_for_selector("#to-table")
-    assert "done: 8 of 8" in pg.inner_text("[data-testid=job-line]") and "Server estimate" in pg.inner_text("[data-testid=job-estimate]")
+    assert "done: 8 of 8" in pg.inner_text("[data-testid=job-line]") and "Estimate" in pg.inner_text("[data-testid=job-estimate]")
 
 
 # ---------------- uncertainty panel ----------------
@@ -520,7 +519,7 @@ def test_uncertainty_panel_content(make_page):
     pg.wait_for_selector("[data-testid=panel-value]")
     assert re.search(r"-?\d+\.\d \[-?\d+\.\d, -?\d+\.\d\]", pg.inner_text("[data-testid=panel-value]"))
     meta = pg.inner_text("[data-testid=panel-meta]")
-    assert "90% interval" in meta and "N = 5" in meta and "1,200" in meta
+    assert "90% interval" in meta and "N 5" in meta and "1,200" in meta
     pcts = [int(x) for x in re.findall(r"(\d+)%", " ".join(pg.eval_on_selector_all("#shares [data-share] .mono", "e=>e.map(x=>x.textContent)")))]
     assert pcts == [50, 30, 20]
     assert pg.get_attribute("#viewer", "data-webgl") == "on"
@@ -603,7 +602,7 @@ def test_model_page_empty_state_is_honest(make_page):
     pg.goto(pg.base + "/model.html")
     pg.wait_for_selector("[data-state=empty]")
     t = pg.inner_text("#report")
-    assert "No models have been published yet" in t and "placeholder" in t and not re.search(r"\d\.\d", t)
+    assert "No models published" in t and not re.search(r"\d\.\d", t)
 
 
 # ---------------- docking ----------------
@@ -668,7 +667,7 @@ def test_account_hides_unused_consents_and_hard_coded_tier_numbers(make_page):
         assert word not in body, word
     assert not [c for c in pg.api.calls if c[1] == "/consents"]                               # the page no longer talks to /consents
     assert "30 days" in body and "Delete my account" in body
-    assert "free" in pg.inner_text("[data-testid=acct-tier]") and ".edu" in pg.inner_text("#edu-note")
+    assert "free" in pg.inner_text("[data-testid=acct-tier]") and pg.locator("#edu-note").count() == 0
     assert "N = " not in body and "Compounds per project" not in body                         # tier numbers are not hard-coded here
     pg.click("#del-all")
     assert pg.locator("#cd-ok").is_disabled()

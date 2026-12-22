@@ -47,21 +47,13 @@ async function load() {
   if (p.kind === "classification") {
     card0.append(el("span", { class: "t", text: `Calibrated probability${units}` }),
       el("span", { class: "n mono", "data-testid": "panel-value", text: p.probability.toFixed(2) }),
-      el("span", { class: "legend", "data-testid": "panel-meta", text: `Calibrated probability. Ensemble N = ${p.ensemble_n}. Training set size n = ${fmtInt(p.sample_size)}. Empirical coverage ${Math.round(p.coverage * 100)}%.` }));
+      el("span", { class: "legend", "data-testid": "panel-meta", text: `N ${p.ensemble_n} | n ${fmtInt(p.sample_size)} | coverage ${Math.round(p.coverage * 100)}%` }));
   } else {
     card0.append(el("span", { class: "t", text: `Predicted value${units}` }),
       el("span", { class: "n mono", "data-testid": "panel-value", text: `${fmtVal(p.value, "regression")} [${fmtVal(p.interval_low, "regression")}, ${fmtVal(p.interval_high, "regression")}]` }),
-      el("span", { class: "legend", "data-testid": "panel-meta", text: `${Math.round(p.coverage * 100)}% interval. Ensemble N = ${p.ensemble_n}. Training set size n = ${fmtInt(p.sample_size)}.` }));
+      el("span", { class: "legend", "data-testid": "panel-meta", text: `${Math.round(p.coverage * 100)}% interval | N ${p.ensemble_n} | n ${fmtInt(p.sample_size)}` }));
   }
-  const note = p.method_note || "";
-  const ncal = /\(n=(\d+)\)/.exec(note)?.[1], maxsim = /(?:max similarity|similarity to training:) ([\d.]+)/.exec(note)?.[1];
-  const mrows = [["Ensemble", `N = ${p.ensemble_n} of 20 members`]];
-  if (p.kind === "classification") mrows.push(["Calibration", `Venn-Abers, scaffold split${ncal ? `, n = ${fmtInt(Number(ncal))}` : ""}`]);
-  else mrows.push(["Interval", `split conformal, scaffold split, coverage ${Math.round(p.coverage * 100)}%`], ...(ncal ? [["Calibration set", `n = ${fmtInt(Number(ncal))}`]] : []));
-  mrows.push(["Training set", `n = ${fmtInt(p.sample_size)}`]);
-  if (maxsim) mrows.push(["Maximum Tanimoto similarity to training set", maxsim]);
-  $("methodnote").replaceChildren(...mrows.map(([k, v]) => el("li", { text: `${k}: ${v}` })));
-  $("runtime").textContent = `This detail view took ${detail.runtime_seconds.toFixed(2)} s to compute.`;
+  $("runtime").textContent = `${detail.runtime_seconds.toFixed(2)} s`;
   showCredits($("data-credit"), [card]);
   $("modellink").href = `model.html?e=${encodeURIComponent(ep)}`;
 
@@ -74,20 +66,20 @@ async function load() {
   // ---- 2D + 3D with the same fragment highlighted ----
   const viewer = new SharedViewer($("viewer"));
   let molblock = null;
-  const cap = $("viewer-cap");
+  const cap = $("viewer-msg");
   async function ensureConformer() {
     if (molblock) return molblock;
     try {
       const conf = await authed(() => get(`/projects/${pid}/compounds/${cid}/conformer`));
       molblock = conf.molblock; return molblock;
-    } catch (e) { cap.textContent = `3D view unavailable: ${describeError(e).message}`; return null; }
+    } catch (e) { cap.textContent = `3D unavailable: ${describeError(e).message}`; return null; }
   }
   async function show(frag) {
     const hl = frag ? frag.atom_indices : [];
     $("d2").replaceChildren(el("img", { class: "mol big", src: depictionUrl(pid, cid, hl), alt: `2D structure of ${cname}${frag ? " with the selected fragment highlighted" : ""}` }));
-    $("d2cap").textContent = frag ? `Highlighted fragment: ${Math.round(frag.share * 100)}% of model disagreement.` : cname;
+    $("d2cap").textContent = frag ? `Fragment ${Math.round(frag.share * 100)}% of disagreement` : "";
     const mb = await ensureConformer();
-    if (mb) { viewer.showMolblock(mb, hl); cap.textContent = `${cname}${frag ? ", highlighted fragment" : ""}`; }
+    if (mb) viewer.showMolblock(mb, hl);
   }
   // Fragment attribution is shown only if the server sent the field at all (it is omitted unless METIS_ENABLE_ATTRIBUTION is on).
   const fr = $("fragments");

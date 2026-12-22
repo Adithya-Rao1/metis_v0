@@ -1,4 +1,4 @@
-// Model and data page, from GET /models (public). Nothing is invented: if no model is published the page says so.
+// Model and data page, from GET /models (public).
 import { creditLines, el, qs, renderChrome, showEmpty, showError, showLoading } from "./chrome.js";
 import { get } from "./api.js";
 import { coverageRows, flatten, fmt, modelCard, tbl } from "./modelcards.js";
@@ -16,7 +16,7 @@ async function load() {
   const models = data.models;
   if (!models.length) {
     $("picker").replaceChildren();
-    showEmpty(rep, "No models have been published yet. Model pages appear here once a trained, benchmarked and calibrated model is released. Nothing on this page is a placeholder.");
+    showEmpty(rep, "No models published");
     rep.firstChild.id = "no-models";
     return;
   }
@@ -31,7 +31,6 @@ async function load() {
   render(m);
 }
 
-// All models as cards: what each predicts, what it is for, and its metrics on demand.
 function list(models) {
   document.title = "Models | Metis";
   $("h").textContent = "Models";
@@ -48,20 +47,20 @@ function render(m) {
   rep.replaceChildren(
     el("div", { class: "rgrid" },
       el("div", { class: "rcard" }, el("span", { class: "t", text: "Endpoint and version" }), el("span", { class: "n", text: m.endpoint }), el("span", { class: "legend", text: `version ${m.version} | ${m.kind}${m.units ? " | " + m.units : ""}` })),
-      typeof m.higher_is_better === "boolean" ? el("div", { class: "rcard", "data-testid": "direction" }, el("span", { class: "t", text: "Better when the value is" }), el("span", { class: "n", text: m.higher_is_better ? "higher" : "lower" }), el("span", { class: "legend", text: "Used as the default direction when ranking; you can change it per project." })) : null,
+      typeof m.higher_is_better === "boolean" ? el("div", { class: "rcard", "data-testid": "direction" }, el("span", { class: "t", text: "Better when the value is" }), el("span", { class: "n", text: m.higher_is_better ? "higher" : "lower" })) : null,
       el("div", { class: "rcard", "data-testid": "split" }, el("span", { class: "t", text: "Split used for evaluation" }), el("span", { class: "n", text: m.split_type })),
       el("div", { class: "rcard", "data-testid": "default-range" }, el("span", { class: "t", text: "Default ranking range (training data min to max)" }), el("span", { class: "n mono", text: `${fmt(m.default_range[0])} to ${fmt(m.default_range[1])}` }))),
     el("h2", { id: "datasets", text: "Training datasets and licences" }),
-    tbl("Each dataset with its stated licence, size and split.", keys, m.datasets.map((d) => keys.map((k) => {
+    tbl("Datasets", keys, m.datasets.map((d) => keys.map((k) => {
       const v = d[k];
       if (k === "url" || k === "source_url") { const h = safeUrl(v); return h ? el("a", { href: h, rel: "noopener noreferrer", target: "_blank", text: String(v) }) : fmt(v); }
       return fmt(v);
     })), "datasets-table"),
     credits.length ? el("div", { class: "note-box", id: "data-attribution", "data-testid": "data-attribution" }, el("b", { text: "Data attribution" }), credits.map((t) => el("p", { class: "legend", text: t }))) : null,
     el("h2", { id: "how-computed", text: "Benchmark against baselines" }),
-    flatten(m.benchmark).length ? tbl(`Held-out ${m.split_type} split. Every metric the publisher recorded is listed; if the model does not beat its baseline, this table shows that.`, ["Metric", "Value"], flatten(m.benchmark), "benchmark-table") : el("p", { class: "legend", text: "No benchmark metrics were recorded for this model." }),
+    flatten(m.benchmark).length ? tbl(`Held-out ${m.split_type} split`, ["Metric", "Value"], flatten(m.benchmark), "benchmark-table") : el("p", { class: "legend", text: "No benchmark metrics" }),
     el("h2", { id: "coverage", text: "Coverage and runtime at each ensemble size" }),
-    tbl("Empirical interval coverage on held-out data, median calibration width where applicable, and time per compound at each N offered.", ["Ensemble size N", "Held-out coverage", "Median calibration width", "Runtime (s)"],
+    tbl("Coverage and runtime", ["Ensemble size N", "Held-out coverage", "Median calibration width", "Runtime (s)"],
       coverageRows(m), "coverage-table"),
     el("div", { class: "note-box", id: "limitations" }, el("b", { text: "Known limitations" }), el("br"), m.limitations),
     el("p", { class: "legend", "data-testid": "weights-hash", text: `Model weights sha256: ${m.weights_sha256}` }));

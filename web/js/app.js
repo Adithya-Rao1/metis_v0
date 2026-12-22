@@ -238,13 +238,12 @@ async function projectTable(projectId) {
     $("dock2d").replaceChildren(el("img", { class: "mol big", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }),
       el("p", { class: "legend mono", text: `${name(c)}. ${c.canonical_smiles}` }));
     if (with3d) {
-      const cap = $("viewer-cap");
-      cap.textContent = "Loading the computed 3D conformer...";
+      const cap = $("viewer-msg");
+      cap.textContent = "";
       try {
         const conf = await authed(() => get(`/projects/${projectId}/compounds/${c.id}/conformer`));
         viewer.showMolblock(conf.molblock);
-        cap.textContent = name(c);
-      } catch (e) { cap.textContent = `3D view unavailable for ${name(c)}: ${describeError(e).message}`; }
+      } catch (e) { cap.textContent = `3D unavailable: ${describeError(e).message}`; }
     }
     renderRows(false);
     const row = document.querySelector(`tr[data-compound="${id}"]`);

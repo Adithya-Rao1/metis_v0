@@ -10,7 +10,7 @@ export async function mountNotes(host, pid) {
   const msg = el("span", { class: "legend", id: "note-msg", role: "status", "aria-live": "polite" });
   const form = el("form", { id: "note-form", class: "note-form", method: "post", action: "#js-required", novalidate: true },
     el("div", { class: "field" }, el("label", { for: "note-new", text: "Add a note" }), input,
-      el("span", { class: "legend", id: "note-help", text: "Only you can see notes. They belong to this project, not to one compound." })),
+      el("span", { class: "legend", id: "note-help", text: "Visible only to you" })),
     el("div", { class: "inline" }, addBtn, msg));
   host.replaceChildren(el("h2", { id: "notes-h", text: "Notes" }), list, form);
 

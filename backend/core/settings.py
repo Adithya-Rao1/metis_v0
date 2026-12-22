@@ -198,8 +198,9 @@ def qsar_enabled() -> bool:
 
 
 def md_advanced_enabled() -> bool:
-    """MD advanced mode (editable setup, structure edits, protocol editor) flag, METIS_ENABLE_MD_ADVANCED, default OFF."""
-    return os.environ.get("METIS_ENABLE_MD_ADVANCED", "").strip().lower() in {"1", "true", "yes", "on"}
+    """MD advanced mode flag (METIS_ENABLE_MD_ADVANCED), default OFF."""
+    flag = os.environ.get("METIS_ENABLE_MD_ADVANCED", "")
+    return flag.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def attribution_enabled() -> bool:

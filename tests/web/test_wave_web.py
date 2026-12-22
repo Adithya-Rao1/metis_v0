@@ -7,8 +7,6 @@ from mockapi import MockApi
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
-NOTICES = (WEB / "js" / "notices.js").read_text()
-BETA = re.search(r'BETA_NOTICE = "([^"]+)"', NOTICES).group(1)
 LEAD = re.compile(r"\blead[/_ ]|lead_studio|leadStudio|LEAD_HREF|Lead Studio|/lead\b", re.I)
 
 
@@ -54,17 +52,18 @@ def test_signup_page_has_no_beta_banner(make_page):
     assert pg.locator("[data-testid=beta-note]").count() == 0 and "rough edges" not in pg.inner_text("body")
 
 
-# ---------------- W5: one-line footer with the beta marker and legal links on every page ----------------
+# ---------------- W5: one-line footer with legal links on every page ----------------
 @pytest.mark.parametrize("path,up", [("index.html", ""), ("auth.html", ""), ("legal/terms.html", "../"), ("legal/privacy.html", "../"), ("legal/disclaimer.html", "../")])
 def test_legal_footer_on_pages_without_the_app_bar(make_page, path, up):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/" + path)
-    pg.wait_for_selector("[data-testid=beta-notice]")
-    assert pg.inner_text("[data-testid=beta-notice]").strip().lower() == BETA.lower()
-    assert pg.locator("[data-testid=beta-notice]").is_visible() and pg.locator("footer.site-foot").is_visible()
+    pg.wait_for_selector("footer.site-foot")
+    assert pg.locator("footer.site-foot").is_visible()
+    assert pg.inner_text("footer.site-foot").strip() == "Terms · Privacy · Disclaimer"
+    assert pg.locator("[data-testid=beta-notice], .beta-tag").count() == 0
     hrefs = pg.eval_on_selector_all("footer.site-foot a", "els => els.map(a => new URL(a.href).pathname)")
     assert hrefs == ["/legal/terms.html", "/legal/privacy.html", "/legal/disclaimer.html"]
-    assert pg.locator("[data-testid=beta-notice]").count() == 1 and pg.locator("footer.site-foot").count() == 1
+    assert pg.locator("footer.site-foot").count() == 1
     assert pg.locator(".beta-notice, [data-testid=disclaimer]").count() == 0
 
 

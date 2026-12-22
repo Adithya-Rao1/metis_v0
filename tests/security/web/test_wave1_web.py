@@ -185,17 +185,17 @@ def test_project_table_shows_2d_thumbs_3d_button_both_ranks_and_conformer_label(
     assert len(ranks) == 4 and all(re.match(r"\d+", r) for r in ranks)
     assert "Rank" in pg.inner_text("thead") and "Score" in pg.inner_text("thead")
     pg.click("tbody tr:first-child button:has-text('3D')")
-    pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.trim().length > 0")
+    pg.wait_for_function("() => document.getElementById('viewer').dataset.webgl")
 
 
-def test_uncertainty_panel_has_2d_and_3d_decomposition_ranges_and_method_note(api_page):
+def test_uncertainty_panel_has_2d_and_3d_decomposition_and_ranges(api_page):
     pg = api_page(api=RichApi(attribution=True))  # fragment shares are shown only when attribution is enabled
     pg.goto(pg.base + "/" + COMPOUND)
     pg.wait_for_selector("#shares [data-share]")
-    pg.wait_for_function("() => document.getElementById('viewer-cap').textContent.trim().length > 0")
+    pg.wait_for_function("() => document.getElementById('viewer').dataset.webgl")
     t = pg.inner_text("main").lower()
     assert pg.locator("#d2 img").count() == 1 and pg.locator("#viewer").count() == 1
-    assert pg.locator("#shares [data-share]").count() == 3 and "ensemble:" in t and "training set:" in t
+    assert pg.locator("#shares [data-share]").count() == 3 and "uncertainty split" in t
     assert pg.locator("#nearest [data-nearest]").count() >= 3
     assert re.search(r"range \d+ to \d+%", pg.inner_text("#fragments"))          # fragment shares carry their range
     pg.locator("#fragments button").first.click()

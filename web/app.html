@@ -10,8 +10,7 @@
 <body data-predictions>
 <main class="wide">
  <section id="projects-view" hidden aria-labelledby="pl-h">
-  <div class="screen-head"><h1 id="pl-h">Projects</h1>
-   <p class="muted">Up to 500 compounds per project.</p></div>
+  <div class="screen-head"><h1 id="pl-h">Projects</h1></div>
   <div class="frame">
    <form id="new-project" class="toolbar" method="post" action="#js-required" novalidate>
     <label for="np-name">New project name</label>
@@ -52,7 +51,7 @@
       <section class="viewer-dock" aria-labelledby="dock-h">
         <div class="viewer-wrap"><h2 id="dock-h" class="mt0">3D view (one shared viewer)</h2>
           <div class="viewer" id="viewer" role="img" aria-label="3D conformer viewer"></div>
-          <p class="caption" id="viewer-cap">Press a 3D button to load a compound.</p></div>
+          <p class="legend" id="viewer-msg" role="status" aria-live="polite"></p></div>
         <div><h2 class="mt0">2D view</h2><div id="dock2d"></div></div>
       </section>
     </div>
