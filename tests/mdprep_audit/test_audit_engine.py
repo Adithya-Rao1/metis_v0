@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from conftest import DATA
+from audit_inject import DATA
 
 from backend.mdprep.audit import engine
 from backend.mdprep.audit.catalog import CATALOG

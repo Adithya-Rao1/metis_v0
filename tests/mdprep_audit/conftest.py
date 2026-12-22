@@ -5,12 +5,11 @@ from pathlib import Path
 
 import gemmi
 import pytest
+from audit_inject import DATA
 
 from backend.mdprep.audit import engine, protein
 from backend.mdprep.audit.engine import AuditInput
 from backend.mdprep.audit.schema import AuditReport, Fault
-
-DATA = Path(__file__).parent / "data"
 
 
 @pytest.fixture

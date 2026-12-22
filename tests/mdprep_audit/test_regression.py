@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import DATA
+from audit_inject import DATA
 
 from backend.mdprep.audit import engine
 from backend.mdprep.audit.engine import AuditInput

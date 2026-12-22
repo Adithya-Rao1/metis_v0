@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
+from pathlib import Path
 
 import gemmi
+
+DATA = Path(__file__).parent / "data"
+
 
 DETECTABLE = (
     "chain_gap",

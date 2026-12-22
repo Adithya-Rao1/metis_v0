@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from audit_inject import INJECTORS, add_altloc, clash
-from conftest import DATA
+from audit_inject import DATA, INJECTORS, add_altloc, clash
 
 from backend.mdprep.audit.engine import AuditInput, build_strips
 
