@@ -146,8 +146,10 @@ async function followPrep(id) {
   $("prep-out").replaceChildren(
     el("h2", { text: "Change log" }),
     boxes(j.result.entries, "changelog"),
-    el("p", {}, el("button", { class: "btn primary", type: "button", id: "dl-bundle", text: "Download GROMACS bundle (zip)",
-      onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } }),
+    el("p", {}, el("select", { id: "dl-format", "aria-label": "Engine" },
+      ...ff.formats.map((f) => el("option", { value: f.id, text: f.label }))),
+      " ", el("button", { class: "btn primary", type: "button", id: "dl-bundle", text: "Download bundle (zip)",
+      onclick: async () => { const r = await authed(() => api("GET", `/mdprep/jobs/${id}/bundle?format=${$("dl-format").value}`, { blob: true })); saveBlob(r.blob, r.filename || "metis_mdprep.zip"); } }),
       " ", el("button", { class: "btn", type: "button", id: "job-audit-run", text: "Audit", onclick: () => auditJob.run(id, Number($("ph").value)) }),
       adv ? el("button", { class: "btn", type: "button", id: "edit-protocol", text: "Edit protocol", onclick: () => editProtocol(id) }) : null,
       " ", el("button", { class: "btn", type: "button", id: "delete-prep", text: "Delete this job", onclick: deletePrep })),

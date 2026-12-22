@@ -46,6 +46,22 @@ def _finished_prep(user=USER, files=()):
     return jid, d
 
 
+def test_bundle_format_serves_the_engine_folder_and_rejects_unknown_formats():
+    import io
+    import zipfile
+
+    jid, d = _finished_prep()
+    (d / "run" / "CHANGELOG.md").write_text("log")
+    (d / "run" / "amber").mkdir()
+    (d / "run" / "amber" / "system.prmtop").write_text("p")
+    c = _client()
+    r = c.get(f"/mdprep/jobs/{jid}/bundle?format=amber")
+    assert r.status_code == 200 and "metis_mdprep_amber.zip" in r.headers["content-disposition"]
+    assert sorted(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == ["CHANGELOG.md", "system.prmtop"]
+    assert c.get(f"/mdprep/jobs/{jid}/bundle?format=openmm").status_code == 404
+    assert c.get(f"/mdprep/jobs/{jid}/bundle?format=../x").status_code == 422
+
+
 def test_every_route_fails_closed_without_auth():
     c = _client(user=None)
     assert c.get("/mdprep/tools").status_code in (401, 403)

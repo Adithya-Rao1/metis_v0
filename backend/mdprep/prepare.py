@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import adv_prep, build, fetch, gromacs, ligand, membrane, protein
+from . import adv_prep, build, exports, fetch, gromacs, ligand, membrane, protein
 from .advanced import AdvancedSpec
 from .audit.schema import AuditReport
 from .changelog import ChangeLog
@@ -134,6 +134,10 @@ def prepare(o: Options) -> ChangeLog:
     proto = spec.protocol if spec is not None else None
     gromacs.add_restraints(work, log, proto.restraints.selection if proto else "heavy")
     gromacs.write_protocol(work, o.membrane, o.prod_ns, o.temperature, log, proto)
+    temp = proto.temperature if proto and proto.temperature is not None else o.temperature
+    ns = proto.prod.ns if proto and proto.prod.ns is not None else o.prod_ns
+    exports.write_amber(work, temp, ns, log)
+    exports.write_openmm(work, temp, ns, log)
     if spec is not None:
         (work / "recipe.json").write_text(spec.model_dump_json(indent=1))
     (work / "CHANGELOG.md").write_text(log.to_markdown())

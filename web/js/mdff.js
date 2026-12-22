@@ -6,7 +6,7 @@ const FIELDS = [["protein", "Protein", "protein_ff"], ["water", "Water", "water_
 
 export async function initForcefields(host) {
   let cat;
-  try { cat = await authed(() => get("/mdprep/forcefields")); } catch { return { values: () => ({}) }; }
+  try { cat = await authed(() => get("/mdprep/forcefields")); } catch { return { values: () => ({}), formats: [{ id: "gromacs", label: "GROMACS" }] }; }
   const selects = {};
   const paired = el("output", { class: "mono", id: "ff-paired" });
   for (const [key, label] of FIELDS) {
@@ -23,5 +23,5 @@ export async function initForcefields(host) {
     paired.dataset.level = paired.textContent === "yes" ? "ok" : "warn";
   }
   update();
-  return { values: () => Object.fromEntries(FIELDS.map(([key, , field]) => [field, selects[key].value])) };
+  return { formats: cat.formats, values: () => Object.fromEntries(FIELDS.map(([key, , field]) => [field, selects[key].value])) };
 }

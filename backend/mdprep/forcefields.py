@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 DEFAULT_PROTEIN, DEFAULT_WATER, DEFAULT_LIGAND = "ff14SB", "tip3p", "gaff2"
+FORMATS = {"gromacs": "GROMACS", "amber": "Amber", "openmm": "OpenMM"}
 
 
 @dataclass(frozen=True)
@@ -94,5 +95,6 @@ def catalog() -> dict:
         "protein": [{"id": p.id, "label": p.label, "developed_with": list(p.developed_with)} for p in PROTEIN.values()],
         "water": [{"id": w.id, "label": w.label, "sites": w.sites} for w in WATER.values()],
         "ligand": [{"id": f.id, "label": f.label} for f in LIGAND.values()],
+        "formats": [{"id": i, "label": label} for i, label in FORMATS.items()],
         "default": {"protein": DEFAULT_PROTEIN, "water": DEFAULT_WATER, "ligand": DEFAULT_LIGAND},
     }

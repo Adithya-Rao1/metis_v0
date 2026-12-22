@@ -27,7 +27,7 @@ from backend.dockprep.fetch import fetch_enabled
 
 from . import advanced as adv
 from . import forcefields as ff
-from . import limits, protocol_edit, runner, simulation, store, tools
+from . import exports, limits, protocol_edit, runner, simulation, store, tools
 from .audit import api as audit_api
 from .audit.api import AuditReq, AuditResponse, DecisionsReq
 from .auth import current_user
@@ -373,8 +373,9 @@ def delete_job(jid: str, user=Depends(current_user)):
 
 
 @router.get("/jobs/{jid}/bundle")
-def get_bundle(jid: str, user=Depends(current_user)):
-    """Zip of the prepared GROMACS inputs: topology, coordinates, .mdp files, index groups, run.sh, CHANGELOG.md."""
+def get_bundle(jid: str, format: Literal[exports.FORMATS] = "gromacs", user=Depends(current_user)):
+    """Zip of the prepared inputs for one engine. GROMACS: topology, coordinates, .mdp files, index groups, run.sh,
+    CHANGELOG.md; Amber and OpenMM: their own folder plus CHANGELOG.md."""
     try:
         d = _get_job(user, jid)
         meta = store.read_meta(d)
@@ -382,7 +383,11 @@ def get_bundle(jid: str, user=Depends(current_user)):
             raise MdprepError("not_ready", "The bundle is not ready.", 409)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in sorted((d / "run").iterdir()):
+            run = d / "run"
+            root = run if format == "gromacs" else run / format
+            if not root.is_dir():
+                raise MdprepError("not_found", f"This job has no {format} files; prepare it again.", 404)
+            for f in sorted(root.iterdir()):
                 if (
                     f.is_file()
                     and f.name not in RESULT_FILES
@@ -390,10 +395,12 @@ def get_bundle(jid: str, user=Depends(current_user)):
                     and f.stat().st_size < 200 * 1024**2
                 ):
                     z.write(f, f.name)
+            if format != "gromacs" and (run / "CHANGELOG.md").is_file():
+                z.write(run / "CHANGELOG.md", "CHANGELOG.md")
         return Response(
             buf.getvalue(),
             media_type="application/zip",
-            headers={"Content-Disposition": 'attachment; filename="metis_mdprep.zip"'},
+            headers={"Content-Disposition": f'attachment; filename="metis_mdprep_{format}.zip"'},
         )
     except MdprepError as e:
         raise _err(e) from None

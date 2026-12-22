@@ -59,6 +59,7 @@ def test_catalog_lists_defaults_and_site_counts():
     cat = ff.catalog()
     assert cat["default"] == {"protein": "ff14SB", "water": "tip3p", "ligand": "gaff2"}
     assert {w["id"]: w["sites"] for w in cat["water"]}["opc"] == 4
+    assert [f["id"] for f in cat["formats"]] == ["gromacs", "amber", "openmm"]
 
 
 def test_membrane_systems_keep_the_default_set(tmp_path):
