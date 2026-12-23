@@ -34,6 +34,8 @@ def stages(run: Path) -> list[str]:
     return s if ok and all(isinstance(x, str) and _STAGE_NAME.match(x) for x in s) else STAGES
 _ENV_PASS = (
     "PATH",
+    "HOME",
+    "TMPDIR",
     "AMBERHOME",
     "GMXLIB",
     "GMXBIN",

@@ -73,8 +73,6 @@ async function submitting(form, msgNode, fn) {
 const accept = $("accept"), submit = $("signup-submit");
 const sync = () => {
   submit.disabled = !accept.checked || !termsVersion;
-  $("signup-hint").hidden = !submit.disabled;
-  $("signup-hint").textContent = !termsVersion ? "The button is off until the terms have loaded." : "The button is off until you tick the box above.";
 };
 accept.checked = false; sync();
 accept.addEventListener("change", sync);

@@ -157,15 +157,14 @@ def test_field_error_sets_aria_invalid_describedby_and_focus(make_page):
     assert pg.get_attribute("#su-pass", "aria-invalid") is None and pg.get_attribute("#su-pass", "aria-describedby") is None
 
 
-def test_disabled_buttons_explain_themselves(make_page):
+def test_the_signup_button_is_dashed_until_the_terms_are_accepted(make_page):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/auth.html")
     pg.wait_for_function("() => document.getElementById('terms-version').textContent.includes('2026-01')")
-    assert pg.is_disabled("#signup-submit") and pg.is_visible("#signup-hint") and "tick the box" in pg.inner_text("#signup-hint")
-    assert pg.get_attribute("#signup-submit", "aria-describedby") == "signup-hint"
+    assert pg.is_disabled("#signup-submit")
     assert pg.evaluate("getComputedStyle(document.getElementById('signup-submit')).borderStyle") == "dashed"
     pg.check("#accept")
-    assert pg.is_enabled("#signup-submit") and not pg.is_visible("#signup-hint")
+    assert pg.is_enabled("#signup-submit")
 
 
 def test_empty_verify_password_marks_the_field_and_focuses_it(make_page):
