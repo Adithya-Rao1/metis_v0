@@ -63,6 +63,7 @@ class AccountsConfig(BaseSettings):
     rl_qsar_user: tuple[int, int] = (10, 3600)  # POST /qsar/jobs
     rl_qsar_predict_user: tuple[int, int] = (60, 900)  # POST /qsar/jobs/{id}/predict
     rl_qsar_fetch_user: tuple[int, int] = (5, 3600)  # jobs that download from ChEMBL (counted in addition)
+    rl_token: tuple[int, int] = (600, 900)  # calls per API token
     reset_ttl_s: int = Field(default=3600, ge=60, le=86400)
     # Invite-only sign-up. METIS_SIGNUP_MODE = open | allowlist. The default is "allowlist" (safe): when the
     # variable is unset, sign-up is NOT open, and with an empty allowlist nobody can register. An unknown

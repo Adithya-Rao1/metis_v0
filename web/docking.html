@@ -3,13 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Docking preparation | Metis</title>
+<title>Molecular docking | Metis</title>
 <link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-predictions>
 <main>
- <div class="screen-head"><h1>Docking preparation</h1></div>
+ <div class="screen-head"><h1>Molecular Docking</h1></div>
+ <div class="tabs flush" role="tablist" aria-label="Molecular docking" id="dock-tabs" hidden>
+  <button class="tab" role="tab" id="t-prep" data-tab="prep" aria-selected="true" type="button">Preparation</button>
+  <button class="tab" role="tab" id="t-viewer" data-tab="viewer" aria-selected="false" tabindex="-1" type="button">Viewer</button>
+ </div>
  <div id="page-state"></div>
  <div class="frame" id="dock-frame" hidden>
   <div class="panel">
@@ -49,6 +53,7 @@
     </div>
   </div>
  </div>
+<section class="frame" id="viewer-panel" role="tabpanel" aria-labelledby="t-viewer" hidden></section>
 </main>
 <script src="vendor/3Dmol-min.js"></script>
 <script type="module" src="js/docking.js"></script>

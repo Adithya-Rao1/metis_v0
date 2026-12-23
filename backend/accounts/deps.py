@@ -7,6 +7,7 @@ Identity reaches Postgres only through `backend.core.db.request_session` (SET LO
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import random
 import threading
@@ -79,6 +80,8 @@ def csrf_protect(request: Request) -> None:
     if request.method in SAFE_METHODS:
         return
     cfg = get_config(request)
+    if _bearer(request) is not None and COOKIE_SESSION not in request.cookies:
+        return  # a bearer token is not an ambient credential, so there is nothing to forge
     if not security.csrf_valid(
         request.cookies.get(COOKIE_CSRF),
         request.headers.get(CSRF_HEADER),
@@ -122,9 +125,62 @@ class Session_:
     jti: uuid.UUID
     exp: int
     email: str = ""  # normalised address, for the invite check on domain routes
+    token_id: uuid.UUID | None = None  # set when the request authenticated with an API token
+
+
+TOKEN_PREFIX = "mts_"
+# Routes no token may reach, whatever its scopes: identity, account and data deletion, admin, token management.
+TOKEN_BLOCKED = ("/auth", "/account", "/admin", "/consents", "/terms")
+JOB_STARTS = ("/predict", "/jobs", "/analysis", "/simulation", "/viewer", "/audit", "/protocol", "/advinspect")
+
+
+def _bearer(request: Request) -> str | None:
+    h = request.headers.get("authorization", "")
+    if h[:7].lower() != "bearer ":
+        return None
+    t = h[7:].strip()
+    return t if t.startswith(TOKEN_PREFIX) else None
+
+
+def token_scope_needed(method: str, path: str) -> str:
+    if method in SAFE_METHODS:
+        return "read"
+    return "run" if method == "POST" and any(path.endswith(x) or x + "/" in path for x in JOB_STARTS) else "write"
+
+
+def _authenticate_token(request: Request, raw: str) -> Session_:
+    route = request.scope.get("route")
+    path = getattr(route, "path", request.url.path)
+    if any(path == b or path.startswith(b + "/") for b in TOKEN_BLOCKED):
+        raise HTTPException(403, "token_not_allowed")
+    factory = get_factory(request)
+    with request_session(factory, None) as s:
+        hit = s.execute(text("SELECT id, owner_id, scopes FROM api_token_lookup(:h)"), {"h": security.token_hash(raw)}).one_or_none()
+    if hit is None:
+        raise HTTPException(401, "not_authenticated")
+    need = token_scope_needed(request.method, path)
+    rank = {"read": 0, "write": 1, "run": 2}
+    if max(rank[x] for x in hit.scopes) < rank[need]:
+        raise HTTPException(403, "token_scope")
+    rate_limit(factory, security.rl_key("token", "api", str(hit.id)), *get_config(request).rl_token)
+    with request_session(factory, hit.owner_id) as s:
+        row = s.execute(
+            text("SELECT tier, email_verified_at IS NOT NULL AS v, email_lower FROM app_user WHERE id = :u AND deleted_at IS NULL"),
+            {"u": hit.owner_id},
+        ).one_or_none()
+        if row is None or not row.v:
+            raise HTTPException(401, "not_authenticated")
+        s.execute(
+            text("INSERT INTO audit_log (actor_id, action, resource, detail) VALUES (:u, 'api_token_call', :r, CAST(:d AS jsonb))"),
+            {"u": hit.owner_id, "r": f"api_token:{hit.id}", "d": json.dumps({"m": request.method, "route": path})},
+        )
+    return Session_(UserCtx(id=hit.owner_id, tier=row.tier, email_verified=True), hit.id, 0, row.email_lower, hit.id)
 
 
 def _authenticate(request: Request) -> Session_:
+    raw = _bearer(request)
+    if raw is not None and COOKIE_SESSION not in request.cookies:
+        return _authenticate_token(request, raw)
     token = request.cookies.get(COOKIE_SESSION)
     claims = security.read_session_token(token) if token else None
     if claims is None:

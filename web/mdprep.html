@@ -3,13 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MD preparation | Metis</title>
+<title>Molecular dynamics | Metis</title>
 <link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-predictions>
 <main>
  <div class="screen-head"><h1>Molecular Dynamics</h1></div>
+ <div class="tabs flush" role="tablist" aria-label="Molecular dynamics" id="md-tabs" hidden>
+  <button class="tab" role="tab" id="t-prep" data-tab="prep" aria-selected="true" type="button">Preparation</button>
+  <button class="tab" role="tab" id="t-traj" data-tab="traj" aria-selected="false" tabindex="-1" type="button">Trajectories</button>
+ </div>
  <div id="page-state"></div>
  <div class="frame" id="md-frame" hidden>
   <div class="panel">
@@ -78,6 +82,7 @@
     </div>
   </div>
  </div>
+<section class="frame" id="traj-panel" role="tabpanel" aria-labelledby="t-traj" hidden></section>
 </main>
 <script src="vendor/3Dmol-min.js"></script>
 <script type="module" src="js/mdprep.js"></script>

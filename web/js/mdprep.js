@@ -7,12 +7,15 @@ import { initAdvanced } from "./mdadv.js";
 import { initAudit } from "./mdaudit.js";
 import { initForcefields } from "./mdff.js";
 import { wirePdbLookup } from "./pdblookup.js";
+import { initTabs, mountWorkbench } from "./workbench.js";
 
 const $ = (id) => document.getElementById(id);
 const JOB_RE = /^[0-9a-f]{32}$/;
 const user = await requireSession();
-renderChrome({ current: "mdprep.html", crumb: "MD prep", user });
+renderChrome({ current: "mdprep.html", crumb: "Molecular dynamics", user });
 $("md-frame").hidden = false;
+$("md-tabs").hidden = false;
+initTabs($("md-tabs"), { prep: $("md-frame"), traj: $("traj-panel") }, { traj: (host) => mountWorkbench(host, { frames: true }) });
 const viewer = new SharedViewer($("viewer"));
 // Advanced mode is shown only when the server says it is on (GET /config md_advanced).
 let adv = null;

@@ -635,3 +635,69 @@ def delete_account(
     response.delete_cookie(COOKIE_SESSION, path="/", secure=cfg.cookie_secure, httponly=True, samesite="lax")
     response.delete_cookie(COOKIE_CSRF, path="/", secure=cfg.cookie_secure, samesite="lax")
     return {"status": "deleted", "backups_purge_within_days": 30}
+
+
+# ------------------------------------------------------------------- API tokens (cookie session only)
+MAX_TOKENS = 5
+TOKEN_DAYS = 90
+
+
+class TokenIn(_Body):
+    name: str = Field(min_length=1, max_length=60)
+    scopes: list[Literal["read", "write", "run"]] = Field(min_length=1, max_length=3)
+    days: int = Field(default=TOKEN_DAYS, ge=1, le=365)
+
+
+@router.post("/account/tokens", status_code=201)
+def create_token(body: TokenIn, request: Request, user: Annotated[UserCtx, Depends(current_user)]) -> dict:
+    raw = "mts_" + security.new_token()
+    with request_session(get_factory(request), user.id) as s:
+        live = s.execute(
+            text("SELECT count(*) FROM api_token WHERE owner_id = :u AND revoked_at IS NULL AND expires_at > now()"),
+            {"u": user.id},
+        ).scalar_one()
+        if live >= MAX_TOKENS:
+            raise HTTPException(409, "token_limit")
+        row = s.execute(
+            text(
+                "INSERT INTO api_token (owner_id, name, token_hash, prefix, scopes, expires_at) "
+                "VALUES (:u, :n, :h, :p, :sc, now() + make_interval(days => :d)) RETURNING id, expires_at"
+            ),
+            {"u": user.id, "n": body.name.strip(), "h": security.token_hash(raw), "p": raw[:8], "sc": sorted(set(body.scopes)), "d": body.days},
+        ).one()
+        _audit(s, user.id, "api_token_create", f"api_token:{row.id}")
+    return {"id": str(row.id), "token": raw, "expires_at": row.expires_at.isoformat()}
+
+
+@router.get("/account/tokens")
+def list_tokens(request: Request, user: Annotated[UserCtx, Depends(current_user)]) -> list[dict]:
+    with request_session(get_factory(request), user.id) as s:
+        rows = s.execute(
+            text(
+                "SELECT id, name, prefix, scopes, created_at, expires_at, last_used_at, revoked_at FROM api_token "
+                "WHERE owner_id = :u ORDER BY created_at DESC"
+            ),
+            {"u": user.id},
+        ).all()
+    return [
+        {
+            "id": str(r.id), "name": r.name, "prefix": r.prefix, "scopes": list(r.scopes),
+            "created_at": r.created_at.isoformat(), "expires_at": r.expires_at.isoformat(),
+            "last_used_at": r.last_used_at.isoformat() if r.last_used_at else None,
+            "revoked": r.revoked_at is not None,
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/account/tokens/{token_id}", status_code=204)
+def revoke_token(token_id: uuid.UUID, request: Request, user: Annotated[UserCtx, Depends(current_user)]) -> Response:
+    with request_session(get_factory(request), user.id) as s:
+        n = s.execute(
+            text("UPDATE api_token SET revoked_at = now() WHERE id = :i AND owner_id = :u AND revoked_at IS NULL"),
+            {"i": token_id, "u": user.id},
+        ).rowcount
+        if not n:
+            raise HTTPException(404, "not_found")
+        _audit(s, user.id, "api_token_revoke", f"api_token:{token_id}")
+    return Response(status_code=204)

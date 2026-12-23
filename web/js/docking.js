@@ -4,11 +4,14 @@ import { api, authed, b64ToBlob, bytesToB64, depictionUrl, describeError, get, p
 import { SharedViewer } from "./viewer.js";
 import { num } from "./format.js";
 import { wirePdbLookup } from "./pdblookup.js";
+import { initTabs, mountWorkbench } from "./workbench.js";
 
 const $ = (id) => document.getElementById(id);
 const user = await requireSession();
-renderChrome({ current: "docking.html", crumb: "Docking prep", user });
+renderChrome({ current: "docking.html", crumb: "Molecular docking", user });
 $("dock-frame").hidden = false;
+$("dock-tabs").hidden = false;
+initTabs($("dock-tabs"), { prep: $("dock-frame"), viewer: $("viewer-panel") }, { viewer: (host) => mountWorkbench(host) });
 const viewer = new SharedViewer($("viewer"));
 
 const eng = () => document.querySelector('input[name="eng"]:checked').value;
