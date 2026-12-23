@@ -174,7 +174,7 @@ async function showReaccept() {
   $("reaccept-version").textContent = t.version;
   const box = $("reaccept-box"), btn = $("reaccept-submit");
   box.checked = false; btn.disabled = true;
-  box.onchange = () => { btn.disabled = !box.checked; $("reaccept-hint").hidden = box.checked; };
+  box.onchange = () => { btn.disabled = !box.checked; };
   $("reaccept").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.currentTarget, msg = $("reaccept-msg");
