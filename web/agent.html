@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent | Metis</title>
+<link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main>
+ <div class="screen-head"><h1>Agent</h1></div>
+ <div id="page-state"></div>
+ <div class="frame" id="ag-frame" hidden>
+  <div class="report">
+   <section aria-labelledby="ag-live"><h2 id="ag-live">Live activity</h2>
+    <div class="inline">
+     <span class="mono" id="ag-count" data-testid="ag-count">0 calls</span>
+     <span class="mono" id="ag-last" data-testid="ag-last"></span>
+     <label for="ag-token">Token</label><select id="ag-token" aria-label="Token"></select>
+     <button class="btn" type="button" id="ag-stop">Stop agent</button>
+    </div>
+    <ol class="wb-list" id="ag-feed" data-testid="ag-feed"></ol>
+    <p class="legend" id="ag-msg" role="status" aria-live="polite"></p></section>
+   <section aria-labelledby="ag-instr"><h2 id="ag-instr">Instruct</h2>
+    <div class="inline">
+     <textarea id="ag-text" rows="3" cols="60" maxlength="2000" aria-label="Instruction for the agent"></textarea>
+     <button class="btn primary" type="button" id="ag-send">Send</button>
+    </div>
+    <ul class="wb-list" id="ag-sent" data-testid="ag-sent"></ul></section>
+  </div>
+ </div>
+</main>
+<script type="module" src="js/agent.js"></script>
+</body>
+</html>

@@ -31,7 +31,7 @@ def test_nav_has_no_lead_link_even_when_the_server_says_lead_is_on(make_page):
     pg.goto(pg.base + "/app.html")
     pg.wait_for_selector("nav.nav a")
     pg.wait_for_load_state("networkidle")
-    assert [a.strip() for a in pg.locator("nav.nav a").all_inner_texts()] == ["Projects", "Models", "Molecular docking", "Molecular dynamics", "Blog", "Account"]
+    assert [a.strip() for a in pg.locator("nav.nav a").all_inner_texts()] == ["Projects", "Models", "Molecular docking", "Molecular dynamics", "Agent", "Blog", "Account"]
     assert "lead" not in pg.inner_html("nav.nav").lower()
     # the nav reads /config only for optional pages (QSAR, shown only on qsar: true); it never reads lead_studio
     assert "lead_studio" not in (ROOT / "web" / "js" / "chrome.js").read_text()

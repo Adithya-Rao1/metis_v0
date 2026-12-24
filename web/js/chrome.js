@@ -4,7 +4,7 @@ import { legalFooter } from "./site_notices.js";
 import { api, describeError } from "./api.js";
 
 const NAV = [
-  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Molecular docking"], ["mdprep.html", "Molecular dynamics"], ["blog.html", "Blog"], ["account.html", "Account"],
+  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Molecular docking"], ["mdprep.html", "Molecular dynamics"], ["agent.html", "Agent"], ["blog.html", "Blog"], ["account.html", "Account"],
 ];
 // Training-data credit lines taken from model cards (card.datasets[].attribution, written by the registry from the dataset
 // manifest). Nothing is hard-coded per dataset: no card, or a card without one, means no line.

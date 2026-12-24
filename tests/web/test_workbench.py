@@ -182,3 +182,50 @@ def test_the_account_page_creates_lists_and_revokes_tokens(make_page):
     assert "my agent" in row and "read run" in row
     pg.click("[data-token='t1'] button")
     pg.wait_for_function("() => document.querySelector('[data-testid=tok-list] li').textContent.includes('revoked')")
+
+
+def test_the_account_page_shows_connect_commands_with_the_new_token(make_page):
+    pg = make_page(1280, 900, api=MockApi())
+    pg.goto(pg.base + "/account.html")
+    pg.wait_for_selector("#cmd-claude")
+    assert "claude mcp add --transport http metis" in pg.inner_text("#cmd-claude") and "/api/mcp" in pg.inner_text("#cmd-claude")
+    assert "codex mcp add metis" in pg.inner_text("#cmd-codex") and "--bearer-token-env-var METIS_TOKEN" in pg.inner_text("#cmd-codex")
+
+
+def test_the_agent_page_streams_calls_sends_instructions_and_stops_a_token(make_page):
+    import json
+
+    state = {"events": [], "msgs": [], "revoked": False}
+    pg = make_page(1280, 900, api=MockApi())
+
+    def activity(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"events": state["events"]}))
+        state["events"] = []
+
+    def messages(route):
+        if route.request.method == "POST":
+            state["msgs"].append({"id": len(state["msgs"]) + 1, "body": json.loads(route.request.post_data)["body"], "at": "x", "delivered": False})
+            return route.fulfill(status=201, content_type="application/json", body='{"id":1}')
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"messages": state["msgs"]}))
+
+    def tokens(route):
+        if route.request.method == "DELETE":
+            state["revoked"] = True
+            return route.fulfill(status=204)
+        body = [] if state["revoked"] else [{"id": "t1", "name": "demo", "prefix": "mts_abcd", "scopes": ["read"], "revoked": False}]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+    pg.route("**/api/agent/activity**", activity)
+    pg.route("**/api/agent/messages**", messages)
+    pg.route("**/api/account/tokens**", tokens)
+    state["events"] = [{"id": 5, "at": "2026-12-23T10:11:12+00:00", "token": "demo", "method": "POST", "route": "/projects", "tool": "create_project"}]
+    pg.goto(pg.base + "/agent.html")
+    pg.wait_for_selector("[data-testid=ag-feed] li")
+    assert "create_project" in pg.inner_text("[data-testid=ag-feed]") and pg.inner_text("[data-testid=ag-count]") == "1 calls"
+    pg.fill("#ag-text", "use gefitinib only")
+    pg.click("#ag-send")
+    pg.wait_for_selector("[data-testid=ag-sent] li")
+    assert "use gefitinib only" in pg.inner_text("[data-testid=ag-sent]") and "waiting" in pg.inner_text("[data-testid=ag-sent]")
+    pg.click("#ag-stop")
+    pg.wait_for_function("() => document.querySelector('#ag-stop').disabled")
+    assert state["revoked"]

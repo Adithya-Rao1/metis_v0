@@ -53,7 +53,7 @@ $("tok-create").addEventListener("click", async () => {
   const scopes = ["read", ...["write", "run"].filter((k) => $(`tok-${k}`).checked)];
   try {
     const r = await authed(() => post("/account/tokens", { name: $("tok-name").value.trim(), scopes, days: Number($("tok-days").value) }));
-    $("tok-value").value = r.token; $("tok-new").hidden = false; $("tok-name").value = "";
+    $("tok-value").value = r.token; setCmds(r.token); $("tok-new").hidden = false; $("tok-name").value = "";
     say($("tok-msg"), "", "ok");
     await tokens();
   } catch (e) { say($("tok-msg"), describeError(e).message, "error"); }
@@ -61,6 +61,13 @@ $("tok-create").addEventListener("click", async () => {
 $("tok-copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("tok-value").value); say($("tok-msg"), "Copied.", "ok"); } catch { $("tok-value").select(); }
 });
+
+const MCP = `${location.origin}/api/mcp`;
+const setCmds = (tok) => {
+  $("cmd-claude").textContent = `claude mcp add --transport http metis ${MCP} --header "Authorization: Bearer ${tok}"`;
+  $("cmd-codex").textContent = `export METIS_TOKEN=${tok}\ncodex mcp add metis --url ${MCP} --bearer-token-env-var METIS_TOKEN`;
+};
+setCmds("<token>");
 
 load();
 tokens().catch(() => {});

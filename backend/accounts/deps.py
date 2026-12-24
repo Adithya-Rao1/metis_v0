@@ -10,6 +10,7 @@ import hmac
 import json
 import logging
 import random
+import re
 import threading
 import time
 import uuid
@@ -134,12 +135,21 @@ TOKEN_BLOCKED = ("/auth", "/account", "/admin", "/consents", "/terms")
 JOB_STARTS = ("/predict", "/jobs", "/analysis", "/simulation", "/viewer", "/audit", "/protocol", "/advinspect")
 
 
+def is_bearer(request: Request) -> bool:
+    return _bearer(request) is not None and COOKIE_SESSION not in request.cookies
+
+
 def _bearer(request: Request) -> str | None:
     h = request.headers.get("authorization", "")
     if h[:7].lower() != "bearer ":
         return None
     t = h[7:].strip()
     return t if t.startswith(TOKEN_PREFIX) else None
+
+
+def _tool_tag(request: Request) -> dict[str, str]:
+    t = request.headers.get("x-mcp-tool", "")
+    return {"tool": t} if re.fullmatch(r"[a-z_]{1,40}", t) else {}
 
 
 def token_scope_needed(method: str, path: str) -> str:
@@ -172,7 +182,7 @@ def _authenticate_token(request: Request, raw: str) -> Session_:
             raise HTTPException(401, "not_authenticated")
         s.execute(
             text("INSERT INTO audit_log (actor_id, action, resource, detail) VALUES (:u, 'api_token_call', :r, CAST(:d AS jsonb))"),
-            {"u": hit.owner_id, "r": f"api_token:{hit.id}", "d": json.dumps({"m": request.method, "route": path})},
+            {"u": hit.owner_id, "r": f"api_token:{hit.id}", "d": json.dumps({"m": request.method, "route": path, **_tool_tag(request)})},
         )
     return Session_(UserCtx(id=hit.owner_id, tier=row.tier, email_verified=True), hit.id, 0, row.email_lower, hit.id)
 

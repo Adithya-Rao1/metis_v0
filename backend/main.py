@@ -24,7 +24,7 @@ from backend.core.settings import (
 
 # "leadstudio.server" = Lead Studio (Beta): router with the /lead prefix, Metis session required.
 # Mounted only when METIS_ENABLE_LEAD_STUDIO is true (default off, invite-only preview).
-ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "backend.mdprep", "backend.admin")
+ROUTERS = ("backend.accounts", "backend.projects", "backend.dockprep", "backend.mdprep", "backend.admin", "backend.agentapi")
 LEAD_ROUTERS = ("leadstudio.server",)
 # "backend.qsar" = QSAR models (invite-only preview): mounted only when METIS_ENABLE_QSAR is true
 # (default off); otherwise every /qsar/* request is a plain 404.
