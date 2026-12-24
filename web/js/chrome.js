@@ -67,6 +67,7 @@ export function renderChrome({ current, crumb, user = null }) {
     const account = [...nav.querySelectorAll("a")].find((x) => x.getAttribute("href") === "account.html");
     if (account) account.before(a); else nav.append(a);
   });
+  if (user && current !== "agent.html") import("./agentdock.js").then((m) => m.mountAgentDock()).catch(() => {});
   const bar = el("header", { class: "appbar" },
     el("a", { class: "brand", href: "index.html", text: "Metis" }),
     el("span", { class: "crumb", text: crumb || "" }), el("span", { class: "sp" }), nav);

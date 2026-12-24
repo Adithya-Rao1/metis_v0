@@ -25,6 +25,8 @@ _LIMITS = {"type": "array", "items": _obj({"endpoint": _S, "min": _N, "max": _N,
 # name, method, path, description, input properties, required
 TOOLS: list[tuple[str, str, str, str, dict[str, Any], tuple[str, ...]]] = [
     ("get_user_messages", "GET", "/agent/messages", "Instructions the user typed in the Metis website; each is returned once. Call between steps and follow them.", {}, ()),
+    ("search_knowledge", "GET", "/agent/knowledge", "Search the user's own knowledge notes by text; returns titles, ids and excerpts. Use read_knowledge for the full note.", {"q": _S}, ()),
+    ("read_knowledge", "GET", "/agent/knowledge/{kid}", "Read one of the user's knowledge notes in full.", {"kid": _S}, ("kid",)),
     ("list_projects", "GET", "/projects", "List your projects.", {}, ()),
     ("create_project", "POST", "/projects", "Create a project.", {"name": _S}, ("name",)),
     ("get_project", "GET", "/projects/{project_id}", "Get a project with its compounds.", _PID, ("project_id",)),

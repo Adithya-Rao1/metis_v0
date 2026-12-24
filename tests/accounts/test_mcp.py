@@ -127,3 +127,55 @@ def test_the_activity_feed_lists_tool_calls_with_the_tool_name_and_no_bodies(cli
     assert any(e["tool"] == "create_project" and e["method"] == "POST" and e["token"] == "agent" for e in ev)
     assert "secret-name" not in json.dumps(ev)
     assert client.get(f"/agent/activity?after={ev[-1]['id']}").json()["events"] == []
+
+
+def test_a_saved_command_becomes_an_mcp_prompt_with_arguments(client, mapp):
+    client.signup_login()
+    raw = _token(client)
+    assert client.http.put("/agent/commands", json={"name": "screen", "description": "Screen a set", "template": "Screen {{target}} compounds against {{endpoint}} and report the front."}, headers=client.h()).status_code == 200
+    listed = _rpc(mapp, raw, "prompts/list").json()["result"]["prompts"]
+    assert listed == [{"name": "screen", "description": "Screen a set", "arguments": [{"name": "target", "required": False}, {"name": "endpoint", "required": False}]}]
+    got = _rpc(mapp, raw, "prompts/get", {"name": "screen", "arguments": {"target": "EGFR", "endpoint": "logd_oadmet"}}).json()["result"]
+    assert got["messages"][0]["content"]["text"] == "Screen EGFR compounds against logd_oadmet and report the front."
+    assert "error" in _rpc(mapp, raw, "prompts/get", {"name": "nope"}).json()
+
+
+def test_commands_update_in_place_and_cap_at_thirty(client, mapp):
+    client.signup_login()
+    put = lambda n, t="x": client.http.put("/agent/commands", json={"name": n, "template": t}, headers=client.h())
+    assert put("a", "one").status_code == 200 and put("a", "two").status_code == 200
+    assert [c["template"] for c in client.get("/agent/commands").json()["commands"]] == ["two"]
+    for i in range(29):
+        assert put(f"c{i}").status_code == 200
+    assert put("one-too-many").status_code == 409
+    assert client.http.put("/agent/commands", json={"name": "Bad Name", "template": "x"}, headers=client.h()).status_code == 422
+
+
+def test_knowledge_is_listed_searched_and_read_by_the_agent_but_written_only_by_the_person(client, client2, mapp):
+    client.signup_login("a@example.com")
+    client2.signup_login("b@example.com")
+    raw = _token(client, ("read", "write", "run"))
+    kid = client.post("/agent/knowledge", {"title": "Hinge notes", "body": "Met793 is the EGFR hinge residue; erlotinib H-bonds it."}).json()["id"]
+    client2.post("/agent/knowledge", {"title": "Other", "body": "Met793 private to b"})
+    res = _rpc(mapp, raw, "resources/list").json()["result"]["resources"]
+    assert [r["name"] for r in res] == ["Hinge notes"]
+    read = _rpc(mapp, raw, "resources/read", {"uri": res[0]["uri"]}).json()["result"]["contents"][0]
+    assert "Met793" in read["text"]
+    found = json.loads(_call(mapp, raw, "search_knowledge", q="hinge")["content"][0]["text"])["notes"]
+    assert [n["id"] for n in found] == [kid] and "Met793" in found[0]["excerpt"]
+    assert "private" not in json.dumps(found)
+    assert json.loads(_call(mapp, raw, "read_knowledge", kid=kid)["content"][0]["text"])["title"] == "Hinge notes"
+    c = TestClient(mapp, base_url="https://testserver", headers={"Authorization": f"Bearer {raw}"})
+    assert c.post("/agent/knowledge", json={"title": "x", "body": "y"}).status_code == 403
+    assert c.put("/agent/commands", json={"name": "x", "template": "y"}).status_code == 403
+    assert client.delete(f"/agent/knowledge/{kid}").status_code == 204
+    assert _rpc(mapp, raw, "resources/list").json()["result"]["resources"] == []
+
+
+def test_connecting_with_a_valid_token_shows_up_as_an_initialize_event_and_a_bad_token_is_refused(client, mapp):
+    client.signup_login()
+    raw = _token(client)
+    assert _rpc(mapp, raw, "initialize").status_code == 200
+    ev = client.get("/agent/activity").json()
+    assert ev["latest"] >= ev["events"][-1]["id"] and ev["events"][-1]["tool"] == "initialize"
+    assert _rpc(mapp, "mts_notreal", "initialize").status_code == 401

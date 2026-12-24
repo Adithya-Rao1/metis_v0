@@ -443,3 +443,8 @@ th.ad-num,td.ad-num{text-align:right;font-variant-numeric:tabular-nums}
 .wb-chartbox{flex:1 1 14rem;min-width:0}
 .wb-chart{width:100%;height:90px;color:var(--accent);border:1px solid var(--line);border-radius:4px;cursor:crosshair}
 @media (max-width:860px){.wb{grid-template-columns:minmax(0,1fr)}.wb-main{position:static}}
+.agent-dock{position:fixed;right:16px;bottom:16px;width:min(26rem,calc(100vw - 32px));max-height:60vh;overflow:auto;padding:12px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;z-index:50;display:flex;flex-direction:column;gap:8px}
+.agent-dock[hidden]{display:none}
+.report pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
+#tok-value{max-width:100%;width:min(32rem,100%)}
+#tok-new{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:100%}

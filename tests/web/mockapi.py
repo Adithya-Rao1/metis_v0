@@ -127,6 +127,8 @@ class MockApi:
         route.fulfill(status=status, body=json.dumps(payload) if payload is not None else "", headers=h)
 
     def dispatch(self, method, path, body):
+        if path == "/agent/activity":
+            return 200, {"latest": 0, "events": []}, {}
         if path == "/config":
             return 200, {"lead_studio": self.lead_studio, "attribution": self.attribution, "qsar": self.qsar, "qsar_fetch": self.qsar_fetch, "md_advanced": getattr(self, "md_advanced", False)}, {}
         if path == "/auth/csrf":

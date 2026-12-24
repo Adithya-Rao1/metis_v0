@@ -229,3 +229,79 @@ def test_the_agent_page_streams_calls_sends_instructions_and_stops_a_token(make_
     pg.click("#ag-stop")
     pg.wait_for_function("() => document.querySelector('#ag-stop').disabled")
     assert state["revoked"]
+
+
+def test_commands_and_knowledge_can_be_added_edited_and_deleted_on_the_agent_page(make_page):
+    import json
+
+    db = {"commands": [], "notes": []}
+    pg = make_page(1280, 900, api=MockApi())
+
+    def commands(route):
+        r = route.request
+        if r.method == "PUT":
+            body = json.loads(r.post_data)
+            db["commands"] = [c for c in db["commands"] if c["name"] != body["name"]] + [{"id": "c" + body["name"], **body}]
+            return route.fulfill(status=200, content_type="application/json", body='{"id":"x"}')
+        if r.method == "DELETE":
+            db["commands"] = []
+            return route.fulfill(status=204)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"commands": db["commands"]}))
+
+    def notes(route):
+        r = route.request
+        if r.method == "POST":
+            body = json.loads(r.post_data)
+            db["notes"].append({"id": "n1", "title": body["title"], "size": len(body["body"])})
+            return route.fulfill(status=201, content_type="application/json", body='{"id":"n1"}')
+        if r.method == "DELETE":
+            db["notes"] = []
+            return route.fulfill(status=204)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"notes": db["notes"]}))
+
+    pg.route("**/api/agent/commands**", commands)
+    pg.route("**/api/agent/knowledge**", notes)
+    pg.route("**/api/agent/activity**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"latest":0,"events":[]}'))
+    pg.route("**/api/agent/messages**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"messages":[]}'))
+    pg.route("**/api/account/tokens**", lambda r: r.fulfill(status=200, content_type="application/json", body="[]"))
+    pg.goto(pg.base + "/agent.html")
+    pg.wait_for_selector("#cmd-save")
+    pg.fill("#cmd-name", "screen")
+    pg.fill("#cmd-desc", "Screen a set")
+    pg.fill("#cmd-body", "Screen {{target}} now")
+    pg.click("#cmd-save")
+    pg.wait_for_selector("[data-command=screen]")
+    assert "/mcp__metis__screen" in pg.inner_text("[data-testid=cmd-list]")
+    pg.click("[data-command=screen] >> text=Edit")
+    assert pg.input_value("#cmd-body") == "Screen {{target}} now"
+    pg.click("[data-command=screen] >> text=Delete")
+    pg.wait_for_function("() => !document.querySelector('[data-command]')")
+    pg.fill("#kn-title", "Hinge notes")
+    pg.fill("#kn-body", "Met793 is the hinge residue")
+    pg.click("#kn-save")
+    pg.wait_for_selector("[data-note=n1]")
+    assert "27 characters" in pg.inner_text("[data-testid=kn-list]")
+    pg.click("[data-note=n1] >> text=Delete")
+    pg.wait_for_function("() => !document.querySelector('[data-note]')")
+
+
+def test_the_agent_panel_pops_up_on_any_page_when_an_agent_connects(make_page):
+    import json
+
+    state = {"calls": 0}
+    pg = make_page(1280, 900, api=MockApi())
+
+    def activity(route):
+        state["calls"] += 1
+        events = [] if state["calls"] < 2 else [{"id": 9, "at": "2026-12-23T10:11:12+00:00", "token": "t", "method": "GET", "route": "/agent/hello", "tool": "initialize"},
+                                                {"id": 10, "at": "2026-12-23T10:11:13+00:00", "token": "t", "method": "POST", "route": "/projects", "tool": "create_project"}]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"latest": 3, "events": events}))
+
+    pg.route("**/api/agent/activity**", activity)
+    pg.goto(pg.base + "/app.html")
+    pg.wait_for_selector("[data-testid=agent-dock]", state="attached")
+    assert not pg.is_visible("[data-testid=agent-dock]")
+    pg.wait_for_selector("[data-testid=agent-dock]", state="visible", timeout=15000)
+    assert "create_project" in pg.inner_text("[data-testid=dock-feed]")
+    pg.click("[data-testid=agent-dock] >> text=Close")
+    assert not pg.is_visible("[data-testid=agent-dock]")

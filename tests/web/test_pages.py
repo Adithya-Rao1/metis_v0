@@ -661,7 +661,7 @@ def test_account_hides_unused_consents_and_hard_coded_tier_numbers(make_page):
     pg = make_page(1280, 800)
     pg.goto(pg.base + "/account.html")
     pg.wait_for_selector("[data-testid=acct-email]")
-    assert pg.locator("[data-consent], #consents, input[type=checkbox]").count() == 0       # nothing that nothing uses
+    assert pg.locator("[data-consent], #consents, input[type=checkbox]:not([id^=tok-])").count() == 0       # nothing that nothing uses (the token scope boxes are the one control)
     body = pg.inner_text("main")
     for word in ("Consents", "Usage analytics", "train or improve", "shared open dataset"):
         assert word not in body, word

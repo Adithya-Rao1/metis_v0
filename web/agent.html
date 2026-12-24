@@ -28,6 +28,22 @@
      <button class="btn primary" type="button" id="ag-send">Send</button>
     </div>
     <ul class="wb-list" id="ag-sent" data-testid="ag-sent"></ul></section>
+   <section aria-labelledby="ag-cmds"><h2 id="ag-cmds">Commands</h2>
+    <div class="inline">
+     <div class="field"><label for="cmd-name">Name</label><input id="cmd-name" class="mono" maxlength="40" autocomplete="off" placeholder="screen-set"></div>
+     <div class="field"><label for="cmd-desc">Description</label><input id="cmd-desc" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="field"><label for="cmd-body">Prompt</label><textarea id="cmd-body" rows="4" cols="70" maxlength="8000" class="mono" placeholder="Screen {{target}} compounds against {{endpoint}}."></textarea></div>
+    <button class="btn primary" type="button" id="cmd-save">Save command</button>
+    <ul class="wb-list" id="cmd-list" data-testid="cmd-list"></ul></section>
+   <section aria-labelledby="ag-know"><h2 id="ag-know">Knowledge</h2>
+    <div class="inline">
+     <div class="field"><label for="kn-title">Title</label><input id="kn-title" maxlength="120" autocomplete="off"></div>
+     <div class="field"><label for="kn-file">File (.md, .txt)</label><input id="kn-file" type="file" accept=".md,.txt,.csv,.json"></div>
+    </div>
+    <div class="field"><label for="kn-body">Text</label><textarea id="kn-body" rows="5" cols="70" maxlength="50000"></textarea></div>
+    <button class="btn primary" type="button" id="kn-save">Add note</button>
+    <ul class="wb-list" id="kn-list" data-testid="kn-list"></ul></section>
   </div>
  </div>
 </main>
