@@ -42,10 +42,20 @@
           <p class="legend" id="prep-msg" role="status" aria-live="polite"></p></fieldset>
       </form>
     </div>
-    <div>
+    <div class="md-side">
       <div id="inspection" aria-live="polite"></div>
       <div id="audit-view"></div>
       <div id="prep-out" aria-live="polite"></div>
+    <div class="pipe" id="pipe" aria-label="Standard protocol">
+      <div class="pipe-h"><span>Stage</span><span>Length</span><span>Restraint (kJ/mol/nm&sup2;)</span></div>
+      <div class="pipe-r"><span class="pn">1</span><b>Energy minimization</b><span class="mono">steepest descent</span><span class="mono">&ndash;</span></div>
+      <div class="pipe-r"><span class="pn">2</span><b>NVT</b><span class="mono">100 ps</span><span class="mono">1000</span></div>
+      <div class="pipe-r"><span class="pn">3</span><b>NPT 1</b><span class="mono">200 ps</span><span class="mono">1000</span></div>
+      <div class="pipe-r"><span class="pn">4</span><b>NPT 2</b><span class="mono">200 ps</span><span class="mono">200</span></div>
+      <div class="pipe-r"><span class="pn">5</span><b>NPT 3</b><span class="mono">2 ns</span><span class="mono">100</span></div>
+      <div class="pipe-r"><span class="pn">6</span><b>NPT 4</b><span class="mono">5 ns</span><span class="mono">50</span></div>
+      <div class="pipe-r"><span class="pn">7</span><b>Production</b><span class="mono">set on the left</span><span class="mono">none</span></div>
+    </div>
     </div>
   </div>
   <div class="panel" id="run-panel" hidden>

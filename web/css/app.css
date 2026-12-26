@@ -541,3 +541,84 @@ tr.sel-row:hover td,tbody tr:hover td{background:#161b20}
 .pf-svg{border-radius:12px}
 .pf-pane{padding:18px 20px}
 #pf-stage{display:flex;flex-direction:column;gap:12px}
+
+/* ----- models ----- */
+.mlayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+.mnav{display:flex;flex-wrap:wrap;gap:6px}
+.mnav:empty{display:none}
+.mnav a{padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-size:13.5px;color:var(--muted);text-decoration:none;overflow-wrap:anywhere}
+.mnav a:hover{color:var(--fg);border-color:#3a434d}
+.mnav a[aria-current="page"]{color:var(--fg);background:var(--panel);border-color:var(--accent)}
+@media (min-width:1000px){
+  .mlayout:has(.mnav:not(:empty)){grid-template-columns:220px minmax(0,1fr)}
+  .mnav{flex-direction:column;position:sticky;top:76px}
+  .mnav a{border-radius:10px}
+}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:4px;background:#161b20}
+.tile .tv{font-size:26px;color:var(--fg)}
+.tile .tk{font-size:12.5px;color:var(--muted);text-transform:capitalize}
+.covchart{display:grid;gap:8px;margin:8px 0 16px;max-width:560px}
+.covrow{display:grid;grid-template-columns:48px minmax(0,1fr) 56px;gap:12px;align-items:center;font-size:13px}
+.covbar{height:10px;border-radius:999px;background:#242b32;overflow:hidden}
+.covbar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.mgrid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.mcard{border-radius:14px;background:#161b20;transition:border-color .2s}
+.mcard:hover{border-color:#3a434d}
+.mcard-title{font:500 19px var(--serif)}
+.mcard-blurb{color:var(--muted);font-size:14px;line-height:1.55}
+.mcard-pick{padding:20px 20px 12px}
+.mcard-actions{padding:0 20px 18px;display:flex;gap:8px;flex-wrap:wrap}
+.mcard-metrics{padding:0 20px 20px}
+
+/* ----- docking and dynamics: numbered step cards, visual column on the right ----- */
+#dock-frame,#md-frame{background:transparent;border:0}
+#dock-frame>.panel,#md-frame>.panel{padding:0;gap:24px;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start;margin-bottom:24px}
+@media (max-width:980px){#dock-frame>.panel,#md-frame>.panel{grid-template-columns:minmax(0,1fr)}}
+#dock-form,#md-form{display:grid;gap:16px}
+#dock-form fieldset.bare,#md-form fieldset.bare{border:1px solid var(--line);border-radius:14px;background:#161b20;padding:20px 22px 18px;margin:0;display:grid;gap:12px;min-width:0}
+#dock-form legend,#md-form legend{float:left;width:100%;padding:0;margin:0 0 4px}
+#dock-form legend b,#md-form legend b{font:500 18px var(--serif)}
+#dock-form legend+*,#md-form legend+*{clear:both}
+#dock-form fieldset .inline,#md-form fieldset .inline{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0}
+#dock-form fieldset>label,#md-form fieldset>label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#dock-form .mt8,#md-form .mt8{margin:0}
+#dock-form input[size],#md-form input[size]{width:auto}
+#dock-form input.num,#md-form input.num{width:92px}
+#dock-form .legend,#md-form .legend{margin:0}
+#md-form #options{opacity:1}
+#md-form fieldset:disabled{opacity:.55}
+#dock-frame .viewer,#md-frame .viewer{aspect-ratio:auto;height:clamp(360px,56vh,640px);border-radius:14px}
+#dock-frame>.panel>div:last-child,#md-frame>.panel>div:last-child{position:sticky;top:76px;display:grid;gap:14px;min-width:0}
+#md-frame>.panel#run-panel,#md-frame>.panel#results-panel{border:1px solid var(--line);border-radius:14px;background:#161b20;padding:22px;position:static;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:980px){#md-frame>.panel#run-panel,#md-frame>.panel#results-panel{grid-template-columns:minmax(0,1fr)}}
+#md-frame>.panel#run-panel>div:last-child,#md-frame>.panel#results-panel>div:last-child{position:static}
+#prep-out h2,#md-frame h2{font-size:19px}
+.mt8+.legend:empty{display:none}
+.pipe{border:1px solid var(--line);border-radius:14px;background:#161b20;padding:18px 20px;display:grid;gap:2px}
+.pipe-h,.pipe-r{display:grid;grid-template-columns:28px minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;font-size:13.5px;padding:9px 0;border-bottom:1px solid var(--line)}
+.pipe-h{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);padding-left:38px;color:var(--muted);font-size:12px;letter-spacing:.04em}
+.pipe-r:last-child{border-bottom:0}
+.pipe-r .pn{width:24px;height:24px;border-radius:50%;background:#242b32;color:var(--accent);display:grid;place-items:center;font-size:12px}
+.pipe-r b{font-weight:500}
+.md-side:has(#inspection:not(:empty)) .pipe,.md-side:has(#audit-view .au-view:not([hidden])) .pipe,.md-side:has(#prep-out:not(:empty)) .pipe{display:none}
+
+/* ----- agent and account: section cards ----- */
+#ag-frame,#acct-frame{background:transparent;border:0}
+#ag-frame>.report,#acct-frame>.report{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding:0;align-items:start}
+@media (max-width:900px){#ag-frame>.report,#acct-frame>.report{grid-template-columns:minmax(0,1fr)}}
+#ag-frame section,#acct-frame section{border:1px solid var(--line);border-radius:14px;background:#161b20;padding:22px 24px;min-width:0;display:flex;flex-direction:column;gap:12px}
+#ag-frame section h2,#acct-frame section h2{margin:0;font-size:20px}
+#ag-frame section:nth-child(-n+2),#acct-frame section[aria-labelledby="a-tok"]{grid-column:1/-1}
+#ag-frame .inline,#acct-frame .inline{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:0}
+#ag-frame textarea{width:100%;min-height:96px;resize:vertical}
+#ag-frame #ag-text{flex:1 1 360px}
+#ag-frame .field,#acct-frame .field{margin:0;flex:1 1 200px}
+#ag-frame .field input,#ag-frame .field textarea{width:100%}
+#ag-count{font-size:22px;color:var(--fg)}
+#ag-feed,#ag-sent,#cmd-list,#kn-list,#tok-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+#ag-feed li,#ag-sent li,#cmd-list li,#kn-list li,#tok-list li{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#12171b;font-size:13.5px}
+#acct-frame pre{background:#12171b;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;margin:0}
+#acct-frame .kv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px}
+#acct-frame .kv span:nth-child(odd){color:var(--muted)}
+#ag-frame section>.btn,#acct-frame section>.btn{align-self:flex-start}

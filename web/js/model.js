@@ -26,8 +26,8 @@ async function load() {
   document.title = `${m.endpoint} model | Metis`;
   $("h").textContent = `Model and data page (${m.endpoint})`;
   document.querySelector(".crumb").textContent = `Models / ${m.endpoint}`;
-  $("picker").replaceChildren(el("a", { class: "chip", href: "model.html", text: "All models" }),
-    ...models.map((x) => el("a", { class: "chip", href: `model.html?e=${encodeURIComponent(x.endpoint)}`, ...(x.endpoint === m.endpoint ? { "aria-current": "page" } : {}), text: x.endpoint })));
+  $("picker").replaceChildren(el("a", { href: "model.html", text: "All models" }),
+    ...models.map((x) => el("a", { href: `model.html?e=${encodeURIComponent(x.endpoint)}`, ...(x.endpoint === m.endpoint ? { "aria-current": "page" } : {}), text: x.endpoint })));
   render(m);
 }
 
@@ -44,7 +44,16 @@ const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "http
 function render(m) {
   const keys = [...new Set(m.datasets.flatMap((d) => Object.keys(d)))].filter((k) => k !== "attribution"); // the credit line is shown below the table, not as a column
   const credits = creditLines([m]);
+  const nums = flatten(m.benchmark).filter(([, v]) => typeof v === "string" && v !== "" && !Number.isNaN(Number(v))).slice(0, 4);
+  const nominal = Math.max(...Object.values(m.coverage_by_n).map(Number), 0.9);
+  const covNs = Object.keys(m.coverage_by_n).sort((a, b) => Number(a) - Number(b));
+  const covChart = el("div", { class: "covchart", role: "img", "aria-label": "Held-out coverage by ensemble size" },
+    covNs.map((n) => {
+      const v = Number(m.coverage_by_n[n]), fill = el("i"); fill.style.width = `${Math.min(100, Math.max(0, v * 100)).toFixed(1)}%`;
+      return el("div", { class: "covrow" }, el("span", { class: "mono", text: `N ${n}` }), el("span", { class: "covbar" }, fill), el("span", { class: "mono", text: fmt(v) }));
+    }));
   rep.replaceChildren(
+    nums.length ? el("div", { class: "tiles", "data-testid": "benchmark-tiles" }, nums.map(([k, v]) => el("div", { class: "tile" }, el("span", { class: "tv mono", text: fmt(Number(v)) }), el("span", { class: "tk", text: k.replace(/[._]/g, " ") })))) : null,
     el("div", { class: "rgrid" },
       el("div", { class: "rcard" }, el("span", { class: "t", text: "Endpoint and version" }), el("span", { class: "n", text: m.endpoint }), el("span", { class: "legend", text: `version ${m.version} | ${m.kind}${m.units ? " | " + m.units : ""}` })),
       typeof m.higher_is_better === "boolean" ? el("div", { class: "rcard", "data-testid": "direction" }, el("span", { class: "t", text: "Better when the value is" }), el("span", { class: "n", text: m.higher_is_better ? "higher" : "lower" })) : null,
@@ -60,6 +69,7 @@ function render(m) {
     el("h2", { id: "how-computed", text: "Benchmark against baselines" }),
     flatten(m.benchmark).length ? tbl(`Held-out ${m.split_type} split`, ["Metric", "Value"], flatten(m.benchmark), "benchmark-table") : el("p", { class: "legend", text: "No benchmark metrics" }),
     el("h2", { id: "coverage", text: "Coverage and runtime at each ensemble size" }),
+    covChart,
     tbl("Coverage and runtime", ["Ensemble size N", "Held-out coverage", "Median calibration width", "Runtime (s)"],
       coverageRows(m), "coverage-table"),
     el("div", { class: "note-box", id: "limitations" }, el("b", { text: "Known limitations" }), el("br"), m.limitations),
