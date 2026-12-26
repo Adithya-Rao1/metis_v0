@@ -335,7 +335,7 @@ def test_keyboard_only_through_the_project_table(make_page):
     pg = make_page(1280, 800)
     pg.goto(pg.base + "/" + PROJECT)
     pg.wait_for_selector("tr.sel-row")
-    for _ in range(40):
+    for _ in range(80):
         pg.keyboard.press("Tab")
         if pg.evaluate("document.activeElement && document.activeElement.matches('tr.sel-row')"):
             break
@@ -615,6 +615,8 @@ def test_mdprep_resumes_the_job_after_leaving_the_page(make_page):
     pg.goto(pg.base + "/mdprep.html")
     pg.evaluate("(id) => localStorage.setItem('metis.mdprep.job', id)", jid)
     pg.goto(pg.base + "/mdprep.html")
+    assert pg.locator("#prep-out").inner_text() == ""
+    pg.click("#resume-job")
     pg.wait_for_function("() => document.getElementById('prep-msg').textContent.includes('Preparing')")
     assert seen and f"?job={jid}" in pg.url
 

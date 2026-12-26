@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import Field
 from sqlalchemy import text
@@ -153,7 +154,10 @@ def get_job(job_id: uuid.UUID, sc: Scope = Depends(scope), queue: JobQueue = Dep
 
 @router.get("/predictions/{prediction_id}/uncertainty", response_model=PredictionDetail)
 def uncertainty(
-    prediction_id: uuid.UUID, sc: Scope = Depends(scope), registry: ModelRegistry = Depends(get_registry)
+    prediction_id: uuid.UUID,
+    neighbors: int = Query(3, ge=1, le=50),
+    sc: Scope = Depends(scope),
+    registry: ModelRegistry = Depends(get_registry),
 ) -> PredictionDetail:
     """Full PredictionDetail. Only the Prediction core is persisted; fragments, neighbours and runtime come from
     re-running the same model version (409 if that version is no longer the live one)."""
@@ -175,7 +179,8 @@ def uncertainty(
         raise not_found()
     stored = row_to_prediction(row)
     try:
-        fresh = registry.predict(row["endpoint"], row["canonical_smiles"], row["ensemble_n"])
+        extra = {"neighbors": neighbors} if "neighbors" in inspect.signature(registry.predict).parameters else {}
+        fresh = registry.predict(row["endpoint"], row["canonical_smiles"], row["ensemble_n"], **extra)
     except (LookupError, ValueError):
         raise HTTPException(status_code=409, detail="model is no longer available for detail") from None
     if fresh.prediction.model_version_id != stored.model_version_id:

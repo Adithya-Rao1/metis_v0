@@ -1,6 +1,8 @@
 // Pareto explorer for one project: choose objectives, POST /projects/{id}/pareto, explore fronts in a scatter and a table.
 import { el, qsId, svg as sv, renderChrome, say, showError, showLoading, stateBox } from "./chrome.js";
 import { describeEndpoint } from "./endpoints.js";
+import { SharedViewer } from "./viewer.js";
+import { fillUncertainty } from "./ucards.js";
 import { authed, depictionUrl, describeError, get, post, requireSession, saveBlob } from "./api.js";
 import {
   CLASS_TEXT, axisDomain, buildRequest, dominators, fmtNum, fmtValue, frontClass, matchCustom, neighbor, niceTicks, onFront, parseCsv,
@@ -222,9 +224,21 @@ function start(project, cards, endpoints) {
   const hideTip = () => { $("pf-tip").hidden = true; };
 
   // ---------------------------------------------------------------- selection and detail
+  let viewer = null, shownId = null;
   function select(id) {
     S.sel = id;
-    renderPlot(id); renderDetail(); renderTable();
+    renderPlot(id); renderDetail(); renderTable(); renderStructure(id);
+  }
+  function renderStructure(id) {
+    const c = cByid()[id], src = compounds.find((x) => x.id === id);
+    if (!c || !src) return;
+    shownId = id;
+    $("pf-stage").hidden = false;
+    viewer = viewer || new SharedViewer($("pf-viewer"));
+    $("pf-viewer-msg").textContent = "";
+    authed(() => get(`/projects/${pid}/compounds/${id}/conformer`)).then((r) => { if (shownId === id) viewer.showMolblock(r.molblock); })
+      .catch((e) => { if (shownId === id) $("pf-viewer-msg").textContent = `3D unavailable: ${describeError(e).message}`; });
+    fillUncertainty($("pf-unc"), { pid, cid: id, preds: src.predictions, cards: cardOf, label: titleOf, isCurrent: () => shownId === id });
   }
   function renderDetail() {
     const host = $("pf-detail");

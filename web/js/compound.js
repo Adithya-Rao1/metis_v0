@@ -95,16 +95,28 @@ async function load() {
     }
   }
   const nb = $("nearest");
-  if (!detail.nearest_training.length) nb.replaceChildren(stateBox("empty", "No nearest training compounds were returned."));
-  else nb.replaceChildren(...detail.nearest_training.map((n, i) => el("div", { "data-nearest": i, class: "legend mono",
-    text: `Tanimoto ${Number(n.similarity).toFixed(2)} | measured label ${n.label} | ${n.smiles}` })));
-  // Pictures of the nearest training compounds, only if the server can draw an arbitrary SMILES (otherwise the text above stays as it is).
-  detail.nearest_training.forEach(async (n, i) => {
-    let url = null;
-    try { url = await smilesPicture(n.smiles); } catch (e) { return; }
-    const host = nb.querySelector(`[data-nearest="${i}"]`);
-    if (url && host) host.prepend(el("img", { class: "mol", src: url, alt: `2D structure of nearest training compound ${i + 1}` }));
-  });
+  async function loadNearest(k) {
+    nb.replaceChildren(stateBox("loading", "Finding nearest compounds..."));
+    let d = detail;
+    if (k !== 3 || !detail.nearest_training) {
+      try { d = await authed(() => get(`/predictions/${entry.id}/uncertainty?neighbors=${k}`)); } catch (e) { return showError(nb, e, () => loadNearest(k)); }
+    }
+    const list = [...(d.nearest_training || [])].sort((x, y) => y.similarity - x.similarity);
+    if (!list.length) { nb.replaceChildren(stateBox("empty", "No nearest training compounds were returned.")); return; }
+    nb.replaceChildren(...list.map((n, i) => el("div", { "data-nearest": i, class: "legend mono",
+      text: `Tanimoto ${Number(n.similarity).toFixed(2)} | measured label ${n.label} | ${n.smiles}` })));
+    list.forEach(async (n, i) => {
+      let url = null;
+      try { url = await smilesPicture(n.smiles); } catch (e) { return; }
+      const host = nb.querySelector(`[data-nearest="${i}"]`);
+      if (url && host) host.prepend(el("img", { class: "mol", src: url, alt: `2D structure of nearest training compound ${i + 1}` }));
+    });
+  }
+  const kin = $("nn-count");
+  const askK = () => { const k = Math.min(50, Math.max(1, Math.round(Number(kin.value) || 3))); kin.value = String(k); loadNearest(k); };
+  $("nn-go").addEventListener("click", askK);
+  kin.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); askK(); } });
+  loadNearest(3);
   await show(null);
 
   // ---- re-run ----

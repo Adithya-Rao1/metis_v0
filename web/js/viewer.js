@@ -34,9 +34,24 @@ export class SharedViewer {
     const v = this.v;
     v.removeAllModels(); v.removeAllShapes(); v.removeAllLabels();
     v.addModel(molblock, "sdf");
-    v.setStyle({}, { stick: { radius: 0.14, colorscheme: "Jmol" }, sphere: { scale: 0.22, colorscheme: "Jmol" } });
-    if (highlight.length) v.setStyle({ index: highlight }, { stick: { radius: 0.2, color: "#6aa5e6" }, sphere: { scale: 0.3, color: "#6aa5e6" } });
+    this.highlight = highlight;
+    this.mode = this.mode || "stick";
+    this._mol();
     this._done();
+  }
+  setMode(mode) {
+    if (!this.ok) return;
+    this.mode = mode;
+    if (!this.v.getModel()) return;
+    this._mol();
+    this.v.render();
+  }
+  _mol() {
+    const v = this.v, hl = this.highlight || [], ball = this.mode === "ball";
+    v.removeAllSurfaces();
+    v.setStyle({}, { stick: { radius: ball ? 0.12 : 0.16, colorscheme: "Jmol" }, sphere: { scale: ball ? 0.32 : 0.22, colorscheme: "Jmol" } });
+    if (hl.length) v.setStyle({ index: hl }, { stick: { radius: 0.2, color: "#6aa5e6" }, sphere: { scale: 0.3, color: "#6aa5e6" } });
+    if (this.mode === "surface") v.addSurface(window.$3Dmol.SurfaceType.VDW, { opacity: 0.55, color: "#6aa5e6" }, {});
   }
   // Prepared receptor (PDB text), optional ligand (SDF text), search box and site residues ({chain, resi}).
   showDocking({ pdb, sdf = null, box = null, siteResidues = [] }) {

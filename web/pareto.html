@@ -53,6 +53,11 @@
     <aside class="pf-pane pf-detail" aria-labelledby="pf-det-h" aria-live="polite">
      <h2 id="pf-det-h" class="mt0">Selected compound</h2>
      <div id="pf-detail" data-testid="pf-detail"></div>
+     <div id="pf-stage" hidden>
+      <div class="viewer tall" id="pf-viewer" role="img" aria-label="3D conformer viewer"></div>
+      <p class="legend" id="pf-viewer-msg" role="status" aria-live="polite"></p>
+      <div id="pf-unc" class="uncert"></div>
+     </div>
     </aside>
    </div>
    <section class="pf-pane" aria-labelledby="pf-tab-h">
@@ -69,6 +74,7 @@
   </div>
  </div>
 </main>
+<script src="vendor/3Dmol-min.js"></script>
 <script type="module" src="js/pareto.js"></script>
 </body>
 </html>

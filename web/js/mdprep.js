@@ -316,11 +316,16 @@ async function deletePrep() {
 
 // ---- reopen a job from the address bar -------------------------------------------------------------------------
 // The job runs on the server, so leaving the page does not stop it; the id is kept so coming back picks it up again.
-const reopen = qs("job") || recall();
-if (reopen && JOB_RE.test(reopen)) {
-  history.replaceState(null, "", `?job=${reopen}`);
-  followPrep(reopen).catch((e) => {
-    if (e && e.status === 404) { forget(); history.replaceState(null, "", location.pathname); return; }
+const follow = (id) => {
+  history.replaceState(null, "", `?job=${id}`);
+  followPrep(id).catch((e) => {
+    if (e && e.status === 404) { forget(); history.replaceState(null, "", location.pathname); $("prep-msg").replaceChildren(); return; }
     say($("prep-msg"), describeError(e).message, "error");
   });
+};
+const linked = qs("job"), last = recall();
+if (linked && JOB_RE.test(linked)) follow(linked);
+else if (last && JOB_RE.test(last)) {
+  // A fresh visit starts empty; the last job is offered, not opened.
+  $("prep-msg").replaceChildren(el("button", { class: "btn small", type: "button", id: "resume-job", text: "Resume your last job", onclick: () => follow(last) }));
 }

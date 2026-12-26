@@ -438,3 +438,106 @@ th.ad-num,td.ad-num{text-align:right;font-variant-numeric:tabular-nums}
 .contactbox textarea{min-height:170px;max-width:100%}
 .contactbox .field input,.contactbox .field textarea{max-width:100%}
 .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* ----- app shell and controls, aligned with the home page ----- */
+body{font-size:15px;line-height:1.5}
+.appbar{padding:12px 32px;gap:18px}
+.appbar .brand{display:inline-flex;align-items:center;gap:9px;font:600 22px var(--serif);letter-spacing:-.005em;color:var(--fg)}
+.appbar .brand svg{color:var(--accent)}
+.crumb{font-size:13px}
+.nav a{font-size:14px;padding:6px 13px}
+main{max-width:1240px;padding:36px 32px 64px}
+main.wide{max-width:1680px}
+.authbox{padding-top:8px}
+h1{font-size:34px;margin:0 0 8px}
+.screen-head{margin-bottom:22px}
+h2{font-size:19px}
+h3{font-size:14px;margin:18px 0 8px}
+.legend{font-size:13px}
+.frame{border-radius:12px}
+.toolbar{padding:14px 20px}
+.foot{padding:10px 20px}
+.panel,.report{padding:20px}
+.drawer{padding:18px 20px}
+input,select,textarea{background:#12171b;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:38px;font-size:14px}
+input[type=checkbox],input[type=radio]{min-height:0;padding:0}
+input:hover,select:hover,textarea:hover{border-color:#3a434d}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+input::placeholder,textarea::placeholder{color:#7d8894}
+input[type=file]{padding:5px 8px;color:var(--muted)}
+input::file-selector-button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:4px 14px;margin-right:10px;cursor:pointer}
+.btn{padding:8px 20px;min-height:38px;font-size:14px}
+.btn.small{padding:3px 13px;min-height:28px;font-size:12.5px}
+.tabs{padding:0 20px;gap:4px}
+.tab{padding:12px 16px;font-size:14px}
+.tab[aria-selected="true"]{border-bottom-width:2px}
+th,td{padding:12px 16px}
+th{padding-top:10px;padding-bottom:10px}
+tr.sel-row:hover td,tbody tr:hover td{background:#161b20}
+.chip{padding:2px 11px}
+.field{margin-bottom:14px;gap:6px}
+.field label,label{color:var(--fg)}
+.checks{gap:10px}
+.steps{padding:14px 20px}
+.mgrid{gap:16px}.mcard{border-radius:12px}.blog-card{border-radius:12px}
+.state{border-radius:10px;padding:14px 16px}
+.site-foot{padding:16px 32px}
+@media (max-width:700px){.appbar{padding:10px 16px}main{padding:24px 16px 48px}h1{font-size:28px}}
+
+/* ----- project workbench: ranked list left, structure and uncertainty right ----- */
+.wb{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.wb-list{min-width:0}
+.scorebar{border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.pad{padding:10px 20px;margin:0}
+.wb-detail{border-top:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.wd-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.wd-head h2{font-size:22px;margin:0}
+.wd-head p{margin:2px 0 0;overflow-wrap:anywhere;max-width:44ch}
+.modes{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:999px}
+.modes .btn{border-color:transparent;background:transparent}
+.modes .btn[aria-pressed="true"]{background:var(--panel2,#262d34);border-color:var(--line);color:var(--fg)}
+.wd-stage{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:14px;align-items:start}
+@media (max-width:760px){.wd-stage{grid-template-columns:minmax(0,1fr)}}
+.viewer.tall{aspect-ratio:auto;height:clamp(340px,52vh,640px);border-radius:12px}
+.wd-2d .mol.big{border-radius:10px}
+.uncert{display:grid;gap:12px}
+.ucard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#161b20}
+.ucard header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ucard header a{font:500 15px var(--serif);color:var(--fg)}
+.uval{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.uval .big{font-size:20px}
+.rwrap{display:flex;flex-direction:column;gap:4px}
+.rbar{position:relative;height:10px;border-radius:999px;background:#242b32}
+.rbar .band{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:999px}
+.rbar .dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--accent);border:2px solid #0e1317}
+.rticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.ushare{display:grid;gap:6px}
+.urow{display:grid;grid-template-columns:150px minmax(0,1fr) 40px;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.urow .bar{margin:0;height:8px;background:#242b32;border-radius:999px;overflow:hidden}
+.urow .bar i{position:static;display:block;height:100%}
+.unear{font-size:12.5px;color:var(--muted)}.unear summary{cursor:pointer}
+.unear div{padding:4px 0;overflow-wrap:anywhere}
+@media (min-width:1180px){
+  .wb{grid-template-columns:minmax(0,1fr) minmax(480px,46%)}
+  .wb-detail{border-top:0;border-left:1px solid var(--line);position:sticky;top:64px;max-height:calc(100vh - 72px);overflow:auto}
+}
+.scoredisc{border-bottom:1px solid var(--line)}
+.scoredisc>summary{cursor:pointer;padding:12px 20px;color:var(--muted);font-size:13px;list-style:none}
+.scoredisc>summary::before{content:"\25B8";margin-right:8px}
+.scoredisc[open]>summary::before{content:"\25BE"}
+.scoredisc .scorebar{border-bottom:0}
+.scorebar{grid-template-columns:minmax(0,1fr);padding:4px 20px 16px;gap:10px}
+.scorebar .prop-row{padding:8px 0}
+@media (min-width:1180px){.scorebar{display:grid}}
+@media (max-width:700px){input,select,textarea{max-width:100%}.appbar .nav{flex-wrap:wrap}.toolbar{padding:12px 16px}.panel,.report{padding:16px}.tabs{padding:0 12px;overflow-x:auto}}
+.notes{margin:24px 20px 0;padding:20px 0 4px}
+.notes-list{margin-bottom:16px}
+.note-form{padding-bottom:16px}
+.nn-ctl{margin:0 0 10px}
+.nn-ctl .num{width:72px}
+.pf-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pf-detail{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 72px);overflow:auto;gap:14px}
+.pf-detail .mol.big{max-width:200px}
+.pf-svg{border-radius:12px}
+.pf-pane{padding:18px 20px}
+#pf-stage{display:flex;flex-direction:column;gap:12px}

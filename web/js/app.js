@@ -2,6 +2,7 @@
 import { el, qsId, renderChrome, showCredits, showEmpty, showError, showLoading, stateBox, say, confirmDialog, askName, fmtDate } from "./chrome.js";
 import { authed, del, depictionUrl, describeError, get, patch, post, put, requireSession } from "./api.js";
 import { SharedViewer } from "./viewer.js";
+import { fillUncertainty } from "./ucards.js";
 import { describeEndpoint } from "./endpoints.js";
 import { cellText, limitText, num } from "./format.js";
 
@@ -232,22 +233,28 @@ async function projectTable(projectId) {
   }
   const name = (c) => c.label || `Compound ${compounds.indexOf(c) + 1}`;
 
-  async function showCompound(id, with3d) {
+  let shownToken = 0;
+  async function showCompound(id, focus) {  // focus: "row" | "btn" | undefined
     selected = id;
+    const token = ++shownToken;
     const c = compounds.find((x) => x.id === id);
-    $("dock2d").replaceChildren(el("img", { class: "mol big", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }),
-      el("p", { class: "legend mono", text: `${name(c)}. ${c.canonical_smiles}` }));
-    if (with3d) {
-      const cap = $("viewer-msg");
-      cap.textContent = "";
-      try {
-        const conf = await authed(() => get(`/projects/${projectId}/compounds/${c.id}/conformer`));
-        viewer.showMolblock(conf.molblock);
-      } catch (e) { cap.textContent = `3D unavailable: ${describeError(e).message}`; }
-    }
+    $("dock-h").textContent = name(c);
+    $("wd-smiles").textContent = c.canonical_smiles;
+    $("dock2d").replaceChildren(el("img", { class: "mol big", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }));
     renderRows(false);
     const row = document.querySelector(`tr[data-compound="${id}"]`);
-    (with3d ? row?.querySelector("button") : row)?.focus({ preventScroll: true });
+    if (focus) (focus === "btn" ? row?.querySelector("button") : row)?.focus({ preventScroll: true });
+    const cap = $("viewer-msg");
+    cap.textContent = "";
+    const conf = authed(() => get(`/projects/${projectId}/compounds/${c.id}/conformer`)).then((r) => {
+      if (token === shownToken) viewer.showMolblock(r.molblock);
+    }).catch((e) => { if (token === shownToken) cap.textContent = `3D unavailable: ${describeError(e).message}`; });
+    uncertaintyPane(c, token);
+    await conf;
+  }
+
+  function uncertaintyPane(c, token) {
+    fillUncertainty($("uncert"), { pid: projectId, cid: c.id, preds: eps.map((e) => predOf(c, e)).filter(Boolean), cards, label, isCurrent: () => token === shownToken });
   }
 
   function renderRows(rebuild = true) {
@@ -258,8 +265,8 @@ async function projectTable(projectId) {
     for (const c of order) {
       const r = ranking?.[c.id];
       const tr = el("tr", { class: "sel-row", tabindex: 0, "aria-selected": String(c.id === selected), "data-compound": c.id,
-        onclick: (ev) => { if (!ev.target.closest("a,button,input,select")) showCompound(c.id, false); },
-        onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === tr) { ev.preventDefault(); showCompound(c.id, false); } } });
+        onclick: (ev) => { if (!ev.target.closest("a,button,input,select")) showCompound(c.id, "row"); },
+        onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === tr) { ev.preventDefault(); showCompound(c.id, "row"); } } });
       const delta = r ? r.property_rank - r.blended_rank : 0;
       tr.append(el("td", { class: "nowrap", "data-testid": "rank" },
         el("span", { class: "rk", text: r ? String(r.blended_rank) : "-" }),
@@ -270,7 +277,7 @@ async function projectTable(projectId) {
         el("img", { class: "mol", src: depictionUrl(projectId, c.id), alt: `2D structure of ${name(c)}` }),
         el("div", { class: "stackcol" },
           el("span", { class: "chip", text: name(c) }),
-          el("button", { class: "btn small", type: "button", "aria-label": `Show 3D structure of ${name(c)}`, onclick: () => showCompound(c.id, true), text: "3D" }),
+          el("button", { class: "btn small", type: "button", "aria-label": `Show 3D structure of ${name(c)}`, onclick: () => showCompound(c.id, "btn"), text: "3D" }),
           el("button", { class: "btn small", type: "button", "data-delete-compound": c.id, "aria-label": `Delete ${name(c)}`, onclick: () => deleteCompound(c), text: "Delete" })))));
       tr.append(scoreCell(r));
       for (const e of eps) {
@@ -337,6 +344,10 @@ async function projectTable(projectId) {
     for (const li of $("steps").children) li.dataset.state = done[li.dataset.step] ? "done" : li.dataset.step === cur ? "current" : "todo";
   }
 
+  for (const b of document.querySelectorAll("[data-style]")) b.addEventListener("click", () => {
+    viewer.setMode(b.dataset.style);
+    for (const x of document.querySelectorAll("[data-style]")) x.setAttribute("aria-pressed", String(x === b));
+  });
   renderRows();
   await showCompound(selected, false);
   if (eps.length) await rank();

@@ -5,12 +5,11 @@ import { authed, del, describeError, get, patch, post } from "./api.js";
 export async function mountNotes(host, pid) {
   let max = 5000;
   const list = el("div", { class: "notes-list", "data-testid": "notes-list" });
-  const input = el("textarea", { id: "note-new", class: "note-input", rows: "3", maxlength: String(max), "aria-describedby": "note-help" });
+  const input = el("textarea", { id: "note-new", class: "note-input", rows: "3", maxlength: String(max) });
   const addBtn = el("button", { class: "btn primary", type: "submit", id: "note-add", text: "Add note" });
   const msg = el("span", { class: "legend", id: "note-msg", role: "status", "aria-live": "polite" });
   const form = el("form", { id: "note-form", class: "note-form", method: "post", action: "#js-required", novalidate: true },
-    el("div", { class: "field" }, el("label", { for: "note-new", text: "Add a note" }), input,
-      el("span", { class: "legend", id: "note-help", text: "Visible only to you" })),
+    el("div", { class: "field" }, el("label", { for: "note-new", text: "Add a note" }), input),
     el("div", { class: "inline" }, addBtn, msg));
   host.replaceChildren(el("h2", { id: "notes-h", text: "Notes" }), list, form);
 

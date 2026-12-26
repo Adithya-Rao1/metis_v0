@@ -4,7 +4,7 @@ import { legalFooter } from "./site_notices.js";
 import { api, describeError } from "./api.js";
 
 const NAV = [
-  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Molecular docking"], ["mdprep.html", "Molecular dynamics"], ["agent.html", "Agent"], ["blog.html", "Blog"], ["account.html", "Account"],
+  ["app.html", "Projects"], ["model.html", "Models"], ["docking.html", "Molecular docking"], ["mdprep.html", "Molecular dynamics"], ["agent.html", "Agent"], ["blog.html", "Blog"], ["account.html", "Account"], ["contact.html", "Contact us"],
 ];
 // Training-data credit lines taken from model cards (card.datasets[].attribution, written by the registry from the dataset
 // manifest). Nothing is hard-coded per dataset: no card, or a card without one, means no line.
@@ -69,7 +69,12 @@ export function renderChrome({ current, crumb, user = null }) {
   });
   if (user && current !== "agent.html") import("./agentdock.js").then((m) => m.mountAgentDock()).catch(() => {});
   const bar = el("header", { class: "appbar" },
-    el("a", { class: "brand", href: "index.html", text: "Metis" }),
+    el("a", { class: "brand", href: "index.html" },
+      svg("svg", { viewBox: "0 0 128 128", "aria-hidden": "true", width: 24, height: 24 },
+        svg("g", { fill: "none", stroke: "currentColor", "stroke-width": 7, "stroke-linejoin": "round", "stroke-linecap": "round" },
+          svg("path", { d: "M112.4 63.9 88.1 105.9 39.6 105.9 15.4 63.9 39.6 21.9 88.1 21.9Z" }),
+          svg("path", { d: "M104 63.9 83.9 98.6M43.8 98.6 23.8 63.9M43.8 29.1 83.9 29.1" }))),
+      "Metis"),
     el("span", { class: "crumb", text: crumb || "" }), el("span", { class: "sp" }), nav);
   if (user) {
     bar.append(el("span", { class: "chip", "data-testid": "tier", text: `${user.tier} account` }),
