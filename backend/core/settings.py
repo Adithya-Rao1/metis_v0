@@ -110,6 +110,7 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
     smtp_timeout_s: float = Field(default=10.0, ge=1.0, le=60.0)
+    contact_to: str = "adithya@metis-bio.com"  # where POST /contact delivers
 
     @field_validator("mail_backend", mode="before")
     @classmethod

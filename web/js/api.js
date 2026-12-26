@@ -91,6 +91,7 @@ const CODES = {
   email_not_verified: "This email address is not verified yet. Use the link in the verification email, or ask for a new one.",
   invalid_or_expired_token: "This link is invalid or has expired. Ask for a new one.",
   rate_limited: "Too many attempts.",
+  send_failed: "The message could not be sent. Write to adithya@metis-bio.com instead.",
   csrf_failed: "Your session check failed. Reload the page and try again.",
   terms_acceptance_required: "You must accept the Terms of Service, Privacy Policy and Disclaimer.",
   terms_version_not_current: "The terms changed while this page was open. Reload and accept the current version.",

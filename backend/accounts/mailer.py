@@ -20,6 +20,7 @@ class Mailer(Protocol):
     def send_verification(self, to: str, token: str) -> None: ...
     def send_already_registered(self, to: str) -> None: ...
     def send_reset(self, to: str, token: str) -> None: ...
+    def send_contact(self, to: str, name: str, email: str, organization: str, subject: str, message: str) -> None: ...
 
 
 # Delivery that must not be visible to the caller of /auth/forgot and /auth/resend-verification runs
@@ -64,6 +65,9 @@ class ConsoleMailer:
     def send_reset(self, to: str, token: str) -> None:
         log.info("password reset mail queued (console mailer)")
 
+    def send_contact(self, to: str, name: str, email: str, organization: str, subject: str, message: str) -> None:
+        log.info("contact mail queued (console mailer)")
+
 
 class InMemoryMailer:
     """Test double: keeps an outbox so tests can read the token."""
@@ -81,6 +85,9 @@ class InMemoryMailer:
 
     def send_reset(self, to: str, token: str) -> None:
         self.outbox.append(("reset", to, token))
+
+    def send_contact(self, to: str, name: str, email: str, organization: str, subject: str, message: str) -> None:
+        self.outbox.append(("contact", to, f"{name} <{email}> | {organization} | {subject} | {message}"))
 
 
 # ---------------------------------------------------------------------------------------------- SMTP
@@ -187,6 +194,14 @@ class SmtpMailer:
         )
         return self._message(to, "Reset your Metis password", body)
 
+    def build_contact(self, to: str, name: str, email: str, organization: str, subject: str, message: str) -> EmailMessage:
+        if not _BARE_ADDRESS.match(_header(email)):
+            raise ValueError("invalid reply address")
+        body = f"From: {_header(name)} <{email}>\nOrganization: {_header(organization) or '-'}\n\n{message}\n"
+        msg = self._message(to, f"[Metis contact] {_header(subject)}", body)
+        msg["Reply-To"] = email
+        return msg
+
     def _message(self, to: str, subject: str, body: str) -> EmailMessage:
         msg = EmailMessage()
         msg["From"] = _header(self._sender)
@@ -229,6 +244,9 @@ class SmtpMailer:
 
     def send_reset(self, to: str, token: str) -> None:
         self._send(self.build_reset(to, token))
+
+    def send_contact(self, to: str, name: str, email: str, organization: str, subject: str, message: str) -> None:
+        self._send(self.build_contact(to, name, email, organization, subject, message))
 
 
 def build_mailer(settings: Any) -> Mailer:

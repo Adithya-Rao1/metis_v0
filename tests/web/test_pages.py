@@ -22,65 +22,29 @@ def center(box):
 def test_home_layout_1440x900(make_page):
     pg = make_page(1440, 900)
     pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("#mol3d canvas")
-    logo, word, mol, cta = (pg.locator(s).bounding_box() for s in (".logo", ".word", "#mol3d", "#cta"))
-    assert logo["x"] < 60 and logo["y"] < 60 and logo["width"] < 100                    # top-left
-    wx, wy = center(word)
-    assert wx < 720 and abs(wy - 450) < 20                                              # left of center, vertically centered
-    mx, my = center(mol)
-    assert mx > 720 and my < 450 and mol["width"] >= 450 and mol["x"] + mol["width"] <= 1440   # large, top-right
-    cx, cy = center(cta)
-    assert abs(cx - 720) < 2 and cy > 780                                               # bottom-center
-    assert word["x"] + word["width"] < mol["x"]                                         # no overlap
-    # nothing else on the page
-    visible = pg.evaluate("[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().width>0 && !e.closest('#mol3d') && !['SCRIPT','STYLE'].includes(e.tagName)).map(e=>e.tagName)")
-    assert sorted(visible) == sorted(["A", "IMG", "MAIN", "H1", "A", "FOOTER", "SPAN", "A", "A", "A"])  # + the one-line legal footer (links wrapper)
-    assert pg.locator("#cta").inner_text().strip() == "Sign up / Log in"
+    pg.wait_for_function("document.getElementById('spin').naturalWidth > 0")
     assert pg.locator("h1").inner_text() == "Metis"
-    assert "IBM Plex Sans" in pg.evaluate("getComputedStyle(document.querySelector('.word')).fontFamily")
-    assert pg.evaluate("document.fonts.check('500 20px \"IBM Plex Sans\"')")
-    assert pg.locator(".logo img").get_attribute("src") == "assets/benzene.svg"
+    assert pg.get_by_role("link", name="Start free").first.get_attribute("href") == "auth.html"
+    assert pg.evaluate("document.querySelectorAll('#rows tr').length") == 5
+    assert pg.evaluate("document.fonts.check('400 20px \"STIX Two Text\"')")
+    assert pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert not pg.errors or all("GL Driver" in e for e in pg.errors)
 
 
 def test_home_always_dark_even_with_light_scheme(make_page):
     pg = make_page(1440, 900, color_scheme="light")
     pg.goto(pg.base + "/index.html")
-    assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(20, 24, 28)"
+    assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(14, 19, 23)"
 
 
-def test_home_spins_and_pauses_when_hidden(make_page):
-    pg = make_page(800, 600)
+def test_home_hero_plays_frames_and_stays_still_under_reduced_motion(make_page):
+    pg = make_page(1280, 800)
     pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("#mol3d[data-spin='on']")
-    pg.wait_for_function("+document.getElementById('mol3d').dataset.frames >= 2", timeout=20000)
-    pg.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange'))")
-    assert pg.get_attribute("#mol3d", "data-spin") == "off"
-    pg.wait_for_timeout(300)
-    f1 = pg.get_attribute("#mol3d", "data-frames")
+    pg.wait_for_function("document.getElementById('spin').src.indexOf('/000.jpg') < 0", timeout=20000)
+    pg = make_page(1280, 800, reduced_motion="reduce")
+    pg.goto(pg.base + "/index.html")
     pg.wait_for_timeout(1500)
-    assert pg.get_attribute("#mol3d", "data-frames") == f1
-    pg.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false}); document.dispatchEvent(new Event('visibilitychange'))")
-    pg.wait_for_selector("#mol3d[data-spin='on']")
-
-
-def test_home_no_spin_under_reduced_motion(make_page):
-    pg = make_page(800, 600, reduced_motion="reduce")
-    pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("#mol3d canvas")
-    pg.wait_for_timeout(1500)
-    assert pg.get_attribute("#mol3d", "data-spin") == "off"
-    assert pg.get_attribute("#mol3d", "data-frames") == "0"
-
-
-def test_home_webgl_fallback_shows_2d(make_page):
-    pg = make_page(800, 600)
-    pg.add_init_script(NO_WEBGL)
-    pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("#mol3d .fallback img")
-    assert pg.get_attribute("#mol3d", "data-webgl") == "off"
-    assert "WebGL" in pg.inner_text("#mol3d")
-
+    assert pg.evaluate("document.getElementById('spin').src").endswith("/000.jpg")
 
 
 # ---------------- generic: mobile, a11y ----------------

@@ -217,7 +217,7 @@ def test_uncertainty_rerun_selector_lists_every_size_and_disables_only_unavailab
 def test_home_page_is_dark_even_when_visitor_prefers_light(make_page):
     pg = make_page(color_scheme="light")
     pg.goto(pg.base + "/index.html")
-    assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(20, 24, 28)"
+    assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(14, 19, 23)"
     assert pg.evaluate("[...document.querySelectorAll('*')].every(e => !/gradient|shadow/.test(getComputedStyle(e).backgroundImage + getComputedStyle(e).boxShadow.replace('none','')))")
 
 
@@ -274,21 +274,9 @@ def test_project_table_covers_every_selectable_endpoint(make_page):
         assert h in heads, h
 
 
-@defect("G-07", "LOW", "home page: the 3D complex is hard-cropped by its container (cartoon cut off at the top and right edge in screenshots/00_home.png) instead of fitting the view")
-def test_home_3d_scene_is_not_clipped_by_container(make_page):
+def test_home_hero_frame_loads_and_is_not_clipped(make_page):
     pg = make_page(1440, 900)
     pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("#mol3d canvas")
-    pg.wait_for_timeout(1200)
-    # screenshot the box, then inspect its outermost pixel ring: a fitted scene leaves it at the background colour
-    import base64
-
-    b64 = base64.b64encode(pg.locator("#mol3d").screenshot()).decode()
-    ring = pg.evaluate("""async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-        const w = c.width, h = c.height; let lit = 0; const bg = g.getImageData(2, 2, 1, 1).data;
-        const far = (x, y) => { const p = g.getImageData(x, y, 1, 1).data; return Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]) > 40; };
-        for (let x = 0; x < w; x += 4) { if (far(x, 1)) lit++; if (far(x, h - 2)) lit++; }
-        for (let y = 0; y < h; y += 4) { if (far(1, y)) lit++; if (far(w - 2, y)) lit++; }
-        return lit; }""", b64)
-    assert ring == 0
+    pg.wait_for_function("document.getElementById('spin').naturalWidth > 0")
+    box = pg.evaluate("(() => { const r = document.getElementById('spin').getBoundingClientRect(); const p = document.getElementById('spin').parentElement.getBoundingClientRect(); return [r.left >= p.left - 1, r.right <= p.right + 1, r.top >= p.top - 1, r.bottom <= p.bottom + 1]; })()")
+    assert all(box)

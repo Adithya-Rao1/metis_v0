@@ -58,7 +58,7 @@ async function load() {
   $("modellink").href = `model.html?e=${encodeURIComponent(ep)}`;
 
   const b = p.breakdown;
-  const rowsB = [["Model disagreement", b.ensemble_disagreement], ["Distance from training data", b.similarity_to_training], ["Assay noise", b.assay_noise]];
+  const rowsB = [["Model disagreement", b.ensemble_disagreement], ["Training set similarity", b.similarity_to_training], ["Assay noise", b.assay_noise]];
   $("shares").replaceChildren(...rowsB.map(([label, v], i) => el("div", { "data-share": i },
     `${label} `, el("span", { class: "mono", text: `${Math.round(v * 100)}%` }),
     el("div", { class: "bar" }, el("i", { pct: v * 100 })))));

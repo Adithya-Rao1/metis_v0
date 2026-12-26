@@ -7,8 +7,8 @@ import pytest
 OUT = Path(__file__).resolve().parents[2] / "tests" / "web" / "screenshots"
 PID = "aaaaaaaa-0000-4000-8000-000000000001"
 SHOTS = [
-    ("00_home", "index.html", 1440, 900, "#mol3d canvas"),
-    ("00_home_mobile", "index.html", 390, 844, "#mol3d canvas"),
+    ("00_home", "index.html", 1440, 900, "#spin"),
+    ("00_home_mobile", "index.html", 390, 844, "#spin"),
     ("01_signup", "auth.html", 1000, 760, "#signup"),
     ("02_project_table", f"app.html?p={PID}", 1440, 1000, "#viewer canvas"),
     ("03_add_compounds", f"add.html?p={PID}", 1280, 900, "#check .tag"),

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact | Metis</title>
+<link rel="icon" href="assets/benzene.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main>
+ <div class="authbox contactbox">
+  <a class="authbrand" href="index.html"><img src="assets/benzene.svg" alt="" width="28" height="28">Metis</a>
+  <noscript><p class="note-box">JavaScript is required for this form. You can also write to adithya@metis-bio.com.</p></noscript>
+  <h1>Contact</h1>
+  <p class="legend">Write to <a href="mailto:adithya@metis-bio.com">adithya@metis-bio.com</a>, or send a message here.</p>
+  <form id="contact" method="post" action="#js-required" novalidate class="pt12">
+   <div class="field"><label for="ct-name">Name</label><input id="ct-name" name="name" type="text" autocomplete="name" maxlength="120" required></div>
+   <div class="field"><label for="ct-email">Email</label><input id="ct-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+   <div class="field"><label for="ct-org">Organization (optional)</label><input id="ct-org" name="organization" type="text" autocomplete="organization" maxlength="160"></div>
+   <div class="field"><label for="ct-subject">Subject</label><input id="ct-subject" name="subject" type="text" maxlength="200" required></div>
+   <div class="field"><label for="ct-message">Message</label><textarea id="ct-message" name="message" maxlength="5000" required></textarea></div>
+   <div class="trap" aria-hidden="true"><label for="ct-website">Leave this field empty</label><input id="ct-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+   <button class="btn primary" id="ct-send" type="submit">Send</button>
+   <p id="ct-msg" class="legend mt8" role="status" aria-live="polite"></p>
+  </form>
+ </div>
+</main>
+<script type="module" src="js/contact.js"></script>
+</body>
+</html>

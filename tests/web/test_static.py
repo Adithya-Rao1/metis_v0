@@ -83,7 +83,7 @@ def test_fixture_data_is_only_for_the_home_page_demo():
     fx = sorted(p.relative_to(WEB / "fixtures").as_posix() for p in (WEB / "fixtures").rglob("*") if p.is_file())
     assert fx == ["structures/1m17_chainA_pocket.pdb", "structures/1m17_meta.json", "structures/erlotinib_1m17.sdf"]
     users = [p.name for p in (WEB / "js").glob("*.js") if "fixtures/" in p.read_text()]
-    assert users == ["home.js"]
+    assert users == []
     for p in WEB.glob("*.html"):
         assert "fixtures/" not in p.read_text(), p.name
         assert "FIXTURE" not in p.read_text(), p.name

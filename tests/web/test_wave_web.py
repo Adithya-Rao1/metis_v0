@@ -53,7 +53,7 @@ def test_signup_page_has_no_beta_banner(make_page):
 
 
 # ---------------- W5: one-line footer with legal links on every page ----------------
-@pytest.mark.parametrize("path,up", [("index.html", ""), ("auth.html", ""), ("legal/terms.html", "../"), ("legal/privacy.html", "../"), ("legal/disclaimer.html", "../")])
+@pytest.mark.parametrize("path,up", [("auth.html", ""), ("legal/terms.html", "../"), ("legal/privacy.html", "../"), ("legal/disclaimer.html", "../")])
 def test_legal_footer_on_pages_without_the_app_bar(make_page, path, up):
     pg = make_page(1280, 800, api=MockApi(signed_in=False))
     pg.goto(pg.base + "/" + path)
@@ -67,12 +67,11 @@ def test_legal_footer_on_pages_without_the_app_bar(make_page, path, up):
     assert pg.locator(".beta-notice, [data-testid=disclaimer]").count() == 0
 
 
-def test_home_footer_does_not_cover_the_logo_or_the_button(make_page):
+def test_home_footer_links_to_legal_pages(make_page):
     pg = make_page(1440, 900)
     pg.goto(pg.base + "/index.html")
-    pg.wait_for_selector("footer.site-foot")
-    logo, cta, foot = (pg.locator(s).bounding_box() for s in (".logo", "#cta", "footer.site-foot"))
-    assert cta["y"] + cta["height"] <= foot["y"] and logo["y"] + logo["height"] <= foot["y"]
+    hrefs = pg.eval_on_selector_all("footer a", "els => els.map(a => a.getAttribute('href'))")
+    assert {"legal/terms.html", "legal/privacy.html", "legal/disclaimer.html", "blog.html"} <= set(hrefs)
 
 
 # ---------------- W6: no per-page prediction notice on docking prep and MD prep ----------------

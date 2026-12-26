@@ -137,6 +137,8 @@ class MockApi:
             return 200, {"version": "2026-01", "documents": ["terms", "privacy", "disclaimer"]}, {}
         if path == "/auth/me":
             return (200, self.user, {}) if self.signed_in else (401, {"detail": "not_authenticated"}, {})
+        if path == "/contact" and method == "POST":
+            return 202, {"status": "sent"}, {}
         if not self.signed_in and path not in ("/models",) and not path.startswith(("/models", "/auth")):
             return 401, {"detail": "not_authenticated"}, {}
         if path == "/auth/login":
