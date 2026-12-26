@@ -184,3 +184,33 @@ def test_sandboxed_ketcher_host_has_its_own_policy_and_the_pre_existing_ones_are
         assert d["script-src"] == "'self' 'wasm-unsafe-eval'" and "unsafe-eval'" not in d["script-src"].replace("wasm-unsafe-eval", ""), path
     assert "sandbox" not in headers_for("/draw/client.js", rules)["Content-Security-Policy"]
     assert "'unsafe-inline'" not in headers_for("/draw/client.js", rules)["Content-Security-Policy"]
+
+
+VOID = {"meta", "link", "img", "br", "hr", "input", "source", "path", "line", "circle", "rect", "polyline", "polygon",
+        "ellipse", "stop", "use", "col", "wbr", "base"}
+
+
+@pytest.mark.parametrize("name", ["index.html"])
+def test_markup_is_balanced(name):
+    from html.parser import HTMLParser
+
+    class Tags(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack, self.bad = [], []
+
+        def handle_starttag(self, tag, attrs):
+            if tag not in VOID:
+                self.stack.append(tag)
+
+        def handle_endtag(self, tag):
+            if tag in VOID:
+                return
+            if self.stack and self.stack[-1] == tag:
+                self.stack.pop()
+            else:
+                self.bad.append((tag, self.getpos()[0]))
+
+    t = Tags()
+    t.feed((WEB / name).read_text())
+    assert t.bad == [] and t.stack == []

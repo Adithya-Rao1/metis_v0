@@ -31,6 +31,15 @@ def test_home_layout_1440x900(make_page):
     assert not pg.errors or all("GL Driver" in e for e in pg.errors)
 
 
+def test_home_cards_keep_their_text_inside_at_1440(make_page):
+    pg = make_page(1440, 900)
+    pg.goto(pg.base + "/index.html")
+    outside = pg.evaluate("""() => [...document.querySelectorAll('#tools .grid > *')].filter(n => !n.matches('a.card')).length
+        + [...document.querySelectorAll('#tools .card')].filter(c => !c.querySelector('.cb h3')).length""")
+    assert outside == 0
+    assert pg.evaluate("document.querySelectorAll('#tools .grid > a.card').length") == 7
+
+
 def test_home_always_dark_even_with_light_scheme(make_page):
     pg = make_page(1440, 900, color_scheme="light")
     pg.goto(pg.base + "/index.html")
